@@ -185,7 +185,8 @@ answer goes back to Claude through the plugin's hook — nothing is typed into a
 There is no time limit; *Answer in the terminal* puts it aside and Claude then asks in its
 own window. Several questions, from several sessions, wait in a line. While Claude's
 window, a terminal or an editor is in front, nothing changes: you are asked there as
-always. Switch it off under *Notifications…* in the waveform menu. Needs a new Claude session
+always — unless you choose *Always* under *Notifications…*, which suits people who keep
+Claude's window in front on one screen and work on another. Switch it off under *Notifications…* in the waveform menu. Needs a new Claude session
 after the plugin is updated, so that the new hooks are loaded.
 
 **Which screen.** With several screens, the small droid and the questions appear on the

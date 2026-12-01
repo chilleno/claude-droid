@@ -65,6 +65,9 @@ struct RuleRow: Identifiable, Equatable {
     var profiles: [ProfileRow] = []
     /// Which screen the droid looks out on: notch, active or all.
     var macScreen = "notch"
+    /// Where Claude's questions are answered: on (only while another app is in front),
+    /// always, off.
+    var macAsk = "on"
     /// The Mac's own sounds: which set (beeps, system, files), how loud (0 to 100), and
     /// through which output ("" is the Mac's current one).
     var macSoundSet = "beeps"
@@ -299,9 +302,15 @@ struct SettingsView: View {
                 Toggle("Show a small droid at the top of the screen", isOn: Binding(
                     get: { model.on["mac_notch"] ?? true },
                     set: { model.on["mac_notch"] = $0; model.onSet("mac_notch", $0 ? "on" : "off") }))
-                Toggle("Answer Claude's questions and permissions there while another app is in front", isOn: Binding(
-                    get: { model.on["mac_ask"] ?? true },
-                    set: { model.on["mac_ask"] = $0; model.onSet("mac_ask", $0 ? "on" : "off") }))
+                Picker("Answer Claude's questions and permissions there", selection: saved(\.macAsk, "mac_ask") { $0 }) {
+                    Text("Always").tag("always")
+                    Text("Only while another app is in front").tag("on")
+                    Text("Never").tag("off")
+                }
+                if model.macAsk == "always" {
+                    Text("Also while Claude's own window is in front: the question then shows at the top of the screen and not in Claude's window, until you answer it or press Answer in the terminal.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 Picker("On which screen", selection: saved(\.macScreen, "mac_screen") { $0 }) {
                     Text("The MacBook's own screen").tag("notch")
                     Text("The screen I am working on").tag("active")
@@ -666,6 +675,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.macEvents = macSoundEvents()
         model.macOn = Set(macEventsOn(setting: all["mac_events"]))
         model.macScreen = ["active", "all"].contains(all["mac_screen"] ?? "") ? (all["mac_screen"] ?? "notch") : "notch"
+        model.macAsk = ["always", "off"].contains(all["mac_ask"] ?? "") ? (all["mac_ask"] ?? "on") : "on"
         model.macSoundSet = ["system", "files"].contains(all["mac_sound_set"] ?? "") ? (all["mac_sound_set"] ?? "beeps") : "beeps"
         model.macVolume = max(0, min(100, Double(all["mac_volume"] ?? "") ?? 70))
         model.outputs = MacSound.outputs()

@@ -24,6 +24,10 @@ import SwiftUI
     var speaking = false
     /// What was understood from it; empty: nothing yet.
     var heard = ""
+    /// The words so far, while the recording runs, and how loud it is: what shows that the
+    /// microphone is listening.
+    var live = ""
+    let meter = LevelMeter()
 
     @ObservationIgnored var onPick: (String) -> Void = { _ in }
     @ObservationIgnored var onDonePicking: () -> Void = {}
@@ -122,9 +126,20 @@ struct AskView: View {
         if !model.heard.isEmpty || model.speaking {
             // The spoken answer: shown first, sent only when the user says so.
             VStack(alignment: .leading, spacing: 8) {
-                Text(model.speaking ? "Listening… speak, then press Stop." : "“\(model.heard)”")
-                    .font(Theme.note).foregroundStyle(Theme.notchText.opacity(model.speaking ? 0.6 : 1))
-                    .fixedSize(horizontal: false, vertical: true)
+                if model.speaking {
+                    // The bars move with the voice and the words appear as they are understood.
+                    HStack(alignment: .top, spacing: 10) {
+                        LevelBarsView(meter: model.meter)
+                        Text(model.live.isEmpty ? "Listening… speak, then press Stop." : model.live)
+                            .font(Theme.note).foregroundStyle(Theme.notchText.opacity(model.live.isEmpty ? 0.6 : 1))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } else {
+                    Text("“\(model.heard)”")
+                        .font(Theme.note).foregroundStyle(Theme.notchText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !model.speaking {
                     Button("Send this answer") { model.onSendHeard() }.buttonStyle(AskButton(strong: true)).fixedSize()
                 }
@@ -351,8 +366,17 @@ final class Asks {
         if model.speaking { ears.toggleFromMenu(); return }
         guard ears.phase == .idle, ears.capture == nil else { return }
         model.heard = ""
+        model.live = ""
         model.speaking = true
         speakingSince = Date()
+        ears.onAskLevel = { [weak self] level in self?.model.meter.push(level) }
+        // The words go into this panel while they are spoken, not into the box at the
+        // bottom of the screen: this is where the user is looking.
+        ears.onAskWords = { [weak self] text, dim in
+            guard let self, self.model.speaking else { return false }
+            if !dim { self.model.live = text }
+            return true
+        }
         ears.capture = { [weak self] text in
             guard let self else { return false }
             self.model.heard = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -368,6 +392,9 @@ final class Asks {
         guard model.speaking || speakingSince != nil else { return }
         model.speaking = false
         speakingSince = nil
+        model.live = ""
+        ears.onAskLevel = nil
+        ears.onAskWords = nil
         if recordingOver || ears.phase == .idle {
             ears.capture = nil
         } else {

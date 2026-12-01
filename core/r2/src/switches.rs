@@ -205,6 +205,12 @@ fn config(args: &[String]) {
         println!("{key}={wanted}");
         return;
     }
+    if key == "mac_ask" && argument(1) == "always" {
+        // Besides on and off: also while Claude's own window is in front.
+        let _ = settings.set(key, "always");
+        println!("{key}=always");
+        return;
+    }
     if key == "ears_mode" {
         if !["session", "own"].contains(&argument(1)) {
             println!("usage: droidctl config ears_mode session|own");

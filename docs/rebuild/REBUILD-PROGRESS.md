@@ -292,4 +292,23 @@ real Esc to the app in front and has not been run since the baseline.
   the setting is saved and taken up by the running app. **Not checked:** a spoken
   dictation from start to paste (nobody could speak into the microphone), a Mac that has
   not downloaded the languages, macOS older than 26.4, and a Mac built with another kit.
+- **2026-12-01 — a real question, and "always" (0.9.20).** A new session, started only to
+  ask one question, showed what the earlier reports were about. Its question did go
+  through the new hook; `asks.log`: "question: left to the terminal", and the app:
+  "left to the terminal — com.anthropic.claudefordesktop is in front". So the hook works
+  in a real session of the desktop app, and the rule "only while another app is in
+  front" kept the question away: this user keeps Claude's window in front on one of
+  three screens. Notifications now has a choice of three: always, only while another app
+  is in front, never (`mac_ask`: always, on, off). Also seen: `PermissionRequest` fires
+  for `AskUserQuestion` after the question hook hands it back, and is passed on as
+  planned ("nothing to show for the tool AskUserQuestion"). **Still to be seen:** a
+  question answered at the notch by Claude Code — the next real question with "always".
+- **2026-12-01 — confirmed, and two things seen in use (0.9.20).** The user answered a real
+  question at the notch: with "always" it works end to end. Two reports from using it:
+  while an answer is spoken into the question panel, nothing showed that the microphone
+  was listening (the live words went to the box at the bottom of another screen) — the
+  panel now shows the level bars and the words as they are understood; and while a
+  dictation is being translated the box stood still with the original text — it now says
+  "Translating into English…" with a spinner. **Checked:** the pictures of both states.
+  **Not checked:** either of them live; both need a voice.
 

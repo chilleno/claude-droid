@@ -40,6 +40,9 @@ struct LevelBarsView: View {
     /// "pastes in 2.1 s" and how much of the shrinking line is left (0…1); nil: no countdown.
     var countdownText: String?
     var countdownLeft = 0.0
+    /// Something is being done with the words before they are pasted ("Translating into
+    /// English…"); shown with a spinner, so that the box does not look stuck. Nil: nothing.
+    var busy: String?
     /// A fixed height, for the pictures. Nil: as tall as the panel, which decides.
     var height: CGFloat?
     let meter = LevelMeter()
@@ -67,7 +70,12 @@ struct BoxView: View {
                 .padding(.trailing, 16)
                 .frame(maxHeight: .infinity)
                 HStack(spacing: 8) {
-                    if let countdown = model.countdownText {
+                    if let busy = model.busy {
+                        ProgressView().controlSize(.mini).tint(Theme.boxAccent)
+                        Text(busy)
+                            .font(Theme.countdown)
+                            .foregroundStyle(Theme.boxAccent)
+                    } else if let countdown = model.countdownText {
                         Text(countdown)
                             .font(Theme.countdown)
                             .foregroundStyle(Theme.boxAccent)
@@ -198,5 +206,8 @@ final class PreviewPanel {
         model.countdownLeft = total > 0 ? remaining / total : 0
     }
 
-    func hide() { countdown(nil); panel.orderOut(nil) }
+    /// Say what is being done with the words, or nil when that is over.
+    func busy(_ text: String?) { model.busy = text }
+
+    func hide() { countdown(nil); busy(nil); panel.orderOut(nil) }
 }

@@ -47,6 +47,11 @@ final class Ears {
     lazy var asks = Asks(dataHome: dataHome, ears: self)
     var started = false
     var onLevel: ((Double) -> Void)?
+    /// While an answer is being spoken into the question panel: the loudness goes there
+    /// too, and so do the words as they are understood — true when it showed them, and the
+    /// box at the bottom of the screen then stays away.
+    var onAskLevel: ((Double) -> Void)?
+    var onAskWords: ((String, Bool) -> Bool)?
     /// Takes a finished transcription instead of pasting it (the setup window's try-out).
     var capture: ((String) -> Bool)? { didSet { core.setCapture(on: capture != nil) } }
     private var canTranscribe = true
@@ -188,8 +193,9 @@ final class Ears {
             case .level(let level):
                 panel.level(Double(level))
                 onLevel?(Double(level))
+                onAskLevel?(Double(level))
             case .showBox(let text, let dim):
-                panel.show(text, dim: dim)
+                if onAskWords?(text, dim) != true { panel.show(text, dim: dim) }
             case .hideBox:
                 panel.hide()
             case .boxCountdown(let remaining, let total, let kind):
@@ -214,9 +220,17 @@ final class Ears {
             case .translate(let job, let text, let from, let to):
                 // The Mac's own translator; nothing comes back when the words are not in
                 // the language to translate from, and they are then pasted as said.
+                // The words stand still while this runs: say what is going on.
+                let names = ["en": "English", "es": "Spanish"]
+                panel.countdown(nil)
+                // In the question panel when the answer is being spoken there, else in the box.
+                if onAskWords?(text + "\n— translating into \(names[to] ?? to)…", false) != true {
+                    panel.busy("Translating into \(names[to] ?? to)…")
+                }
                 Task {
                     let translation = await Translator.translate(text, from: from, to: to)
                     await MainActor.run {
+                        self.panel.busy(nil)
                         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
                         self.apply(self.core.translated(job: job, text: translation, frontApp: front, now: self.now))
                     }

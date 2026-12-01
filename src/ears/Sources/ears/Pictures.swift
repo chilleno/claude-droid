@@ -222,6 +222,7 @@ private struct NotchOnScreen: View {
         model.profiles = [ProfileRow(id: "a", name: "~/.claude", removable: false, link: .installed),
                           ProfileRow(id: "b", name: "~/.claude-work", removable: false, link: .missing),
                           ProfileRow(id: "c", name: "~/Projects/shop/.claude-profile", removable: true, link: .missing)]
+        model.macAsk = "always"
         model.macEvents = macSoundEvents()
         model.macOn = Set(macEventsOn(setting: nil))
         model.outputs = [SoundOutput(id: "speakers", name: "MacBook Pro Speakers"), SoundOutput(id: "phones", name: "Headphones")]
@@ -245,12 +246,20 @@ private struct NotchOnScreen: View {
             $0.text = "The droid should look left, play the happy sound and come back to the centre. Then save it as a macro called greeting, and run it once so I can see it."
             $0.height = 96; $0.countdownText = "pastes in 2.1 s — speak to go on"; $0.countdownLeft = 0.6
         }), width: 640, height: 136, dark: true) }),
+        ("box-translating", { draw(BoxOnGlass(model: exampleBox {
+            $0.text = "Hola, necesito que revises por qué el servidor no está haciendo el despliegue automático."
+            $0.height = 96; $0.busy = "Translating into English…"
+        }), width: 640, height: 136, dark: true) }),
         ("notch-finished", { draw(NotchOnScreen(event: "done"), width: 420, height: 110, dark: true) }),
         ("notch-question", { draw(NotchOnScreen(event: "question"), width: 420, height: 110, dark: true) }),
         ("notch-no", { draw(NotchOnScreen(event: "no"), width: 420, height: 110, dark: true) }),
         ("ask-question", { ask(exampleAsk(), height: 330) }),
         ("ask-several-choices", { ask(exampleAsk { $0.index = 1; $0.picked = ["Tests"]; $0.waiting = 2 }, height: 300) }),
         ("ask-spoken-answer", { ask(exampleAsk { $0.heard = "Use Vue, but keep the old router for now." }, height: 430) }),
+        ("ask-speaking", { ask(exampleAsk {
+            $0.speaking = true; $0.live = "Use Vue, but keep the old"
+            for level in [0.02, 0.05, 0.03, 0.06, 0.01] { $0.meter.push(level) }
+        }, height: 430) }),
         ("ask-permission", { ask(exampleAsk(permission: true), height: 250) }),
         ("setup-1-welcome", { setup(exampleSetup {
             $0.counter = "STEP 1 OF 7"; $0.heading = "Welcome to Droid Ears"; $0.showBack = false
