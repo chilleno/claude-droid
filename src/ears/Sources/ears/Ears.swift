@@ -1,0 +1,497 @@
+import AVFoundation
+import AppKit
+import Carbon.HIToolbox
+import CoreAudio
+import FluidAudio
+import DroidCore
+import Foundation
+
+// MARK: the ears
+
+/// The ears' shell. Every decision — when a recording starts and ends, what Esc means, what
+/// is pasted where — is taken by the Rust core (`EarsCore`, core/droid-core/src/ears). This
+/// class owns what only macOS hands out: the microphone, the key, the speech model, the
+/// sound, the pasting, the windows. It reports what happens to the core and carries out the
+/// effects the core answers with, in order, and does nothing else.
+final class Ears {
+    let core: EarsCore
+    let handler: String
+    let port: Int
+    let mode: String
+    let droid: DroidService
+    /// The update check; only as an app.
+    var updates: Updates?
+
+    /// Name of the push-to-talk key the hotkey watches.
+    var keyName = "right_option"
+    var keyWatched = false             // macOS lets us see the key
+    /// Perl script and library of the media helper, for pausing what plays while recording.
+    var mediaHelper: [String] = []
+    var pausedMedia = false
+    /// Changes each time the sound is quieted or brought back, so a slow pause knows it is stale.
+    var quietToken = 0
+    var menuBar: MenuBar?
+    var historyWindow: HistoryWindow?
+    /// The first-run setup window, and what it needs from the ears while it is open.
+    var setup: SetupWindow?
+    var settingsWindow: SettingsWindow?
+    var started = false
+    var onLevel: ((Double) -> Void)?
+    /// Takes a finished transcription instead of pasting it (the setup window's try-out).
+    var capture: ((String) -> Bool)? { didSet { core.setCapture(on: capture != nil) } }
+    private var canTranscribe = true
+
+    var engine = AVAudioEngine()
+    var engineObserver: NSObjectProtocol?
+    var lastSound = Date()             // when the microphone last delivered anything
+    var micWorking = true
+    var micWatchdog: DispatchSourceTimer?
+    let wanted = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+    var speechModel: SpeechModel
+    lazy var transcriber = Transcriber(model: speechModel)
+    let panel = PreviewPanel()
+    var hotkey: Hotkey?
+    var timers: [DispatchSourceTimer] = []
+
+    // What the menu and the setup window show. The core holds the values.
+    var names: [String] { core.settings().names }
+    var wake: Bool { core.settings().wake }
+    var pause: Double { core.settings().pause }
+    var quietMode: String {
+        switch core.settings().quiet { case .mute: return "mute"; case .pause: return "pause"; case .off: return "off" }
+    }
+    var phase: EarsPhase { core.phase() }
+    var listening: Bool { core.listening() }
+    var history: HistoryFile { core.history() }
+
+    /// Seconds on a clock that never jumps: what the core measures time with.
+    var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    init(options: EarsOptions, handler: String, port: Int) {
+        self.handler = handler
+        self.port = port
+        mode = options.press
+        keyName = options.key
+        speechModel = SpeechModel.named(options.model)
+        droid = DroidService(port: port)
+        core = EarsCore(options: options, droid: port > 0 ? droid.host : nil)
+    }
+
+    func openSettings(tab: Int? = nil) {
+        if settingsWindow == nil { settingsWindow = SettingsWindow(ears: self) }
+        settingsWindow?.show(tab: tab)
+    }
+
+    func openSetup(step: Int? = nil) {
+        if setup == nil { setup = SetupWindow(ears: self) }
+        setup?.show(step: step)
+    }
+
+    /// Start listening, unless that already happened (the setup window may get there first).
+    func startOnce() {
+        guard !started else { return }
+        start(keyName: keyName)
+    }
+
+    func start(keyName: String) {
+        started = true
+        guard startMicrophone() else {
+            print("ERROR: cannot start the microphone (no input, or macOS refused it)")
+            exit(3)
+        }
+        let watchdog = DispatchSource.makeTimerSource(queue: .main)
+        watchdog.schedule(deadline: .now() + 3, repeating: 3)
+        watchdog.setEventHandler { [unowned self] in
+            if Date().timeIntervalSince(lastSound) > 3 { restartMicrophone("no sound arriving") }
+            // The key could not be watched yet (Accessibility just granted?): try again.
+            if keyWatched != Hotkey.allowed {
+                keyWatched = hotkey?.start() ?? false
+                print(keyWatched ? "keyboard: allowed now — key \(keyName) works"
+                                 : "KEY_BLOCKED: macOS no longer lets this app see the keyboard")
+            }
+        }
+        watchdog.resume()
+        micWatchdog = watchdog
+
+        self.keyName = keyName
+        let key = Hotkey(name: keyName) ?? Hotkey(name: "none")!
+        if key.keyCode == -1, keyName != "none" { print("ERROR: unknown key \(keyName)"); self.keyName = "none" }
+        key.onDown = { [unowned self] in apply(core.keyDown(now: now)) }
+        key.onUp = { [unowned self] in apply(core.keyUp(now: now)) }
+        key.onEscape = { [unowned self] in escapePressed() }
+        hotkey = key
+        keyWatched = key.start()
+        if !keyWatched {
+            print("KEY_BLOCKED: macOS does not let this app see the keyboard, so the key and Esc do nothing. Allow \(appMode ? "Droid Ears" : "the app that started the ears") under System Settings > Privacy & Security > Accessibility (if it is listed and already on, remove it with the minus button and add it again). Voice start still works.")
+        }
+
+        // The core's clock: countdowns, the live preview and the settings file are looked at
+        // ten times a second, whether sound arrives or not.
+        let tick = DispatchSource.makeTimerSource(queue: .main)
+        tick.schedule(deadline: .now() + 0.1, repeating: 0.1)
+        tick.setEventHandler { [unowned self] in
+            // During setup, before the model is downloaded, there is nothing to listen with.
+            let can = !(setup?.isVisible == true && !speechModel.installed)
+            if can != canTranscribe { canTranscribe = can; core.setCanTranscribe(on: can) }
+            apply(core.tick(now: now))
+        }
+        tick.resume()
+        // Give the model's memory back after a quiet while — unless the name must be spotted,
+        // which needs it all the time.
+        let idle = DispatchSource.makeTimerSource(queue: .main)
+        idle.schedule(deadline: .now() + 60, repeating: 60)
+        idle.setEventHandler { [unowned self] in
+            if !listening, phase == .idle { Task { await transcriber.unloadIfIdle(300) } }
+        }
+        idle.resume()
+        timers = [tick, idle]
+
+        let window = HistoryWindow(history: history) { [unowned self] text in
+            paste(text, into: NSWorkspace.shared.frontmostApplication?.localizedName ?? "the app in front", known: false)
+        }
+        historyWindow = window
+        if appMode { updates = Updates(ears: self); updates?.start() }
+        menuBar = MenuBar(history: history, window: window, ears: self)
+        installMainMenu(ears: menuBar)
+        if appMode, setup?.isVisible != true {
+            // Ask for Accessibility under the app's own name (the key and the pasting need it),
+            // and show a window so that opening the app visibly does something.
+            window.show()
+            if !accessibilityAllowed(prompt: false) { explainAccessibility() }
+        }
+        // During setup a missing model is downloaded by its own step, when the user says so.
+        if listening, setup?.isVisible != true || speechModel.installed { Task { try? await transcriber.load() } }
+        print("permissions — accessibility: \(AXIsProcessTrusted() ? "yes" : "NO") · input monitoring: \(CGPreflightListenEventAccess() ? "yes" : "no")")
+        print("core: \(coreVersion())")
+        print("EARS READY — key: \(keyWatched ? self.keyName : "none") (\(mode))"
+              + (listening ? " · name: \(names.joined(separator: " / "))" : ""))
+    }
+
+    // MARK: carrying out what the core asks
+
+    /// The core's answer to an event: things to do, in this order.
+    func apply(_ effects: [EarsEffect]) {
+        for effect in effects {
+            switch effect {
+            case .level(let level):
+                panel.level(Double(level))
+                onLevel?(Double(level))
+            case .showBox(let text, let dim):
+                panel.show(text, dim: dim)
+            case .hideBox:
+                panel.hide()
+            case .boxCountdown(let remaining, let total, let kind):
+                switch kind {
+                case .silence: panel.countdown(remaining, of: total)
+                case .escape: panel.countdown(remaining, of: total, text: "press Esc again to cancel — %.1f s")
+                case .limit: panel.countdown(remaining, of: total, text: "recording limit — stops and pastes in %.0f s")
+                }
+            case .clearCountdown:
+                panel.countdown(nil)
+            case .holdEscape(let on):
+                // Esc belongs to us only while recording; the rest of the time it is the apps' own.
+                hotkey?.grabEscape(on)
+            case .transcribe(let job, let samples):
+                Task {
+                    let text = await transcriber.transcribe(samples)
+                    await MainActor.run {
+                        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                        self.apply(self.core.transcribed(job: job, text: text, frontApp: front, now: self.now))
+                    }
+                }
+            case .quietSound(let on, let how):
+                quietToken += 1
+                if on { quiet(how) } else { resumeMedia() }
+            case .copy(let text):
+                copyToClipboard(text)
+            case .paste(let text, let app, let known):
+                paste(text, into: app, known: known)
+            case .runHandler(let job, let text):
+                // "Own" mode: a separate Claude answers. The script that runs it takes a while.
+                DispatchQueue.global().async { [self] in
+                    let answer = run(handler, ["heard", text])
+                    DispatchQueue.main.async { self.apply(self.core.handlerAnswered(job: job, answer: answer, now: self.now)) }
+                }
+            case .captured(let text):
+                _ = capture?(text)
+            case .historyChanged:
+                historyWindow?.refreshIfVisible()
+            case .applyKey(let name):
+                if hotkey?.set(name: name) == true { keyName = name }
+            case .applyModel(let id):
+                useModel(id)
+            case .settingsChanged:
+                settingsWindow?.refreshIfVisible()   // the menu reads the settings when it opens
+            case .log(let line):
+                print(line)
+            }
+        }
+    }
+
+    /// Esc. True when it was ours — a recording is running — so it is kept from the app in front.
+    func escapePressed() -> Bool {
+        let recording = phase == .recording
+        apply(core.escape(now: now))
+        return recording
+    }
+
+    /// Put the words on the clipboard and paste them into the window in front. Return is
+    /// never pressed: sending is the user's.
+    func paste(_ text: String, into app: String, known: Bool) {
+        guard accessibilityAllowed(prompt: true) else {
+            print("    ACCESSIBILITY_NEEDED: allow Droid Ears under System Settings > Privacy & Security > Accessibility. The text is on the clipboard.")
+            return
+        }
+        copyToClipboard(text)
+        usleep(80000)
+        press(9, command: true)   // Cmd-V
+        print("    pasted into \(app)\(known ? "" : " (not recognised as Claude)") — press Return to send")
+    }
+
+    /// A speech model chosen outside the app: load it, and stay with the old one if that fails.
+    func useModel(_ id: String) {
+        guard let model = SpeechModel.all.first(where: { $0.id == id }), model.id != speechModel.id else { return }
+        let before = speechModel
+        Task {
+            await transcriber.use(model)
+            do {
+                try await transcriber.load()
+                await MainActor.run {
+                    self.speechModel = model
+                    speechModelName = model.name + " · on this Mac"
+                    print("speech model in use: \(model.name)")
+                }
+            } catch {
+                await transcriber.use(before)
+                print("speech model \(model.name) could not be loaded (\(error.localizedDescription)); keeping \(before.name)")
+            }
+        }
+    }
+
+    // MARK: the microphone
+
+    /// (Re)connect to the current default microphone. False when it cannot be started.
+    ///
+    /// Every start uses a new engine and asks for the sound in the device's own format. An old
+    /// engine can still describe a microphone that is gone or changed (headphones taken off,
+    /// the Mac woke up), and putting a tap on it with that stale format makes AVFoundation
+    /// raise an exception that ends the app.
+    func startMicrophone() -> Bool {
+        if let engineObserver { NotificationCenter.default.removeObserver(engineObserver) }
+        engineObserver = nil
+        engine.stop()   // the old engine and its tap are dropped whole
+        guard AVCaptureDevice.default(for: .audio) != nil else { return false }
+        engine = AVAudioEngine()
+        let input = engine.inputNode
+        let hardware = input.inputFormat(forBus: 0)
+        guard hardware.sampleRate > 0, hardware.channelCount > 0 else { return false }
+        let wanted = self.wanted
+        var converter: AVAudioConverter?     // used only by the tap, on its own thread
+        input.installTap(onBus: 0, bufferSize: 2048, format: nil) { [weak self] buffer, _ in
+            if converter == nil || converter?.inputFormat != buffer.format {
+                converter = AVAudioConverter(from: buffer.format, to: wanted)
+            }
+            guard let converter, let samples = Ears.convert(buffer, with: converter, to: wanted) else { return }
+            DispatchQueue.main.async { self?.lastSound = Date(); self?.take(samples) }
+        }
+        engine.prepare()
+        do { try engine.start() } catch { return false }
+        lastSound = Date()
+        // macOS stops the engine whenever the sound devices change. Without this the ears go
+        // deaf for good.
+        engineObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.async { self?.restartMicrophone("sound devices changed") }
+        }
+        return true
+    }
+
+    func restartMicrophone(_ why: String) {
+        let ok = startMicrophone()
+        if ok != micWorking || ok {
+            print(ok ? "microphone restarted (\(why))" : "microphone lost (\(why)) — retrying every 3 s")
+        }
+        micWorking = ok
+        if !ok { lastSound = .distantPast }
+    }
+
+    /// Any input format -> 16 kHz mono Float32.
+    static func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter, to wanted: AVAudioFormat) -> [Float]? {
+        guard buffer.frameLength > 0, buffer.format.sampleRate > 0 else { return nil }
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * 16000 / buffer.format.sampleRate) + 64
+        guard let out = AVAudioPCMBuffer(pcmFormat: wanted, frameCapacity: capacity) else { return nil }
+        var fed = false
+        var error: NSError?
+        converter.convert(to: out, error: &error) { _, status in
+            if fed { status.pointee = .noDataNow; return nil }
+            fed = true
+            status.pointee = .haveData
+            return buffer
+        }
+        guard error == nil, let channel = out.floatChannelData else { return nil }
+        return Array(UnsafeBufferPointer(start: channel[0], count: Int(out.frameLength)))
+    }
+
+    /// Called on the main queue with each chunk of microphone sound.
+    func take(_ samples: [Float]) {
+        guard !samples.isEmpty else { return }
+        apply(core.audio(samples: samples, now: now))
+    }
+
+    /// The key, Esc and the pasting need Accessibility. Say so in a window of our own, with a
+    /// button that goes to the right place — the system's own prompt is easy to miss.
+    func explainAccessibility() {
+        let alert = NSAlert()
+        alert.messageText = "Droid Ears needs Accessibility"
+        alert.informativeText = """
+            Without it the push-to-talk key, Esc and the pasting do nothing. Starting by voice still works.
+
+            In System Settings > Privacy & Security > Accessibility:
+            1. If "Droid Ears" is already in the list, select it and remove it with the − button.
+            2. Press +, choose Droid Ears in your Applications folder, and switch it on.
+
+            The key starts working a few seconds later, without a restart.
+            """
+        alert.addButton(withTitle: "Open Accessibility Settings")
+        alert.addButton(withTitle: "Later")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+        }
+    }
+
+    // MARK: settings changed from the menu
+
+    func setKey(_ name: String) {
+        guard hotkey?.set(name: name) == true else { return }
+        keyName = name
+        apply(core.setKey(name: name))
+    }
+
+    func setPause(_ seconds: Double) { apply(core.setPause(seconds: seconds)) }
+
+    func setQuiet(_ mode: String) { apply(core.setQuiet(mode: mode)) }
+
+    /// A new main name. The other names stay only when the main one did not change.
+    func setName(_ name: String) { apply(core.setName(name: name)) }
+
+    func setWake(_ on: Bool) {
+        apply(core.setWake(on: on))
+        if listening { Task { try? await transcriber.load() } }
+    }
+
+    /// Another speech model is loaded and in use: remember it.
+    func modelChanged(_ model: SpeechModel) {
+        guard model.id != speechModel.id else { return }
+        speechModel = model
+        speechModelName = model.name + " · on this Mac"
+        apply(core.setModel(id: model.id, name: model.name))
+    }
+
+    /// The menu's button: start a recording that runs until it is pressed again (or the key is).
+    func toggleFromMenu() { apply(core.toggle(now: now)) }
+
+    /// Keep a setting for the next start.
+    func saveSetting(_ key: String, _ value: String) { core.saveSetting(key: key, value: value) }
+
+    // MARK: the Mac's own sound while recording
+
+    /// Recording started: keep other sound out of it, the way the user chose.
+    func quiet(_ how: QuietHow) {
+        switch how {
+        case .off: break
+        case .mute:
+            let result = SystemSound.mute()
+            if !result.isEmpty { print("    sound: \(result)") }
+        case .pause: pauseMediaIfPlaying()
+        }
+    }
+
+    /// Ask the media helper something ("get", "pause", "play") and return its answer.
+    func media(_ command: String) -> String {
+        guard mediaHelper.count == 2 else { return "" }
+        return run("/usr/bin/perl", [mediaHelper[0], mediaHelper[1], command])
+    }
+
+    func mediaIsPlaying() -> Bool {
+        media("get").range(of: #""isPlaying"\s*:\s*true"#, options: .regularExpression) != nil
+    }
+
+    /// Press the keyboard's Play/Pause media key (toggles whatever macOS has as "now playing").
+    func pressMediaKey() {
+        for down in [true, false] {
+            let data1 = (16 << 16) | ((down ? 0xa : 0xb) << 8)   // 16 = play/pause key
+            let event = NSEvent.otherEvent(
+                with: .systemDefined, location: .zero,
+                modifierFlags: NSEvent.ModifierFlags(rawValue: down ? 0xa00 : 0xb00),
+                timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)
+            event?.cgEvent?.post(tap: .cghidEventTap)
+            usleep(20000)
+        }
+    }
+
+    /// If music or a video is playing, pause it so it is not recorded. First the helper's
+    /// pause command; players that ignore it get the media key instead.
+    func pauseMediaIfPlaying() {
+        guard mediaHelper.count == 2, !pausedMedia else { return }
+        let token = quietToken
+        DispatchQueue.global().async { [self] in
+            guard mediaIsPlaying() else { return }
+            var stillRecording = false
+            DispatchQueue.main.sync {
+                // Asking what plays takes a moment: the recording may be over by now.
+                stillRecording = self.phase != .idle && self.quietToken == token && !self.pausedMedia
+                if stillRecording { self.pausedMedia = true }
+            }
+            guard stillRecording else { return }
+            _ = media("pause")
+            usleep(350_000)
+            if mediaIsPlaying() {
+                pressMediaKey()
+                usleep(350_000)
+                print(mediaIsPlaying() ? "    media: could not pause what is playing"
+                                       : "    media: paused (media key)")
+            } else {
+                print("    media: paused")
+            }
+        }
+    }
+
+    /// Recording is over: bring the sound back, and play again what was paused for it —
+    /// unless it is already playing.
+    func resumeMedia() {
+        if SystemSound.muted != nil {
+            SystemSound.restore()
+            print("    sound: back on")
+        }
+        guard pausedMedia else { return }
+        pausedMedia = false
+        DispatchQueue.global().async { [self] in
+            usleep(200_000)
+            if mediaIsPlaying() { return }
+            pressMediaKey()
+            usleep(350_000)
+            if !mediaIsPlaying() { _ = media("play") }
+            print("    media: resumed")
+        }
+    }
+
+    /// Run a program and return what it printed.
+    func run(_ path: String, _ arguments: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch {
+            print("ERROR: cannot run \(path): \(error.localizedDescription)")
+            return ""
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+}

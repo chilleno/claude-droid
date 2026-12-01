@@ -1,0 +1,156 @@
+#!/bin/bash
+# The automated half of the rebuild's safety net (docs/rebuild/REBUILD-ORDER.md).
+# One line per check: PASS, FAIL or SKIP. Exit code 1 if anything failed.
+#
+#   bin/check                 everything that disturbs nobody
+#   bin/check --keys          also R1: tap the push-to-talk key, Esc twice (see below)
+#   bin/check --esc-idle      also R2: one real Esc while idle (see below)
+#   bin/check --save-baseline record this Mac's signing requirement as the one to keep
+#   bin/check --keep-pictures make the pictures drawn now the ones to compare with (V1)
+#
+# V1 draws every view of the app into a picture (no window is shown) and compares each with
+# the one kept in tests/pictures. A difference is a failure until someone has looked at the
+# new pictures in ~/.droid-depot/pictures and kept them with --keep-pictures. The kept ones
+# were drawn on one Mac and one macOS; another system may draw text a little differently.
+# --keys: starts a 3-second recording (the Mac's sound is muted meanwhile). Not mid-dictation.
+# --esc-idle: sends one Esc to whatever app is in front — it will close a dialog or stop
+# whatever that app stops on Esc. Run it only with a harmless window in front.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+HOME_DIR="${DROID_HOME:-$HOME/.droid-depot}"
+APP="$HOME/Applications/Droid Ears.app"
+EARS="$HOME_DIR/bin/ears"
+BASE="$ROOT/tests/baseline"
+KEYS=0; IDLE=0; SAVE=0; KEEP=0
+for a in "$@"; do case "$a" in --keys) KEYS=1 ;; --esc-idle) IDLE=1 ;; --save-baseline) SAVE=1 ;; --keep-pictures) KEEP=1 ;; *) echo "usage: bin/check [--keys] [--esc-idle] [--save-baseline] [--keep-pictures]"; exit 64 ;; esac; done
+failed=0
+pass() { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; failed=1; }
+skip() { echo "SKIP  $1"; }
+
+# --- core (Rust), once it exists ---------------------------------------------------------
+if [ -f "$ROOT/core/Cargo.toml" ]; then
+  export RUSTUP_HOME="$HOME_DIR/rust/rustup" CARGO_HOME="$HOME_DIR/rust/cargo"
+  # The same flag as droidctl (no home folder paths in built programs), or each would
+  # rebuild what the other built.
+  export RUSTFLAGS="--remap-path-prefix=$HOME=~"
+  if [ -x "$CARGO_HOME/bin/cargo" ]; then
+    # Same build folder as droidctl, so the core is not compiled twice.
+    if out="$(cd "$ROOT/core" && CARGO_TARGET_DIR="$HOME_DIR/build-core" MACOSX_DEPLOYMENT_TARGET=14.0 nice -n 10 "$CARGO_HOME/bin/cargo" test --release 2>&1)"; then
+      pass "core tests — $(echo "$out" | grep -c '^test .* ok$') passed"
+    else
+      fail "core tests"; echo "$out" | grep -E '^test .* FAILED|panicked|^error' | head -20
+    fi
+  else skip "core tests — no Rust toolchain in $HOME_DIR/rust"; fi
+else skip "core tests — no core yet"; fi
+
+# --- the ready-built droid server shipped with the plugin is the current one ---------------
+if [ -x "$ROOT/bin/prebuilt/r2" ]; then
+  want="r2 $(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/core/Cargo.toml" | head -1)"
+  have="$("$ROOT/bin/prebuilt/r2" version 2>/dev/null)"
+  newer="$(find "$ROOT/core" -type f -newer "$ROOT/bin/prebuilt/r2" -not -path '*/target/*' -not -path '*/tests/*' 2>/dev/null | head -1)"
+  if [ "$have" != "$want" ]; then fail "D0 ready-built server is $have, the source is $want (run: bin/droidctl prebuild)"
+  elif [ -n "$newer" ]; then fail "D0 ready-built server is older than ${newer#$ROOT/} (run: bin/droidctl prebuild)"
+  else pass "D0 ready-built droid server matches the source ($have)"; fi
+elif [ -d "$ROOT/core/r2" ]; then fail "D0 no ready-built droid server in bin/prebuilt (run: bin/droidctl prebuild)"; fi
+
+# --- D3: the droid server answers as the Swift one did --------------------------------------
+# Needs Bluetooth permission, which only an app has: the server is run as a small test app.
+if [ -x "$HOME_DIR/bin/r2" ] && [ -f "$ROOT/tests/data/droid/http-not-connected-swift-0.8.5.tsv" ]; then
+  data="$HOME_DIR/build-core/check-data"; rm -rf "$data"
+  if "$ROOT/tests/droid/as-app.sh" start "$HOME_DIR/bin/r2" 8379 "$data" >/dev/null 2>&1; then
+    sleep 2
+    "$ROOT/tests/droid/http-answers.sh" 8379 >"$HOME_DIR/build-core/check-http.tsv"
+    "$ROOT/tests/droid/as-app.sh" stop 8379
+    if grep -q '^# connected=0' "$HOME_DIR/build-core/check-http.tsv" && ! grep -q '^# connected-after=1' "$HOME_DIR/build-core/check-http.tsv"; then
+      if python3 "$ROOT/tests/droid/same-answers.py" "$ROOT/tests/data/droid/http-not-connected-swift-0.8.5.tsv" "$HOME_DIR/build-core/check-http.tsv"; then
+        pass "D3 51 HTTP answers match the Swift server's (droid not connected)"
+      else fail "D3 HTTP answers differ from the Swift server's"; fi
+    else skip "D3 the droid connected during the run — the saved answers are for no droid"; fi
+  else fail "D3 the droid server did not start as a test app"; fi
+else skip "D3 no droid server built"; fi
+
+# --- R5: Return is never pressed ---------------------------------------------------------
+# The only key the app may press is V (code 9) with Command.
+bad="$(grep -rn 'press(' "$ROOT/src/ears/Sources" 2>/dev/null | grep -v 'func press(' | grep -v 'press(9, command: true)')"
+ret="$(grep -rnE 'kVK_Return|kVK_ANSI_KeypadEnter|virtualKey: *(36|76)\b' "$ROOT/src/ears/Sources" 2>/dev/null)"
+if [ -z "$bad$ret" ]; then pass "R5 the app presses nothing but Cmd-V"; else fail "R5 a key other than Cmd-V is pressed"; echo "$bad$ret"; fi
+
+# --- P2, P1, P3: the installed app -------------------------------------------------------
+if [ -d "$APP" ]; then
+  if codesign -v --strict "$APP" 2>/dev/null; then pass "P2 signature valid"; else fail "P2 signature not valid"; fi
+  req="$(codesign -d -r- "$APP" 2>&1 | sed -n 's/^designated => //p')"
+  if [ "$SAVE" = 1 ]; then mkdir -p "$BASE"; printf '%s\n' "$req" >"$BASE/signing-requirement.txt"; fi
+  if [ -f "$BASE/signing-requirement.txt" ]; then
+    if [ "$req" = "$(cat "$BASE/signing-requirement.txt")" ]; then pass "P1 signing requirement unchanged (permissions carry over)"
+    else fail "P1 signing requirement changed — macOS will ask for the permissions again"; echo "      now: $req"; fi
+  else skip "P1 no saved signing requirement (run with --save-baseline)"; fi
+  missing=""
+  for f in "Contents/MacOS/Droid Ears" "Contents/Resources/bin/droidctl" "Contents/Resources/panel.html" "Contents/Info.plist"; do
+    [ -e "$APP/$f" ] || missing="$missing $f"
+  done
+  for k in NSMicrophoneUsageDescription NSBluetoothAlwaysUsageDescription; do
+    grep -q "$k" "$APP/Contents/Info.plist" 2>/dev/null || missing="$missing $k"
+  done
+  if [ -z "$missing" ]; then pass "P3 bundle holds what it needs"; else fail "P3 bundle is missing:$missing"; fi
+else
+  fail "P2 P1 P3 the app is not installed at $APP"
+fi
+
+# --- S1: the test recordings give the expected text --------------------------------------
+# The real recordings and their text are private and not in the repository; without them
+# only the synthetic recording is checked.
+AUDIO="$ROOT/tests/data/audio"; expected="$AUDIO/expected.txt"; set_name="all"
+[ -f "$expected" ] || { expected="$AUDIO/expected-public.txt"; set_name="public"; }
+if [ -x "$EARS" ]; then
+  want="$(grep -v '^#' "$expected")"
+  files=(); while IFS= read -r name; do [ -n "$name" ] && files+=("$name"); done < <(echo "$want" | cut -f1)
+  got="$(cd "$AUDIO" && nice -n 10 "$EARS" file "${files[@]}" --model parakeet-v3 2>/dev/null | sed -n 's/^[0-9.]*s  \(.*\)  ->  \(.*\)$/\1	\2/p')"
+  if [ "$got" = "$want" ]; then pass "S1 ${#files[@]} test recording(s) transcribed as expected ($set_name set)"
+  else fail "S1 transcription differs from ${expected#$ROOT/}"; diff <(echo "$want") <(echo "$got") | head -8; fi
+else skip "S1 no ears program at $EARS"; fi
+
+# --- V1: the views look as they did --------------------------------------------------------
+PICS="$ROOT/tests/pictures"; DRAWN="$HOME_DIR/pictures"
+system="macOS $(sw_vers -productVersion 2>/dev/null)"
+if [ -x "$EARS" ]; then
+  rm -rf "$DRAWN"
+  if [ "$KEEP" = 1 ]; then
+    if nice -n 10 "$EARS" pictures "$DRAWN" >/dev/null 2>&1 && ls "$DRAWN"/*.png >/dev/null 2>&1; then
+      mkdir -p "$PICS" && rm -f "$PICS"/*.png && cp "$DRAWN"/*.png "$PICS/" && echo "$system" >"$PICS/drawn-on.txt"
+      pass "V1 kept $(ls "$PICS"/*.png | wc -l | tr -d ' ') pictures as the ones to compare with (tests/pictures, $system)"
+    else fail "V1 the pictures could not be drawn"; fi
+  elif ls "$PICS"/*.png >/dev/null 2>&1; then
+    out="$(nice -n 10 "$EARS" pictures "$DRAWN" --against "$PICS" 2>&1)"
+    if [ $? = 0 ]; then pass "V1 $(echo "$out" | grep -c '^same') views look as in tests/pictures"
+    else
+      fail "V1 views differ from tests/pictures — look at $DRAWN, then keep them with: bin/check --keep-pictures"
+      echo "$out" | grep -v '^same' | head -20
+      was="$(cat "$PICS/drawn-on.txt" 2>/dev/null)"
+      [ -n "$was" ] && [ "$was" != "$system" ] && echo "      note: the kept pictures were drawn on $was, this is $system"
+    fi
+  else skip "V1 no kept pictures (bin/check --keep-pictures)"; fi
+else skip "V1 no ears program at $EARS"; fi
+
+# --- R1, R2: simulated keys --------------------------------------------------------------
+pid="$(cat "$HOME_DIR/ears.pid" 2>/dev/null)"
+running=0; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && running=1
+if [ "$KEYS" = 1 ]; then
+  if [ "$running" = 1 ]; then
+    key="$(sed -n 's/^ears_key=//p' "$HOME_DIR/config" 2>/dev/null)"; key="${key:-right_option}"
+    out="$(swift "$ROOT/tests/keys/cancel.swift" "$key" "$HOME_DIR/ears.log" "$pid" 2>&1 | tail -1)"
+    case "$out" in PASS*) pass "R1 ${out#PASS }" ;; SKIP*) skip "R1 ${out#SKIP }" ;; *) fail "R1 ${out#FAIL }" ;; esac
+  else fail "R1 Droid Ears is not running"; fi
+else skip "R1 tap, Esc, Esc (run with --keys)"; fi
+if [ "$IDLE" = 1 ]; then
+  if [ "$running" = 1 ]; then
+    out="$(swift "$ROOT/tests/keys/escape-idle.swift" 2>&1 | tail -1)"
+    case "$out" in PASS*) pass "R2 ${out#PASS }" ;; SKIP*) skip "R2 ${out#SKIP }" ;; *) fail "R2 ${out#FAIL }" ;; esac
+  else fail "R2 Droid Ears is not running"; fi
+else skip "R2 Esc while idle (run with --esc-idle)"; fi
+
+# --- G1: nothing private in what git holds (recordings, transcripts, names, keys) ---------
+if out="$(nice -n 10 "$ROOT/bin/guard" --all 2>&1)"; then pass "G1 nothing private in the committed files"
+else fail "G1 private data in the committed files"; echo "$out" | head -12; fi
+
+[ "$failed" = 0 ] && echo "ALL CHECKS PASSED" || echo "SOME CHECKS FAILED"
+exit $failed

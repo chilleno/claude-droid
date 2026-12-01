@@ -1,0 +1,28 @@
+# Local test data: built server, macros, log (the installed plugin uses ~/.droid-depot)
+.droid-home/
+.DS_Store
+
+# Rust and Swift build output
+target/
+.build/
+
+# Private check data: real voice recordings and what was said in them. They stay on this
+# Mac only. The synthetic recording (04-…) and tests/data/audio/expected-public.txt are the
+# public part; bin/check uses the private set when it is there.
+tests/data/audio/*
+!tests/data/audio/04-es-deploy-synthetic.wav
+!tests/data/audio/expected-public.txt
+# Anything recorded or transcribed while working
+*.wav
+!tests/data/audio/04-es-deploy-synthetic.wav
+*.m4a
+*.caf
+voice-history*.jsonl
+*.log
+!tests/data/droid/spike-c-2026-11-28.log
+debug-*.json
+# The fingerprint of this Mac's own signing certificate (bin/check --save-baseline writes it;
+# check P1 compares against it). Every Mac has its own.
+tests/baseline/signing-requirement.txt
+# Your own private words for bin/guard (name, e-mail, device address)
+.guard-private

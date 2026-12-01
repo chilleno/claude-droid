@@ -1,0 +1,189 @@
+# Rebuild progress
+
+The plan is [REBUILD-PLAN.md](REBUILD-PLAN.md). This file says where the work stands:
+**all eleven phases are done as of 2026-11-28, version 0.9.0.** What is left is listed under
+"Checks not done yet" — things only a person, a voice or the droid can check.
+The user asked on 2026-11-28 for the whole migration to run without a stop at each phase,
+and allowed every reinstall of the app it needs. No version control (the user's decision):
+each finished phase has a copy of the source in `snapshots/<version>/`, and
+`snapshots/0.8.2/installed/` holds the app as it was before the rebuild began.
+
+| # | Phase | State | Version | Proof |
+|---|---|---|---|---|
+| 0 | Ground | done | 0.8.2 | `bin/check` written; baseline in `tests/baseline/check-0.8.2.txt` |
+| 1 | Split the Swift file | done | 0.8.3 | all checks pass; app starts with the same log lines |
+| 2 | Rust in the build | done | 0.8.4 | app logs `core: droid-core 0.8.4`; Accessibility still granted after reinstall, key works with no prompt |
+| 3 | Plain logic | done | 0.8.5 | 16 core tests, 7 of them against 600+ answers captured from the Swift helpers; Swift versions deleted |
+| 4 | Droid server in Rust | done, real droid not yet tried | 0.8.6 | 36 core tests (protocol and macros against 130+ answers from the Swift code and the real droid's byte log; 16 engine scenarios on a made-up clock); 51 HTTP answers identical to the Swift server's; `src/r2.swift` deleted; ready-built `bin/prebuilt/r2` |
+| 5 | Droid inside the app | done, real droid not yet tried | 0.8.7 | `droidctl start` asks the running app (signal), the app serves port 8377 with Bluetooth on under its own permission and no separate program; `droidctl stop` ends it through the new `/shutdown` route; Swift launcher replaced by a thin wrapper |
+| 6 | Hooks and `droidctl` | done | 0.8.8 | 46 core tests; the yes / no reading matches the Bash one on 58 example replies; `droidctl hook`, `mute`, `config` and the reactions of "own" mode pass straight through to `r2`; tried by hand on the real settings file |
+| 7 + 8 | Recording machine, voice start, live preview | done — moved together, they share state | 0.8.9 | 75 core tests, 29 of them event scripts for the machine (R1, R2, R4–R12, voice start, limits, preview); on the installed app: key tap then Esc twice cancels, tap–tap runs a transcription round trip, a setting changed with `droidctl` is applied while running. `Ears.swift` is now a shell: it feeds events and carries out effects |
+| 9 | SwiftUI | done — looks not yet judged by a person | 0.8.10 | Box contents, history window and setup window are SwiftUI views fed by observable models, inside their AppKit windows. Checked through macOS accessibility: history lists 49 entries newest first; setup shows all six steps with live state, its try-out button starts and stops a recording, Finish closes it and leaves the settings intact. The menu stays an AppKit menu (SwiftUI's menu-bar type needs a SwiftUI app entry point; this program is also a terminal command) |
+| 10 | Clean up | done | 0.9.0 | README, reference and skill describe the new layout; the rebuild documents moved to `docs/rebuild/`; all automated checks pass on the installed 0.9.0 |
+
+## Checks not done yet
+
+By hand, needing the user: M1/M2 (sound device change), R3 (Esc not reaching the front app
+while recording — confirmed by the user on 0.8.2, not since), D4 and D6 (the real droid),
+M3/M4 (sound muted or media paused while recording). Since 0.8.9 also: a real spoken dictation pasted into Claude and into another app, and starting by the name — the logic is tested, the microphone path was only exercised with silence. R2 (`bin/check --esc-idle`) sends a
+real Esc to the app in front and has not been run since the baseline.
+
+## Confirmed by the user
+
+- 2026-11-28, on 0.9.0: a spoken dictation ("Hello, hello, it's working, it's working.") was
+  transcribed and pasted into Claude; the log shows `pasted into com.anthropic.claudefordesktop`.
+  That covers the microphone path, the speech model, the paste and the box for a recording
+  started with the key. Not yet: starting by the name, pasting into another app, the droid,
+  a sound-device change, Esc while recording, and how the windows look.
+
+## Behaviour that changed, on purpose
+
+- **The droid service now lives in the app.** Quitting Droid Ears stops it (motors first).
+  Before, the separate server kept running after the app quit.
+- **`droidctl start` with the app running** asks the app to start the service, instead of
+  starting a server from the terminal — the terminal often has no Bluetooth permission.
+- **New HTTP route `/shutdown`**: stops the service wherever it runs. `droidctl stop` uses it
+  when there is no server program to signal.
+- **Countdowns run on a clock**, ten times a second, not on arriving sound: the Esc
+  countdown no longer freezes when the microphone stalls, and ends by itself after 3 s.
+- **Settings changed from outside apply at once.** `droidctl ears key …`, `pause`, `names`
+  and the rest reach the running ears within a second; the "restart the ears" hints are gone
+  (word replacements still need a restart).
+- **"Waiting for Bluetooth permission"** is shown in the menu while the system has not
+  answered, and "Bluetooth not allowed" when it was refused.
+
+## Things learned on the way
+
+- The key test must look for the dictation box on screen, not for a log line: with nothing
+  playing, a recording starts without writing anything. The first version of the test left
+  a recording running twice.
+- The bindings generator calls `cargo metadata`, so it must run inside `core/` with cargo
+  on `PATH`.
+- Build output of the core lives in `~/.droid-depot/build-core`, next to the ears' own.
+- A droid server needs Bluetooth permission, which this session's shell does not have. The
+  checks run it as a small test app (`tests/droid/as-app.sh`) that reuses the identifier
+  allowed during spike C.
+- The engine first asked to be woken "now" for ever while a working animation was already
+  playing — found by the test bench, which now fails any test that spins.
+
+## After the rebuild
+
+- **0.9.1 — a Droid window in the app** (step 1 of moving the web controls to SwiftUI): the
+  Drive pad (hold a button or key; the window repeats a short move four times a second, so
+  the droid stops when the window stops asking), speeds, volume, centre, stop, and a button
+  for every sound. Sound names moved from the browser's storage to the droid service, so the
+  web panel and the window share them; the web panel hands its old names over the first time
+  it is opened. 79 core tests. Checked through accessibility with no droid connected: the
+  window opens from the menu and shows the state. **Not checked: anything with the droid
+  connected** — driving, sounds, naming — and how the window looks.
+  Still to do: the macro list (step 2) and the timeline editor (step 3); until then the web
+  panel has them.
+- **0.9.2 — the Droid Controls window, second round**, after the user tried 0.9.1: it looked
+  like a settings pane, was hard to get back to, and the drive keys did nothing. Now: one
+  dark controller window with the drive pad always visible and Sounds / Macros beside it
+  (⌘1, ⌘2); a Droid menu (⌘D) and a standard Window menu (⌘` cycles the app's windows, ⌘W
+  closes); keys go through the window's own event path instead of an event monitor; the
+  repeat timer also fires while a mouse button is held. Macros: the list with a summary of
+  each, run, delete, and a text editor that says what is wrong while typing; the timeline
+  editor is still the web one. **Checked with the real droid** (Dark Blue chip): Q held and
+  let go turned the head and stopped it, C centred it, a sound button played its sound, a
+  macro run from the list played its steps — each seen in the droid service's log. Not
+  checked: driving the wheels (the droid stood on a desk), the mouse on the hold buttons,
+  typing a macro into the editor, and how the window looks.
+  The user opened it afterwards and confirmed: it looks and drives right.
+- **0.9.3 — the timeline editor in the Droid Controls window** (step 3; the web controls are
+  now all native). Its rules moved into the core (`droid/timeline.rs`, 10 tests: both text
+  forms, what it saves is a valid macro with the same timing, "return", clashes, where a new
+  block goes, snapping and limits); the window draws the three lanes, the blocks (drag to
+  move, drag the right edge to stretch), an inspector for the selected block, zoom, and a
+  line that sweeps across while the macro plays. 91 core tests in all. **Checked with the
+  real droid**, through accessibility: four blocks added with the palette landed at 0 s,
+  0.5 s, 1 s and 0 s; "Try it" played them in that order; Save stored
+  `hl:500@0,snd:0:0@0,hr:500@500,hc@1000`; Clear then Edit brought the same four blocks
+  back. Not checked: dragging and stretching with the mouse (the rules behind them are
+  tested, the gesture is not), the inspector's controls, the sweeping line, and the look.
+  The user tried it afterwards and confirmed: dragging and stretching blocks work.
+- **2026-11-29 — the toolchain and the snapshots left the plugin folder.** A plugin install
+  copies the whole folder, and with them inside the installed copy was 1.4 GB. The Rust
+  toolchain is now in `~/.droid-depot/rust` (`droidctl` and `bin/check` look there, then for
+  a `cargo` on `PATH`); the snapshots are in `~/Documents/GitHub/claude-droid-snapshots`.
+  Where the documents in this folder say `tools/rust` or `snapshots/<version>/`, those are
+  the new places.
+- **2026-11-29 — a ready-built download.** `droidctl app dmg` makes
+  `~/.droid-depot/dist/Droid-Ears-0.9.4.dmg` (14 MB): the app, a link to Applications, and a
+  read-me for people who are not developers. Inspected by mounting it: the three items are
+  there, the app is 0.9.4, Apple silicon, depends on nothing outside macOS, its signature is
+  valid and its signing requirement is the same as the installed app's; the image's checksum
+  verifies. Gatekeeper rejects it, as expected for an app that is not notarized — the
+  read-me says how to allow it. **Not tried: opening it on another Mac**, so the first-open
+  steps in the read-me are written from how macOS behaves, not from watching it.
+- **2026-11-30 — open at login and an update check (0.9.5).** Two switches in the menu.
+  The update rules are in the core (7 tests, 98 in all). **Checked on the installed app**,
+  through accessibility: with a test feed naming 9.9.9 the automatic check ran 20 s after
+  opening and the menu got the "is available" line; by hand, the four answers (newer, up to
+  date, not a feed, nowhere to ask) each showed the right dialog; a real web address that
+  has no feed gave "the address answered 404"; switching the automatic check off and on
+  wrote `updates=off` / `on`; the login switch registered the app with macOS and took it
+  off again (left off). **Not checked:** that macOS really opens the app after a login or
+  restart, the "Download" button (it opens the browser), and a real feed on a real server —
+  there is no place that offers releases yet, so `update_feed` is empty and the check asks
+  nowhere until it is set.
+- **2026-11-30 — pictures of every view, and a button for the plugin update.** Check V1
+  draws 17 views without showing a window and compares them with `tests/pictures`
+  (details in `docs/SWIFTUI-PLAN.md`, step 1); nine checks pass. The menu has *Update the
+  Claude Code plugin…*. **Not checked:** pressing that button — it changes the installed
+  plugin, which is the user's to do. Only its presence in the menu was confirmed.
+- **2026-11-30 — a Settings window (0.9.6).** Step 2 of `docs/SWIFTUI-PLAN.md`, where what
+  was checked and what was not is written down. The key, silence and sound submenus and the
+  login and update entries left the waveform menu for it. 100 core tests, 21 pictures.
+- **2026-11-30 — tidy-up, nothing changed for the user.** Step 3 of `docs/SWIFTUI-PLAN.md`:
+  short bindings, one `Theme.swift` for fonts and colours, named states in the setup
+  window. All 21 pictures identical before and after; nine checks pass.
+- **2026-11-30 — dialogs inside their window (0.9.7).** Step 4 of `docs/SWIFTUI-PLAN.md`:
+  seven dialogs are sheets on the window they were asked from, a sound is named in a line
+  in the window. 22 pictures. Nine checks pass. **Fails: G1** (added to `bin/check` by
+  someone else): the ready-built server that git holds carries a home folder path. The one
+  rebuilt here does not; the check turns green once that file is committed.
+- **2026-11-30 — history window (0.9.8).** Step 5 of `docs/SWIFTUI-PLAN.md`: search in the
+  toolbar, days, empty views, a right-click menu with Copy, Paste again and Delete. The
+  core can remove one history entry (102 tests). All ten checks pass (G1 too, since the
+  rebuilt server was committed). **Not checked:** the right-click menu, the delete sheet
+  and the Delete key were never pressed on the installed app; the plan says why.
+- **2026-11-30 — timeline editor (0.9.9).** Step 6 of `docs/SWIFTUI-PLAN.md`: undo and
+  redo (kept in the core, 104 tests), keys for the selected block, pinch to zoom, short
+  labels on narrow blocks. All ten checks pass. **Not checked:** the keys and the pinch
+  themselves; the Undo and Redo buttons were pressed on the installed app.
+- **2026-11-30 — Droid Controls window (0.9.10).** Step 7 of `docs/SWIFTUI-PLAN.md`: the
+  core tells the window about changes (no two-second timer while the service is the
+  app's own), a "no droid" view with the one button that helps, a moving symbol while
+  looking, keys 1 to 9 for sounds. 105 core tests, 24 pictures, all ten checks pass.
+  **Not checked:** anything that needs a droid connected.
+- **2026-11-30 — the recording box (0.9.11).** Step 8 of `docs/SWIFTUI-PLAN.md`: the box
+  changes height smoothly, bars and countdown glide, system glass on macOS 26 and later,
+  "reduce motion" honoured, and `Droid Ears box` to look at it. **Not seen on screen** —
+  screen capture was refused. Nine checks pass. **D3 failed twice and was not run again:**
+  the droid had been switched on, the check's test server connected to it mid-run and its
+  requests reached the droid (sounds, head moves, volume set to 100). The check now skips
+  when a droid connects during the run; that change was compared against the saved
+  answers but not run against a server, because the droid was still on.
+- **2026-11-30 — review before committing (0.9.12).** A second reader went through the
+  changes of steps 3 to 8. Fixed: letting go of a drive key now always stops the droid
+  (before, a key let go while ⌘ or ⌥ was down, or after the cursor moved into a text
+  field, left it "held"), and a modifier going down ends any driving; command keys are
+  taken only while the Droid window is in front; opening a macro with *Edit* starts a
+  fresh undo history (Undo could bring the previous blocks back under the new name, and
+  Save would have replaced the wrong macro); the window catches up after being minimised
+  or hidden; after deleting a history entry nothing stays selected; the plugin update
+  cannot be started twice. 105 core tests, 24 pictures identical. **Not checked:** the
+  key fixes need real keys and a droid. **Known and left:** a right-click menu opened
+  while a drive key is held still swallows the key-up; Space, or pressing the key again,
+  stops the droid.
+- **2026-12-01 — made ready to be public (0.9.13).** A look through every commit found no
+  keys, addresses or recordings. Changed: an MIT licence; the droid service refuses
+  requests that a web page from elsewhere makes a browser send (wrong `Host`, a foreign
+  `Origin`, or `Sec-Fetch-Site` saying so) — tried on a running server: curl 200, the
+  three foreign kinds 403; the fingerprint of the builder's signing certificate is no
+  longer in the repo; the README says the project is not Anthropic's either. 106 core
+  tests, all ten checks pass. The history was replaced by one commit, because the first
+  one held a built server with the builder's home folder path in it.
+

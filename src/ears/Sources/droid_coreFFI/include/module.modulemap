@@ -1,0 +1,5 @@
+// The C face of the Rust core. droid_coreFFI.h is written by the build (droidctl build_core).
+module droid_coreFFI {
+    header "droid_coreFFI.h"
+    export *
+}

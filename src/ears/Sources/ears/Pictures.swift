@@ -1,0 +1,304 @@
+import AppKit
+import DroidCore
+import Foundation
+import SwiftUI
+
+// MARK: pictures of the views
+
+// `ears pictures OUT [--against KEPT]` draws every SwiftUI view of the app into a PNG, from
+// fixed example data, without putting a window on the screen. It stands in for the previews
+// Xcode would give, and lets a check notice when a change moved something it should not.
+//
+// Each view is put in a window that is never shown and asked to draw itself into a bitmap of
+// a fixed size and scale, so the result does not depend on which screen is attached.
+
+/// Pixels per point in the pictures.
+private let pictureScale = 2
+
+@MainActor private func draw(_ view: some View, width: Int, height: Int, dark: Bool) -> NSBitmapImageRep? {
+    let size = NSSize(width: width, height: height)
+    let host = NSHostingView(rootView: view
+        .frame(width: size.width, height: size.height)
+        .environment(\.colorScheme, dark ? .dark : .light))
+    host.frame = NSRect(origin: .zero, size: size)
+    let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    window.isReleasedWhenClosed = false
+    // The window sits at the screen's corner, never shown. Once a control that happened to
+    // be under the mouse pointer was drawn as hovered; the window takes no mouse events so
+    // that the picture does not depend on where the mouse is. (Moving it off every screen
+    // is no way out: the text is then drawn for another kind of screen.)
+    window.ignoresMouseEvents = true
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    // SwiftUI lays out lists and grids over a few turns of the run loop.
+    RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+    host.layoutSubtreeIfNeeded()
+    guard let bitmap = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: width * pictureScale, pixelsHigh: height * pictureScale,
+        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+    bitmap.size = size
+    host.cacheDisplay(in: host.bounds, to: bitmap)
+    window.contentView = nil
+    return bitmap
+}
+
+/// How many pixels of two pictures differ by more than a rendering wobble; nil when the
+/// sizes differ or one cannot be read.
+private func differing(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> Int? {
+    guard a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh,
+          a.samplesPerPixel == b.samplesPerPixel, a.bytesPerRow == b.bytesPerRow,
+          let one = a.bitmapData, let two = b.bitmapData else { return nil }
+    let samples = a.samplesPerPixel
+    var count = 0
+    for row in 0..<a.pixelsHigh {
+        let base = row * a.bytesPerRow
+        for column in 0..<a.pixelsWide {
+            let at = base + column * samples
+            for sample in 0..<samples where abs(Int(one[at + sample]) - Int(two[at + sample])) > 10 {
+                count += 1
+                break
+            }
+        }
+    }
+    return count
+}
+
+// MARK: the example data
+
+private func exampleDate(_ day: Int, _ hour: Int, _ minute: Int) -> Double {
+    // In this Mac's own time zone, so the time shown is the same everywhere.
+    let parts = DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute)
+    return (Calendar.current.date(from: parts) ?? Date(timeIntervalSince1970: 0)).timeIntervalSince1970
+}
+
+private func exampleHistory() -> HistoryFile {
+    let history = HistoryFile.open(path: nil)
+    history.add(text: "Add a check that compares the pictures with the kept ones.", time: exampleDate(27, 9, 12))
+    history.add(text: "The droid should look left, play the happy sound and come back to the centre. Then save it as a macro called greeting, and run it once so I can see it.", time: exampleDate(28, 14, 5))
+    history.add(text: "Works now, Esc only affects the recording.", time: exampleDate(28, 18, 40))
+    history.add(text: "Bump the version and build the disk image.", time: exampleDate(29, 11, 2))
+    return history
+}
+
+private func exampleBank(_ index: UInt8, _ name: String, known: Int, extra: Int, named: [Int: String] = [:]) -> SoundBank {
+    var sounds: [SoundButton] = []
+    for track in 0..<(known + extra) {
+        let isKnown = track < known
+        sounds.append(SoundButton(bank: index, track: UInt8(track),
+                                  label: named[track] ?? (isKnown ? "\(track + 1)" : "?"),
+                                  known: isKnown, hint: ""))
+    }
+    return SoundBank(name: name, meta: "bank \(index) · \(known) sounds", sounds: sounds)
+}
+
+private func examplePanel(_ state: DroidState, running: String? = nil) -> DroidPanel {
+    let connected = state == .connected
+    return DroidPanel(
+        state: state, here: true, chip: connected ? 3 : -1,
+        personality: connected ? "Dark Blue chip · Scoundrel" : "",
+        left: 150, right: 150, head: 150, volume: connected ? 60 : -1, flag: "00",
+        bank: 0, track: 0, moving: false, macroName: running,
+        banks: connected ? [
+            exampleBank(0, "Chatter", known: 6, extra: 2, named: [0: "hello", 3: "laugh"]),
+            exampleBank(1, "Alarm", known: 4, extra: 2),
+            exampleBank(2, "Sad", known: 3, extra: 0, named: [1: "sigh"]),
+        ] : [],
+        macros: [
+            DroidMacro(name: "greeting", steps: "hl:500@0,snd:0:0@0,hr:500@500,hc@1000", summary: "1.0 s · head, sound", reaction: false),
+            DroidMacro(name: "happy spin", steps: "sl:800@0,snd:0:3@200", summary: "0.8 s · wheels, sound", reaction: false),
+            DroidMacro(name: "notify-done", steps: "snd:0:0@0,hl:300@0,hc@300", summary: "0.3 s · head, sound", reaction: true),
+            DroidMacro(name: "notify-question", steps: "snd:1:0@0", summary: "0.0 s · sound", reaction: true),
+        ])
+}
+
+@MainActor private func exampleControls(_ state: DroidState, tab: Int = 0, timeline: String? = nil) -> DroidControls {
+    let controls = DroidControls()
+    controls.animates = false
+    controls.panel = examplePanel(state, running: tab == 1 && timeline == nil ? "greeting" : nil)
+    controls.tab = tab
+    controls.volume = 60
+    controls.lastPlayed = state == .connected ? "0:3" : nil
+    controls.message = state == .connected ? "played sound 4 of bank 0" : ""
+    if let timeline {
+        controls.timeline = controls.editor.load(text: timeline)
+        controls.selectedBlock = controls.timeline.blocks.first?.id
+        controls.macroName = "greeting"
+    }
+    return controls
+}
+
+private func exampleSetup(_ fill: (SetupModel) -> Void) -> SetupModel {
+    let model = SetupModel()
+    model.showBack = true
+    fill(model)
+    return model
+}
+
+private func exampleBox(_ fill: (BoxModel) -> Void) -> BoxModel {
+    let model = BoxModel()
+    model.caption = "Parakeet v3 · on this Mac"
+    for level in [0.01, 0.03, 0.05, 0.02, 0.04] { model.meter.push(level) }
+    fill(model)
+    return model
+}
+
+/// The box as its panel shows it: on a dark, rounded background.
+private struct BoxOnGlass: View {
+    let model: BoxModel
+    var body: some View {
+        BoxView(model: model)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.16)))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(white: 0.5))
+    }
+}
+
+/// Every picture: its name, its size in points, and how to draw it.
+@MainActor private func allPictures() -> [(name: String, make: () -> NSBitmapImageRep?)] {
+    let words: (DroidState) -> String = { state in
+        // As DroidService.words, without asking macOS about the Bluetooth permission.
+        switch state {
+        case .off: return "service off"
+        case .connected: return "connected"
+        case .looking: return "looking for the droid (droid on, remote off)"
+        case .bluetoothOff: return "Bluetooth is off on this Mac"
+        case .waitingForBluetooth: return "waiting for Bluetooth permission…"
+        }
+    }
+    func droid(_ controls: DroidControls) -> NSBitmapImageRep? {
+        draw(DroidView(controls: controls, words: words), width: 860, height: 600, dark: true)
+    }
+    func setup(_ model: SetupModel) -> NSBitmapImageRep? { draw(SetupView(model: model), width: 560, height: 480, dark: false) }
+    func settings(_ tab: Int) -> NSBitmapImageRep? {
+        let model = SettingsModel()
+        model.tab = tab
+        model.version = "1.0.0"; model.feed = "https://example.org/droid-ears/latest.txt"
+        model.key = "right_command"; model.names = "claudito, clato"; model.pause = 3.5; model.canPause = true
+        model.modelName = "Parakeet v3"
+        model.switches = settingSwitches()
+        for item in model.switches { model.on[item.key] = item.defaultOn }
+        model.events = reactionEvents()
+        model.muted = ["prompt", "compact"]
+        model.rules = [RuleRow(id: 0, wrong: "clod", right: "Claude"), RuleRow(id: 1, wrong: "r two", right: "R2"),
+                       RuleRow(id: 2, wrong: "droid depot", right: "Droid Depot")]
+        model.rulesNote = "3 in use"
+        return draw(SettingsView(model: model), width: 620, height: tab == 1 ? 700 : 560, dark: false)
+    }
+    func history(_ search: String, empty: Bool = false) -> NSBitmapImageRep? {
+        let model = HistoryModel(history: empty ? HistoryFile.open(path: nil) : exampleHistory())
+        model.now = { Date(timeIntervalSince1970: exampleDate(29, 12, 0)) }
+        model.search = search
+        model.reload()
+        return draw(HistoryView(model: model), width: 640, height: 420, dark: false)
+    }
+    return [
+        ("box-listening", { draw(BoxOnGlass(model: exampleBox {
+            $0.text = "Listening…"; $0.dim = true; $0.height = 70
+        }), width: 640, height: 110, dark: true) }),
+        ("box-words-countdown", { draw(BoxOnGlass(model: exampleBox {
+            $0.text = "The droid should look left, play the happy sound and come back to the centre. Then save it as a macro called greeting, and run it once so I can see it."
+            $0.height = 96; $0.countdownText = "pastes in 2.1 s — speak to go on"; $0.countdownLeft = 0.6
+        }), width: 640, height: 136, dark: true) }),
+        ("setup-1-welcome", { setup(exampleSetup {
+            $0.counter = "STEP 1 OF 6"; $0.heading = "Welcome to Droid Ears"; $0.showBack = false
+            $0.body = "Speak instead of typing: hold a key (or say a name), talk, and your words are pasted where the cursor is.\n\n• Everything is understood on this Mac. No sound and no text is sent anywhere.\n• The words are only pasted. Return is never pressed for you, so nothing is sent by mistake."
+        }) }),
+        ("setup-2-microphone", { setup(exampleSetup {
+            $0.counter = "STEP 2 OF 6"; $0.heading = "Microphone"
+            $0.body = "Droid Ears listens through the Mac's microphone. The sound stays on this Mac."
+            $0.status = "✓ Microphone allowed. Say something — the bars should move."; $0.showBars = true
+            for level in [0.02, 0.05, 0.03, 0.06, 0.01] { $0.meter.push(level) }
+        }) }),
+        ("setup-3-accessibility", { setup(exampleSetup {
+            $0.counter = "STEP 3 OF 6"; $0.heading = "Accessibility"
+            $0.body = "macOS asks for this permission before an app may notice the push-to-talk key and paste text into other windows."
+            $0.status = "Not allowed yet."; $0.action = "Open Accessibility Settings"; $0.nextTitle = "Skip for now"
+        }) }),
+        ("setup-4-model-downloading", { setup(exampleSetup {
+            $0.counter = "STEP 4 OF 6"; $0.heading = "Speech model"
+            $0.body = "Droid Ears understands speech with a model that runs on this Mac. It is downloaded once and then works without internet."
+            $0.showModels = true; $0.modelsEnabled = false
+            $0.status = "25 European languages, about 500 MB.\nDownloading… 40 %  (file 3 of 7)"; $0.progress = 0.4; $0.nextEnabled = false
+        }) }),
+        ("setup-5-key-and-name", { setup(exampleSetup {
+            $0.counter = "STEP 5 OF 6"; $0.heading = "How you start talking"
+            $0.body = "Pick a key you do not use for anything else. Hold it while you speak and let go to paste — or tap it once to start and once more to stop."
+            $0.showKeyAndName = true; $0.keyIndex = 1; $0.name = "claudito"; $0.wake = true
+        }) }),
+        ("setup-6-try", { setup(exampleSetup {
+            $0.counter = "STEP 6 OF 6"; $0.heading = "Try it"
+            $0.body = "Hold Right Command ⌘, say a sentence, and let go.\n\nHere the words land in the box below. After setup they are pasted wherever your cursor is."
+            $0.action = "Start / stop recording"; $0.heard = "Hello, hello, it's working."; $0.nextTitle = "Finish"
+        }) }),
+        ("settings-general", { settings(0) }),
+        ("settings-dictation", { settings(1) }),
+        ("settings-droid", { settings(2) }),
+        ("settings-replacements", { settings(3) }),
+        ("history", { history("") }),
+        ("history-search", { history("droid") }),
+        ("history-nothing-found", { history("zebra") }),
+        ("history-empty", { history("", empty: true) }),
+        ("droid-service-off", { droid(exampleControls(.off)) }),
+        ("droid-looking", { droid(exampleControls(.looking)) }),
+        ("droid-bluetooth-off", { droid(exampleControls(.bluetoothOff)) }),
+        ("droid-sounds", { droid(exampleControls(.connected)) }),
+        ("droid-naming-sound", {
+            let controls = exampleControls(.connected)
+            if let sound = controls.panel?.banks.first?.sounds.dropFirst(3).first {
+                controls.beginNaming(sound); controls.renameText = "hello there"
+            }
+            return droid(controls)
+        }),
+        ("droid-macros", { droid(exampleControls(.connected, tab: 1)) }),
+        ("timeline-editor", { draw(
+            MacroTimelineEditor(controls: exampleControls(.connected, tab: 1, timeline: "hl:500@0,snd:0:0@0,hr:500@500,hc@1000,sl:800@1200"))
+                .padding(16).background(Theme.panel),
+            width: 620, height: 540, dark: true) }),
+        ("timeline-clash", { draw(
+            MacroTimelineEditor(controls: exampleControls(.connected, tab: 1, timeline: "fw:800@0,sl:800@400,snd:0:1@0"))
+                .padding(16).background(Theme.panel),
+            width: 620, height: 540, dark: true) }),
+    ]
+}
+
+/// Draw them all into `folder`. With `kept`: compare each with the picture of the same name
+/// there. Answers the exit code: 0 all the same (or nothing to compare with), 1 something
+/// differs, is new, or is gone.
+@MainActor func makePictures(into folder: String, against kept: String?) -> Int32 {
+    _ = NSApplication.shared   // views need an app object; it is never run or shown
+    NSApp.setActivationPolicy(.prohibited)
+    try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    var bad = 0
+    var names: Set<String> = []
+    for (name, make) in allPictures() {
+        names.insert(name + ".png")
+        guard let bitmap = make(), let png = bitmap.representation(using: .png, properties: [:]) else {
+            print("FAILED  \(name): could not be drawn"); bad += 1; continue
+        }
+        let path = folder + "/" + name + ".png"
+        try? png.write(to: URL(fileURLWithPath: path))
+        guard let kept else { print("drawn   \(name)  \(bitmap.pixelsWide)×\(bitmap.pixelsHigh)"); continue }
+        // Compare what the two files hold, both read back the same way.
+        guard let new = NSBitmapImageRep(data: png) else { print("FAILED  \(name)"); bad += 1; continue }
+        guard let oldData = FileManager.default.contents(atPath: kept + "/" + name + ".png"),
+              let old = NSBitmapImageRep(data: oldData) else {
+            print("NEW     \(name): no kept picture"); bad += 1; continue
+        }
+        switch differing(old, new) {
+        case nil: print("DIFFERS \(name): the size changed (\(old.pixelsWide)×\(old.pixelsHigh) → \(new.pixelsWide)×\(new.pixelsHigh))"); bad += 1
+        case 0?: print("same    \(name)")
+        case let count?:
+            let share = Double(count) / Double(new.pixelsWide * new.pixelsHigh) * 100
+            print(String(format: "DIFFERS %@: %d pixels (%.2f %%)", name, count, share)); bad += 1
+        }
+    }
+    if let kept {
+        for file in ((try? FileManager.default.contentsOfDirectory(atPath: kept)) ?? []).sorted()
+        where file.hasSuffix(".png") && !names.contains(file) {
+            print("GONE    \(file.dropLast(4)): kept, but no longer drawn"); bad += 1
+        }
+    }
+    return bad == 0 ? 0 : 1
+}

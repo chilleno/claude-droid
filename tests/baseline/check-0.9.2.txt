@@ -1,0 +1,11 @@
+PASS  core tests — 81 passed
+PASS  D0 ready-built droid server matches the source (r2 0.9.2)
+PASS  D3 51 HTTP answers match the Swift server's (droid not connected)
+PASS  R5 the app presses nothing but Cmd-V
+PASS  P2 signature valid
+PASS  P1 signing requirement unchanged (permissions carry over)
+PASS  P3 bundle holds what it needs
+PASS  S1 four test recordings transcribed as expected
+PASS  R1 tap, Esc, Esc cancelled the recording
+SKIP  R2 Esc while idle (run with --esc-idle)
+ALL CHECKS PASSED

@@ -1,0 +1,113 @@
+#!/bin/bash
+# Keeps private things out of git: voice recordings, what was said in them, history, logs,
+# keys, and text that names the person or their Mac.
+#
+#   bin/guard            looks at what is staged for the next commit (the pre-commit hook)
+#   bin/guard --all      looks at every file git already holds
+#   bin/guard --install  makes git run this before every commit, in this copy of the repo
+#
+# Exit code 1 and one line per finding if something private is found; nothing is changed.
+#
+# Private words of your own (your name, your e-mail, a device's address) go one per line
+# into .guard-private at the top of the repo. That file is ignored by git, so the words
+# themselves never get published. Lines starting with # are skipped.
+#
+# To let one file through on purpose, add its path to ALLOWED_FILES below and say why.
+
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT" || exit 2
+
+# Files that look private by name or type but are not. Each needs a reason.
+ALLOWED_FILES=(
+  "tests/data/audio/04-es-deploy-synthetic.wav"   # made by a speech synthesiser, nobody's voice
+  "tests/data/audio/expected-public.txt"          # the text of the synthetic recording
+  "tests/data/droid/spike-c-2026-11-28.log"       # droid protocol trace, no device address
+)
+
+# Files whose content is not searched for the text patterns (they hold the patterns).
+ALLOWED_CONTENT=(
+  "bin/guard"
+)
+
+# Names that must never be in git.
+BLOCKED_NAMES='(\.(wav|m4a|caf|mp3|aiff?|flac|ogg|opus|mp4|mov|log|pem|key|p12|mobileprovision)$)|(^|/)(voice-history[^/]*\.jsonl|debug-[^/]*\.json|\.env(\..*)?|id_(rsa|ed25519|ecdsa)|replacements\.txt|history\.jsonl|\.guard-private)$|^tests/data/audio/|^\.droid-home/'
+
+# Text that must never be in git. Name, then pattern (extended regular expression).
+PATTERNS=(
+  "a home folder path|/(Users|home)/[A-Za-z0-9._-]+/"
+  "an e-mail address|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
+  "a private key|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+  "an access token|(sk-ant-|sk-proj-|ghp_|gho_|github_pat_|xox[abpr]-|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30})"
+  "a Bluetooth or network address|([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"
+)
+
+# Matches that are fine: placeholder folders and addresses nobody owns.
+HARMLESS='/(Users|home)/(me|you|USER|user|NAME|name|Shared|runner)/|@(example\.(com|org|net)|users\.noreply\.github\.com|anthropic\.com)|(00:){5}00|(FF:){5}FF|(AA:BB:CC:DD:EE:FF)'
+
+in_list() { local x="$1"; shift; local y; for y in "$@"; do [ "$x" = "$y" ] && return 0; done; return 1; }
+
+if [ "${1:-}" = "--install" ]; then
+  hook="$(git rev-parse --git-path hooks/pre-commit)"
+  if [ -e "$hook" ] && ! grep -q 'bin/guard' "$hook"; then
+    echo "guard: $hook exists and is not this guard; not replaced" >&2; exit 2
+  fi
+  printf '#!/bin/sh\nexec "$(git rev-parse --show-toplevel)/bin/guard"\n' > "$hook" && chmod +x "$hook"
+  echo "guard: git now runs bin/guard before every commit ($hook)"
+  exit 0
+fi
+
+mode=staged
+[ "${1:-}" = "--all" ] && mode=all
+
+# The file's content as git holds it (staged or committed), not as it is on disk.
+content() { if [ "$mode" = staged ]; then git show ":$1" 2>/dev/null; else git show "HEAD:$1" 2>/dev/null; fi; }
+
+private_words="$ROOT/.guard-private"
+found=0
+report() { echo "guard: $1"; found=$((found + 1)); }
+
+list() {
+  if [ "$mode" = staged ]; then git diff --cached --name-only --diff-filter=ACMR -z
+  else git ls-tree -r -z --name-only HEAD; fi
+}
+
+while IFS= read -r -d '' f; do
+  if ! in_list "$f" "${ALLOWED_FILES[@]}" && echo "$f" | grep -qE "$BLOCKED_NAMES"; then
+    report "$f — this kind of file stays out of git"
+    continue
+  fi
+  in_list "$f" "${ALLOWED_CONTENT[@]}" && continue
+
+  # strings: programs and other non-text files are searched too.
+  text="$(content "$f" | LC_ALL=C strings -n 6 2>/dev/null)"
+  [ -z "$text" ] && continue
+
+  for p in "${PATTERNS[@]}"; do
+    name="${p%%|*}"; pattern="${p#*|}"
+    hits="$(echo "$text" | LC_ALL=C grep -oE -e "$pattern" | LC_ALL=C grep -vE "$HARMLESS" | sort -u)"
+    [ -z "$hits" ] && continue
+    n="$(echo "$hits" | wc -l | tr -d ' ')"
+    first="$(echo "$hits" | head -1 | cut -c1-60)"
+    # A found key or token is not printed back.
+    case "$name" in *key*|*token*) first="(not shown)" ;; esac
+    report "$f — $name: $first$([ "$n" -gt 1 ] && echo " (and $((n - 1)) more)")"
+  done
+
+  if [ -f "$private_words" ]; then
+    while IFS= read -r word; do
+      case "$word" in ''|'#'*) continue ;; esac
+      if echo "$text" | LC_ALL=C grep -qiF -e "$word"; then
+        report "$f — one of your private words (.guard-private)"
+        break
+      fi
+    done < "$private_words"
+  fi
+done < <(list)
+
+if [ "$found" -gt 0 ]; then
+  echo "guard: $found finding(s). Nothing was committed." >&2
+  [ "$mode" = staged ] && echo "guard: take the file out with: git restore --staged FILE" >&2
+  exit 1
+fi
+exit 0

@@ -1,0 +1,2 @@
+# What FluidAudio (Parakeet v3) gives for the synthetic recording. One line: name, tab, text.
+04-es-deploy-synthetic.wav	Hola, necesito que revises por qué el servidor no está haciendo el despliegue automático cuando subo los cambios a la rama principal. Antes funcionaba, y ayer tuve que hacerlo a mano. Revisa también los registros del martes, por favor.

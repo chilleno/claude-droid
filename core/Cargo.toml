@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["droid-core", "r2", "uniffi-bindgen"]
+
+[workspace.package]
+version = "0.9.13"
+edition = "2021"
+license = "MIT"
+
+[profile.release]
+opt-level = 3

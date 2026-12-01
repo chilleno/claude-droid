@@ -1,0 +1,9 @@
+[package]
+name = "uniffi-bindgen"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "Build tool: writes the Swift bindings for droid-core."
+
+[dependencies]
+uniffi = { version = "0.33", features = ["cli"] }

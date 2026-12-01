@@ -1,0 +1,234 @@
+[
+ {
+  "reply": "Yes, that works.",
+  "class": "yes"
+ },
+ {
+  "reply": "yes",
+  "class": "yes"
+ },
+ {
+  "reply": "YES!",
+  "class": "yes"
+ },
+ {
+  "reply": "Yep — done.",
+  "class": "yes"
+ },
+ {
+  "reply": "Yeah, I think so.",
+  "class": "yes"
+ },
+ {
+  "reply": "Sí, funciona.",
+  "class": "yes"
+ },
+ {
+  "reply": "sí",
+  "class": "yes"
+ },
+ {
+  "reply": "Si, funciona.",
+  "class": "done"
+ },
+ {
+  "reply": "Correct.",
+  "class": "yes"
+ },
+ {
+  "reply": "Exactly right.",
+  "class": "yes"
+ },
+ {
+  "reply": "Affirmative.",
+  "class": "yes"
+ },
+ {
+  "reply": "Claro, lo hago.",
+  "class": "yes"
+ },
+ {
+  "reply": "Correcto.",
+  "class": "yes"
+ },
+ {
+  "reply": "No, that fails.",
+  "class": "no"
+ },
+ {
+  "reply": "no",
+  "class": "no"
+ },
+ {
+  "reply": "Nope.",
+  "class": "no"
+ },
+ {
+  "reply": "Negative.",
+  "class": "no"
+ },
+ {
+  "reply": "Incorrect: the value is 4.",
+  "class": "no"
+ },
+ {
+  "reply": "Incorrecto.",
+  "class": "no"
+ },
+ {
+  "reply": "Not possible with this API.",
+  "class": "no"
+ },
+ {
+  "reply": "Cannot do that here.",
+  "class": "no"
+ },
+ {
+  "reply": "Can't reach the server.",
+  "class": "no"
+ },
+ {
+  "reply": "Can not find the file.",
+  "class": "no"
+ },
+ {
+  "reply": "No se puede hacer así.",
+  "class": "no"
+ },
+ {
+  "reply": "Done. I updated the file.",
+  "class": "done"
+ },
+ {
+  "reply": "I fixed the bug.",
+  "class": "done"
+ },
+ {
+  "reply": "Notably, this works.",
+  "class": "done"
+ },
+ {
+  "reply": "Nothing changed.",
+  "class": "done"
+ },
+ {
+  "reply": "Yesterday it worked.",
+  "class": "done"
+ },
+ {
+  "reply": "Noted.",
+  "class": "done"
+ },
+ {
+  "reply": "**Yes** — it does.",
+  "class": "yes"
+ },
+ {
+  "reply": "`no`",
+  "class": "no"
+ },
+ {
+  "reply": "- No, it does not.",
+  "class": "no"
+ },
+ {
+  "reply": "1. Yes",
+  "class": "yes"
+ },
+ {
+  "reply": "\"Yes,\" he said.",
+  "class": "yes"
+ },
+ {
+  "reply": "…yes",
+  "class": "yes"
+ },
+ {
+  "reply": "Yes.No",
+  "class": "yes"
+ },
+ {
+  "reply": "yes-and-no",
+  "class": "yes"
+ },
+ {
+  "reply": "Correction: no.",
+  "class": "done"
+ },
+ {
+  "reply": "exactly.",
+  "class": "yes"
+ },
+ {
+  "reply": "Claro que no.",
+  "class": "yes"
+ },
+ {
+  "reply": "No.",
+  "class": "no"
+ },
+ {
+  "reply": "Not sure.",
+  "class": "done"
+ },
+ {
+  "reply": "Cannot.",
+  "class": "no"
+ },
+ {
+  "reply": "I cannot do that.",
+  "class": "done"
+ },
+ {
+  "reply": "OK",
+  "class": "done"
+ },
+ {
+  "reply": "Sí.",
+  "class": "yes"
+ },
+ {
+  "reply": "¡Sí!",
+  "class": "yes"
+ },
+ {
+  "reply": "¿No?",
+  "class": "no"
+ },
+ {
+  "reply": "Sure, done.",
+  "class": "done"
+ },
+ {
+  "reply": "Affirmative, captain.",
+  "class": "yes"
+ },
+ {
+  "reply": "correcto!",
+  "class": "yes"
+ },
+ {
+  "reply": "Nope, sorry",
+  "class": "no"
+ },
+ {
+  "reply": "",
+  "class": "done"
+ },
+ {
+  "reply": "   yes with leading spaces",
+  "class": "yes"
+ },
+ {
+  "reply": "Yes.\nBut also no.",
+  "class": "yes"
+ },
+ {
+  "reply": "\nYes on the second line",
+  "class": "done"
+ },
+ {
+  "reply": "Done.\nNo problems.",
+  "class": "done"
+ }
+]

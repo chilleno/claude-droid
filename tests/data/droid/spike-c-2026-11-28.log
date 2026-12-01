@@ -1,0 +1,62 @@
+[   0.0s] adapter state: Ok(PoweredOn)
+[   0.0s] PHASE 1 — looking for the droid (60 s)
+[   0.0s] scanning
+[   2.5s] found DROID  rssi=Some(-60)  manufacturer=[387]
+[   3.7s] connected, discovering services
+[   4.0s] write handshake 1: 222001
+          droid says: personality 13 affiliation 1  (2f3281454b820d4401111101103f1e00)
+[   4.6s] write handshake 2: 222001
+          droid says: personality 13 affiliation 1  (2f3281454b820d4401111101103f1e00)
+[   5.2s] write volume: 27420f4444000e14
+[   5.6s] write sound bank 0: 27420f4444001f00
+[   6.0s] write play track: 27420f4444001801
+[   8.5s] write head left: 290005460296012c0000
+          droid says: 25b280454102
+          droid says: 25b280454102
+          droid says: 25b280454183
+          droid says: 25b280454183
+[   9.2s] write head stop: 290005460200012c0000
+[   9.5s] write head right: 290005468296012c0000
+[  10.2s] write head stop: 290005468200012c0000
+          droid says: 25b280454103
+          droid says: 25b280454103
+          droid says: 25b280454182
+          droid says: 25b280454182
+          droid says: 25b280454102
+          droid says: 25b280454102
+          droid says: 25b280454184
+          droid says: 25b280454184
+[  10.5s] write head to centre: 27420f4444019600
+          droid says: 25b280454104
+          droid says: 25b280454104
+          droid says: 25b280454182
+          droid says: 25b280454182
+[  12.0s] RESULT: PHASE 1 OK — connected, sound and head commands sent
+[  12.0s] PHASE 2 — switch the droid OFF now (waiting up to 300 s)
+[  30.6s] noticed by: disconnect event
+[  30.6s] droid gone — noticed the disconnect. Switch it ON again (waiting up to 120 s)
+[  32.6s] scanning
+[  47.7s] found DROID  rssi=Some(-54)  manufacturer=[387]
+[  48.6s] connected, discovering services
+[  48.8s] write handshake 1: 222001
+          droid says: personality 13 affiliation 1  (2f3281454b820d4401111101103f1e00)
+[  49.4s] write handshake 2: 222001
+          droid says: personality 13 affiliation 1  (2f3281454b820d4401111101103f1e00)
+[  50.0s] write volume: 27420f4444000e14
+[  50.4s] write sound bank 0: 27420f4444001f00
+[  50.9s] write play track: 27420f4444001802
+[  53.4s] write head left: 290005460296012c0000
+          droid says: 25b280454102
+          droid says: 25b280454102
+          droid says: 25b280454183
+          droid says: 25b280454183
+[  54.1s] write head stop: 290005460200012c0000
+[  54.4s] write head right: 290005468296012c0000
+[  55.1s] write head stop: 290005468200012c0000
+          droid says: 25b280454103
+          droid says: 25b280454103
+          droid says: 25b280454182
+          droid says: 25b280454182
+[  55.4s] write head to centre: 27420f4444019600
+[  56.9s] RESULT: PHASE 2 OK — reconnected, sound and head commands sent
+[  56.9s] disconnected, done

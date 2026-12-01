@@ -1,0 +1,8505 @@
+{
+  "edit_distance" : [
+    {
+      "a" : "",
+      "b" : "",
+      "out" : 0
+    },
+    {
+      "a" : "a",
+      "b" : "",
+      "out" : 1
+    },
+    {
+      "a" : "",
+      "b" : "abc",
+      "out" : 3
+    },
+    {
+      "a" : "kitten",
+      "b" : "sitting",
+      "out" : 3
+    },
+    {
+      "a" : "claudito",
+      "b" : "claudita",
+      "out" : 1
+    },
+    {
+      "a" : "gladito",
+      "b" : "claudito",
+      "out" : 2
+    },
+    {
+      "a" : "clavito",
+      "b" : "claudito",
+      "out" : 2
+    },
+    {
+      "a" : "ñandú",
+      "b" : "nandu",
+      "out" : 2
+    },
+    {
+      "a" : "flaw",
+      "b" : "lawn",
+      "out" : 2
+    },
+    {
+      "a" : "abc",
+      "b" : "abc",
+      "out" : 0
+    },
+    {
+      "a" : "claudito",
+      "b" : "plato",
+      "out" : 4
+    }
+  ],
+  "name_length" : [
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "r2"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "r2"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "como",
+        "estas",
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "como",
+        "estas",
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "nandu",
+        "uber",
+        "strasse",
+        "ecole"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "nandu",
+        "uber",
+        "strasse",
+        "ecole"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito",
+        "abre",
+        "el",
+        "archivo"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito",
+        "abre",
+        "el",
+        "archivo"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito",
+        "open",
+        "the",
+        "file"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito",
+        "open",
+        "the",
+        "file"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "claudito",
+        "revisa",
+        "esto"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "claudito",
+        "revisa",
+        "esto"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "hey",
+        "ok",
+        "claudito",
+        "do",
+        "it"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "hey",
+        "ok",
+        "claudito",
+        "do",
+        "it"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "ok",
+        "so",
+        "hey",
+        "well",
+        "claudito",
+        "no"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "ok",
+        "so",
+        "hey",
+        "well",
+        "claudito",
+        "no"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "clauditos",
+        "hola"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "clauditos",
+        "hola"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudita",
+        "por",
+        "favor"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudita",
+        "por",
+        "favor"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "gladito",
+        "revisa",
+        "el",
+        "servidor"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "gladito",
+        "revisa",
+        "el",
+        "servidor"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "clavito",
+        "check",
+        "the",
+        "deploy"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "clavito",
+        "check",
+        "the",
+        "deploy"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "clato",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "clato",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "clato"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "clato"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito",
+        "claudito",
+        "hola"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito",
+        "claudito",
+        "hola"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "claudito",
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "claudito",
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "erre",
+        "dos",
+        "enciende"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "erre",
+        "dos",
+        "enciende"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "erre",
+        "dos",
+        "enciende",
+        "la",
+        "luz"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "erre",
+        "dos",
+        "enciende",
+        "la",
+        "luz"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "arturito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "arturito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "beep"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "beep"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "r2",
+        "d2",
+        "3",
+        "veces"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "r2",
+        "d2",
+        "3",
+        "veces"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "bob",
+        "the",
+        "builder"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "bob",
+        "the",
+        "builder"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "bobby",
+        "is",
+        "here"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "bobby",
+        "is",
+        "here"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "hola",
+        "que",
+        "tal"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "hola",
+        "que",
+        "tal"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "cloud",
+        "ito",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "cloud",
+        "ito",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "plato",
+        "de",
+        "comida"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "plato",
+        "de",
+        "comida"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudio",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudio",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "claude",
+        "write",
+        "code"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claude",
+        "write",
+        "code"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "emoji",
+        "test"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "emoji",
+        "test"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "tab",
+        "and",
+        "newline"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "tab",
+        "and",
+        "newline"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "numeros",
+        "123",
+        "y",
+        "½"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "numeros",
+        "123",
+        "y",
+        "½"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "ǆ",
+        "titlecase",
+        "istanbul"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "ǆ",
+        "titlecase",
+        "istanbul"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "manana",
+        "sera",
+        "otro",
+        "dia"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 0,
+      "words" : [
+        "manana",
+        "sera",
+        "otro",
+        "dia"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito",
+        "s",
+        "file"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito",
+        "s",
+        "file"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito",
+        "ven"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : 1,
+      "words" : [
+        "claudito",
+        "ven"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "r2"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "r2"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "como",
+        "estas",
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "como",
+        "estas",
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "nandu",
+        "uber",
+        "strasse",
+        "ecole"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "nandu",
+        "uber",
+        "strasse",
+        "ecole"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "abre",
+        "el",
+        "archivo"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "abre",
+        "el",
+        "archivo"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "open",
+        "the",
+        "file"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "open",
+        "the",
+        "file"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "claudito",
+        "revisa",
+        "esto"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "claudito",
+        "revisa",
+        "esto"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "hey",
+        "ok",
+        "claudito",
+        "do",
+        "it"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "hey",
+        "ok",
+        "claudito",
+        "do",
+        "it"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "ok",
+        "so",
+        "hey",
+        "well",
+        "claudito",
+        "no"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "ok",
+        "so",
+        "hey",
+        "well",
+        "claudito",
+        "no"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "clauditos",
+        "hola"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "clauditos",
+        "hola"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudita",
+        "por",
+        "favor"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudita",
+        "por",
+        "favor"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "gladito",
+        "revisa",
+        "el",
+        "servidor"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "gladito",
+        "revisa",
+        "el",
+        "servidor"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "clavito",
+        "check",
+        "the",
+        "deploy"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "clavito",
+        "check",
+        "the",
+        "deploy"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "claudito",
+        "hola"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "claudito",
+        "hola"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "claudito",
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "claudito",
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "erre",
+        "dos",
+        "enciende"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "erre",
+        "dos",
+        "enciende"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "erre",
+        "dos",
+        "enciende",
+        "la",
+        "luz"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "erre",
+        "dos",
+        "enciende",
+        "la",
+        "luz"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "arturito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "arturito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 1,
+      "words" : [
+        "r2",
+        "beep"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 1,
+      "words" : [
+        "r2",
+        "beep"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 1,
+      "words" : [
+        "r2",
+        "r2",
+        "d2",
+        "3",
+        "veces"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 1,
+      "words" : [
+        "r2",
+        "r2",
+        "d2",
+        "3",
+        "veces"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "bob",
+        "the",
+        "builder"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "bob",
+        "the",
+        "builder"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "bobby",
+        "is",
+        "here"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "bobby",
+        "is",
+        "here"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "hola",
+        "que",
+        "tal"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "hola",
+        "que",
+        "tal"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "cloud",
+        "ito",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "cloud",
+        "ito",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "plato",
+        "de",
+        "comida"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "plato",
+        "de",
+        "comida"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudio",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudio",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claude",
+        "write",
+        "code"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claude",
+        "write",
+        "code"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "emoji",
+        "test"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "emoji",
+        "test"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "tab",
+        "and",
+        "newline"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "tab",
+        "and",
+        "newline"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "numeros",
+        "123",
+        "y",
+        "½"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "numeros",
+        "123",
+        "y",
+        "½"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "ǆ",
+        "titlecase",
+        "istanbul"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "ǆ",
+        "titlecase",
+        "istanbul"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "manana",
+        "sera",
+        "otro",
+        "dia"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "manana",
+        "sera",
+        "otro",
+        "dia"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "s",
+        "file"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "s",
+        "file"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "ven"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "r2"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "ven"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "r2"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "r2"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "como",
+        "estas",
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "como",
+        "estas",
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "nandu",
+        "uber",
+        "strasse",
+        "ecole"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "nandu",
+        "uber",
+        "strasse",
+        "ecole"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "abre",
+        "el",
+        "archivo"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "abre",
+        "el",
+        "archivo"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "open",
+        "the",
+        "file"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "open",
+        "the",
+        "file"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "claudito",
+        "revisa",
+        "esto"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "claudito",
+        "revisa",
+        "esto"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "hey",
+        "ok",
+        "claudito",
+        "do",
+        "it"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "hey",
+        "ok",
+        "claudito",
+        "do",
+        "it"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "ok",
+        "so",
+        "hey",
+        "well",
+        "claudito",
+        "no"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "ok",
+        "so",
+        "hey",
+        "well",
+        "claudito",
+        "no"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "clauditos",
+        "hola"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "clauditos",
+        "hola"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudita",
+        "por",
+        "favor"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudita",
+        "por",
+        "favor"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "gladito",
+        "revisa",
+        "el",
+        "servidor"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "gladito",
+        "revisa",
+        "el",
+        "servidor"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "clavito",
+        "check",
+        "the",
+        "deploy"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "clavito",
+        "check",
+        "the",
+        "deploy"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "claudito",
+        "hola"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "claudito",
+        "hola"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "claudito",
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "claudito",
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 2,
+      "words" : [
+        "erre",
+        "dos",
+        "enciende"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 2,
+      "words" : [
+        "erre",
+        "dos",
+        "enciende"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "erre",
+        "dos",
+        "enciende",
+        "la",
+        "luz"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "erre",
+        "dos",
+        "enciende",
+        "la",
+        "luz"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 1,
+      "words" : [
+        "arturito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 1,
+      "words" : [
+        "arturito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "beep"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "beep"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "r2",
+        "d2",
+        "3",
+        "veces"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "r2",
+        "d2",
+        "3",
+        "veces"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "bob",
+        "the",
+        "builder"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "bob",
+        "the",
+        "builder"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "bobby",
+        "is",
+        "here"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "bobby",
+        "is",
+        "here"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "hola",
+        "que",
+        "tal"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "hola",
+        "que",
+        "tal"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "cloud",
+        "ito",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "cloud",
+        "ito",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "plato",
+        "de",
+        "comida"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "plato",
+        "de",
+        "comida"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudio",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudio",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claude",
+        "write",
+        "code"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claude",
+        "write",
+        "code"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "emoji",
+        "test"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "emoji",
+        "test"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "tab",
+        "and",
+        "newline"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "tab",
+        "and",
+        "newline"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "numeros",
+        "123",
+        "y",
+        "½"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "numeros",
+        "123",
+        "y",
+        "½"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "ǆ",
+        "titlecase",
+        "istanbul"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "ǆ",
+        "titlecase",
+        "istanbul"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "manana",
+        "sera",
+        "otro",
+        "dia"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "manana",
+        "sera",
+        "otro",
+        "dia"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "s",
+        "file"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "s",
+        "file"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "ven"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "ven"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "r2"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "r2"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "como",
+        "estas",
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "como",
+        "estas",
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "nandu",
+        "uber",
+        "strasse",
+        "ecole"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "nandu",
+        "uber",
+        "strasse",
+        "ecole"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "abre",
+        "el",
+        "archivo"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "abre",
+        "el",
+        "archivo"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "open",
+        "the",
+        "file"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "open",
+        "the",
+        "file"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "claudito",
+        "revisa",
+        "esto"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "claudito",
+        "revisa",
+        "esto"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "hey",
+        "ok",
+        "claudito",
+        "do",
+        "it"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "hey",
+        "ok",
+        "claudito",
+        "do",
+        "it"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "ok",
+        "so",
+        "hey",
+        "well",
+        "claudito",
+        "no"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "ok",
+        "so",
+        "hey",
+        "well",
+        "claudito",
+        "no"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "clauditos",
+        "hola"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "clauditos",
+        "hola"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudita",
+        "por",
+        "favor"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudita",
+        "por",
+        "favor"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "gladito",
+        "revisa",
+        "el",
+        "servidor"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "gladito",
+        "revisa",
+        "el",
+        "servidor"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "clavito",
+        "check",
+        "the",
+        "deploy"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "clavito",
+        "check",
+        "the",
+        "deploy"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "clato",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "clato",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "clato"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "clato"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "claudito",
+        "hola"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "claudito",
+        "hola"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "claudito",
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "claudito",
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "erre",
+        "dos",
+        "enciende"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "erre",
+        "dos",
+        "enciende"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "erre",
+        "dos",
+        "enciende",
+        "la",
+        "luz"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "erre",
+        "dos",
+        "enciende",
+        "la",
+        "luz"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "arturito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "arturito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "beep"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "beep"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "r2",
+        "d2",
+        "3",
+        "veces"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "r2",
+        "d2",
+        "3",
+        "veces"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "bob",
+        "the",
+        "builder"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "bob",
+        "the",
+        "builder"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "bobby",
+        "is",
+        "here"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "bobby",
+        "is",
+        "here"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "hola",
+        "que",
+        "tal"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "hola",
+        "que",
+        "tal"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "cloud",
+        "ito",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "cloud",
+        "ito",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "plato",
+        "de",
+        "comida"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "plato",
+        "de",
+        "comida"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudio",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudio",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claude",
+        "write",
+        "code"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claude",
+        "write",
+        "code"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "emoji",
+        "test"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "emoji",
+        "test"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "tab",
+        "and",
+        "newline"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "tab",
+        "and",
+        "newline"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "numeros",
+        "123",
+        "y",
+        "½"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "numeros",
+        "123",
+        "y",
+        "½"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "ǆ",
+        "titlecase",
+        "istanbul"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "ǆ",
+        "titlecase",
+        "istanbul"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "manana",
+        "sera",
+        "otro",
+        "dia"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "manana",
+        "sera",
+        "otro",
+        "dia"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "s",
+        "file"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "s",
+        "file"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "ven"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "ven"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "r2"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "r2"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "como",
+        "estas",
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "como",
+        "estas",
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "nandu",
+        "uber",
+        "strasse",
+        "ecole"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "nandu",
+        "uber",
+        "strasse",
+        "ecole"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "abre",
+        "el",
+        "archivo"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "abre",
+        "el",
+        "archivo"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "open",
+        "the",
+        "file"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "open",
+        "the",
+        "file"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "claudito",
+        "revisa",
+        "esto"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "claudito",
+        "revisa",
+        "esto"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "hey",
+        "ok",
+        "claudito",
+        "do",
+        "it"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "hey",
+        "ok",
+        "claudito",
+        "do",
+        "it"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "ok",
+        "so",
+        "hey",
+        "well",
+        "claudito",
+        "no"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "ok",
+        "so",
+        "hey",
+        "well",
+        "claudito",
+        "no"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "clauditos",
+        "hola"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "clauditos",
+        "hola"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudita",
+        "por",
+        "favor"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudita",
+        "por",
+        "favor"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "gladito",
+        "revisa",
+        "el",
+        "servidor"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "gladito",
+        "revisa",
+        "el",
+        "servidor"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "clavito",
+        "check",
+        "the",
+        "deploy"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "clavito",
+        "check",
+        "the",
+        "deploy"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "clato"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "claudito",
+        "hola"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "claudito",
+        "hola"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "claudito",
+        "claudito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "hey",
+        "claudito",
+        "claudito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "erre",
+        "dos",
+        "enciende"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "erre",
+        "dos",
+        "enciende"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "erre",
+        "dos",
+        "enciende",
+        "la",
+        "luz"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "oye",
+        "erre",
+        "dos",
+        "enciende",
+        "la",
+        "luz"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "arturito"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "arturito"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "beep"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "beep"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "r2",
+        "d2",
+        "3",
+        "veces"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "r2",
+        "r2",
+        "d2",
+        "3",
+        "veces"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 1,
+      "words" : [
+        "bob",
+        "the",
+        "builder"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 1,
+      "words" : [
+        "bob",
+        "the",
+        "builder"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "bobby",
+        "is",
+        "here"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "bobby",
+        "is",
+        "here"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "hola",
+        "que",
+        "tal"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "hola",
+        "que",
+        "tal"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "cloud",
+        "ito",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "cloud",
+        "ito",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "plato",
+        "de",
+        "comida"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "plato",
+        "de",
+        "comida"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudio",
+        "abre"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudio",
+        "abre"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claude",
+        "write",
+        "code"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claude",
+        "write",
+        "code"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "emoji",
+        "test"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "emoji",
+        "test"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "tab",
+        "and",
+        "newline"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "tab",
+        "and",
+        "newline"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "numeros",
+        "123",
+        "y",
+        "½"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "numeros",
+        "123",
+        "y",
+        "½"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "ǆ",
+        "titlecase",
+        "istanbul"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "ǆ",
+        "titlecase",
+        "istanbul"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "manana",
+        "sera",
+        "otro",
+        "dia"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "manana",
+        "sera",
+        "otro",
+        "dia"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "s",
+        "file"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "s",
+        "file"
+      ]
+    },
+    {
+      "known" : false,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "ven"
+      ]
+    },
+    {
+      "known" : true,
+      "names" : [
+        "bob"
+      ],
+      "out" : 0,
+      "words" : [
+        "claudito",
+        "ven"
+      ]
+    }
+  ],
+  "normalize" : [
+    {
+      "in" : "Hey, R2!",
+      "out" : "hey r2"
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "out" : "como estas claudito"
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "out" : "nandu uber strasse ecole"
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "out" : "claudito abre el archivo"
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "out" : "claudito open the file"
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "out" : "oye claudito revisa esto"
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "out" : "hey hey ok claudito do it"
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "out" : "ok so hey well claudito no"
+    },
+    {
+      "in" : "Clauditos, hola",
+      "out" : "clauditos hola"
+    },
+    {
+      "in" : "Claudita por favor",
+      "out" : "claudita por favor"
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "out" : "gladito revisa el servidor"
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "out" : "clavito check the deploy"
+    },
+    {
+      "in" : "Clato abre",
+      "out" : "clato abre"
+    },
+    {
+      "in" : "clato",
+      "out" : "clato"
+    },
+    {
+      "in" : "Claudito",
+      "out" : "claudito"
+    },
+    {
+      "in" : "Claudito.",
+      "out" : "claudito"
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "out" : "claudito claudito hola"
+    },
+    {
+      "in" : "hey claudito claudito",
+      "out" : "hey claudito claudito"
+    },
+    {
+      "in" : "erre dos enciende",
+      "out" : "erre dos enciende"
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "out" : "oye erre dos enciende la luz"
+    },
+    {
+      "in" : "Arturito!",
+      "out" : "arturito"
+    },
+    {
+      "in" : "R2 beep",
+      "out" : "r2 beep"
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "out" : "r2 r2 d2 3 veces"
+    },
+    {
+      "in" : "bob the builder",
+      "out" : "bob the builder"
+    },
+    {
+      "in" : "Bobby is here",
+      "out" : "bobby is here"
+    },
+    {
+      "in" : "",
+      "out" : ""
+    },
+    {
+      "in" : "   ",
+      "out" : ""
+    },
+    {
+      "in" : "...",
+      "out" : ""
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "out" : "hola que tal"
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "out" : "uno dos tres cuatro cinco"
+    },
+    {
+      "in" : "Cloud ito abre",
+      "out" : "cloud ito abre"
+    },
+    {
+      "in" : "Plato de comida",
+      "out" : "plato de comida"
+    },
+    {
+      "in" : "claudio abre",
+      "out" : "claudio abre"
+    },
+    {
+      "in" : "Claude, write code",
+      "out" : "claude write code"
+    },
+    {
+      "in" : "emoji 😀 test",
+      "out" : "emoji test"
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "out" : "tab and newline"
+    },
+    {
+      "in" : "números 123 y ½",
+      "out" : "numeros 123 y ½"
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "out" : "ǆ titlecase istanbul"
+    },
+    {
+      "in" : "mañana será otro día",
+      "out" : "manana sera otro dia"
+    },
+    {
+      "in" : "Claudito’s file",
+      "out" : "claudito s file"
+    },
+    {
+      "in" : "—Claudito— ven",
+      "out" : "claudito ven"
+    }
+  ],
+  "quietest_point" : [
+    {
+      "from" : 256000,
+      "n" : 480000,
+      "out" : 304000,
+      "quiet" : [
+        [
+          300000,
+          306000
+        ]
+      ],
+      "seed" : 1,
+      "to" : 416000
+    },
+    {
+      "from" : 256000,
+      "n" : 480000,
+      "out" : 314400,
+      "quiet" : [
+
+      ],
+      "seed" : 2,
+      "to" : 416000
+    },
+    {
+      "from" : 256000,
+      "n" : 300000,
+      "out" : 265600,
+      "quiet" : [
+        [
+          260000,
+          270000
+        ]
+      ],
+      "seed" : 3,
+      "to" : 416000
+    },
+    {
+      "from" : 0,
+      "n" : 100000,
+      "out" : 15200,
+      "quiet" : [
+        [
+          10000,
+          20000
+        ],
+        [
+          50000,
+          51000
+        ]
+      ],
+      "seed" : 4,
+      "to" : 100000
+    },
+    {
+      "from" : 0,
+      "n" : 5000,
+      "out" : 3200,
+      "quiet" : [
+
+      ],
+      "seed" : 5,
+      "to" : 5000
+    },
+    {
+      "from" : 0,
+      "n" : 40000,
+      "out" : 2400,
+      "quiet" : [
+        [
+          0,
+          4000
+        ]
+      ],
+      "seed" : 6,
+      "to" : 40000
+    },
+    {
+      "from" : 100,
+      "n" : 40000,
+      "out" : 37700,
+      "quiet" : [
+        [
+          36000,
+          40000
+        ]
+      ],
+      "seed" : 7,
+      "to" : 40000
+    },
+    {
+      "from" : 0,
+      "n" : 3200,
+      "out" : 1600,
+      "quiet" : [
+
+      ],
+      "seed" : 8,
+      "to" : 3200
+    }
+  ],
+  "replacements" : [
+    {
+      "in" : "teh cat and TEH dog, Teh.",
+      "out" : "the cat and the dog, the."
+    },
+    {
+      "in" : "other tehx xteh teh",
+      "out" : "other tehx xteh the"
+    },
+    {
+      "in" : "Claud wrote Claudio and claud's code",
+      "out" : "Claude wrote Claudio and Claude's code"
+    },
+    {
+      "in" : "I like c++ and C++11 and c++.",
+      "out" : "I like C plus plus and C++11 and C plus plus."
+    },
+    {
+      "in" : "buen día, días, DÍA",
+      "out" : "buen day, días, day"
+    },
+    {
+      "in" : "a.b axb A.B a.b.",
+      "out" : "AB axb AB AB."
+    },
+    {
+      "in" : "cost $1 or $10 and $1.",
+      "out" : "cost dollar one or $10 and dollar one."
+    },
+    {
+      "in" : "es ES Es mes esa",
+      "out" : "Spanish Spanish Spanish mes esa"
+    },
+    {
+      "in" : "un ñu y un Ñu, ñus",
+      "out" : "un gnu y un gnu, ñus"
+    },
+    {
+      "in" : "",
+      "out" : ""
+    },
+    {
+      "in" : "nothing here",
+      "out" : "nothing here"
+    },
+    {
+      "in" : "teh\tteh\nteh",
+      "out" : "the\tthe\nthe"
+    },
+    {
+      "in" : "x and y and z",
+      "out" : "x and y and z"
+    }
+  ],
+  "replacements_file" : "# comment => ignored\nteh => the\nClaud => Claude\nc++ => C plus plus\n día  =>  day\na.b => AB\n$1 => dollar one\nnada\nx => y => z\n => empty wrong\nñu => gnu\nES => Spanish",
+  "starts_with_name" : [
+    {
+      "in" : "Hey, R2!",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clauditos, hola",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Claudita por favor",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Clato abre",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "clato",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Claudito",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Claudito.",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "hey claudito claudito",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "erre dos enciende",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Arturito!",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "R2 beep",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "bob the builder",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Bobby is here",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "   ",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "...",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Cloud ito abre",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Plato de comida",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "claudio abre",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Claude, write code",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "emoji 😀 test",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "números 123 y ½",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "mañana será otro día",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito’s file",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "—Claudito— ven",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Hey, R2!",
+      "names" : [
+        "r2"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clauditos, hola",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudita por favor",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clato abre",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "clato",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito.",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "hey claudito claudito",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "erre dos enciende",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Arturito!",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "R2 beep",
+      "names" : [
+        "r2"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "names" : [
+        "r2"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "bob the builder",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Bobby is here",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "   ",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "...",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Cloud ito abre",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Plato de comida",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "claudio abre",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claude, write code",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "emoji 😀 test",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "números 123 y ½",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "mañana será otro día",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito’s file",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "—Claudito— ven",
+      "names" : [
+        "r2"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Hey, R2!",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clauditos, hola",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudita por favor",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clato abre",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "clato",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito.",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "hey claudito claudito",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "erre dos enciende",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Arturito!",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "R2 beep",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "bob the builder",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Bobby is here",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "   ",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "...",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Cloud ito abre",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Plato de comida",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "claudio abre",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claude, write code",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "emoji 😀 test",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "números 123 y ½",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "mañana será otro día",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito’s file",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "—Claudito— ven",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Hey, R2!",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clauditos, hola",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudita por favor",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clato abre",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "clato",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito.",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "hey claudito claudito",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "erre dos enciende",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Arturito!",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "R2 beep",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "bob the builder",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Bobby is here",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "   ",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "...",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Cloud ito abre",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Plato de comida",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "claudio abre",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claude, write code",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "emoji 😀 test",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "números 123 y ½",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "mañana será otro día",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito’s file",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "—Claudito— ven",
+      "names" : [
+
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Hey, R2!",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clauditos, hola",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudita por favor",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Clato abre",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "clato",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito.",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "hey claudito claudito",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "erre dos enciende",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Arturito!",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "R2 beep",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "bob the builder",
+      "names" : [
+        "bob"
+      ],
+      "out" : true
+    },
+    {
+      "in" : "Bobby is here",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "   ",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "...",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Cloud ito abre",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Plato de comida",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "claudio abre",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claude, write code",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "emoji 😀 test",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "números 123 y ½",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "mañana será otro día",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "Claudito’s file",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    },
+    {
+      "in" : "—Claudito— ven",
+      "names" : [
+        "bob"
+      ],
+      "out" : false
+    }
+  ],
+  "without_name" : [
+    {
+      "in" : "Hey, R2!",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "Hey, R2"
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "Ñandú Über straße ÉCOLE"
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "abre el archivo"
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "open the file"
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "revisa esto"
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "Hey hey ok claudito do it"
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "ok so hey well claudito no"
+    },
+    {
+      "in" : "Clauditos, hola",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "hola"
+    },
+    {
+      "in" : "Claudita por favor",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "por favor"
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "revisa el servidor"
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "check the deploy"
+    },
+    {
+      "in" : "Clato abre",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "abre"
+    },
+    {
+      "in" : "clato",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "Claudito",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "Claudito.",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "hola"
+    },
+    {
+      "in" : "hey claudito claudito",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "erre dos enciende",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "erre dos enciende"
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "Oye, erre dos: enciende la luz"
+    },
+    {
+      "in" : "Arturito!",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "Arturito"
+    },
+    {
+      "in" : "R2 beep",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "R2 beep"
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "r2, r2-d2 3 veces"
+    },
+    {
+      "in" : "bob the builder",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "bob the builder"
+    },
+    {
+      "in" : "Bobby is here",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "Bobby is here"
+    },
+    {
+      "in" : "",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "   ",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "...",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "Hola! ¿qué tal"
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "uno, dos; tres: cuatro - cinco"
+    },
+    {
+      "in" : "Cloud ito abre",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "Cloud ito abre"
+    },
+    {
+      "in" : "Plato de comida",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "Plato de comida"
+    },
+    {
+      "in" : "claudio abre",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "abre"
+    },
+    {
+      "in" : "Claude, write code",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "write code"
+    },
+    {
+      "in" : "emoji 😀 test",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "emoji 😀 test"
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "tab\tand\nnewline"
+    },
+    {
+      "in" : "números 123 y ½",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "números 123 y ½"
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "ǅ titlecase İstanbul"
+    },
+    {
+      "in" : "mañana será otro día",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "mañana será otro día"
+    },
+    {
+      "in" : "Claudito’s file",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "file"
+    },
+    {
+      "in" : "—Claudito— ven",
+      "names" : [
+        "claudito",
+        "clato"
+      ],
+      "out" : "ven"
+    },
+    {
+      "in" : "Hey, R2!",
+      "names" : [
+        "r2"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Cómo estás, Claudito"
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Ñandú Über straße ÉCOLE"
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "names" : [
+        "r2"
+      ],
+      "out" : "claudito abre el archivo"
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Claudito, open the file"
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Oye Claudito revisa esto"
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Hey hey ok claudito do it"
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "names" : [
+        "r2"
+      ],
+      "out" : "ok so hey well claudito no"
+    },
+    {
+      "in" : "Clauditos, hola",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Clauditos, hola"
+    },
+    {
+      "in" : "Claudita por favor",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Claudita por favor"
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Gladito revisa el servidor"
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Clavito, check the deploy"
+    },
+    {
+      "in" : "Clato abre",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Clato abre"
+    },
+    {
+      "in" : "clato",
+      "names" : [
+        "r2"
+      ],
+      "out" : "clato"
+    },
+    {
+      "in" : "Claudito",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Claudito"
+    },
+    {
+      "in" : "Claudito.",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Claudito"
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Claudito, Claudito, hola"
+    },
+    {
+      "in" : "hey claudito claudito",
+      "names" : [
+        "r2"
+      ],
+      "out" : "hey claudito claudito"
+    },
+    {
+      "in" : "erre dos enciende",
+      "names" : [
+        "r2"
+      ],
+      "out" : "erre dos enciende"
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Oye, erre dos: enciende la luz"
+    },
+    {
+      "in" : "Arturito!",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Arturito"
+    },
+    {
+      "in" : "R2 beep",
+      "names" : [
+        "r2"
+      ],
+      "out" : "beep"
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "names" : [
+        "r2"
+      ],
+      "out" : "r2-d2 3 veces"
+    },
+    {
+      "in" : "bob the builder",
+      "names" : [
+        "r2"
+      ],
+      "out" : "bob the builder"
+    },
+    {
+      "in" : "Bobby is here",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Bobby is here"
+    },
+    {
+      "in" : "",
+      "names" : [
+        "r2"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "   ",
+      "names" : [
+        "r2"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "...",
+      "names" : [
+        "r2"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Hola! ¿qué tal"
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "names" : [
+        "r2"
+      ],
+      "out" : "uno, dos; tres: cuatro - cinco"
+    },
+    {
+      "in" : "Cloud ito abre",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Cloud ito abre"
+    },
+    {
+      "in" : "Plato de comida",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Plato de comida"
+    },
+    {
+      "in" : "claudio abre",
+      "names" : [
+        "r2"
+      ],
+      "out" : "claudio abre"
+    },
+    {
+      "in" : "Claude, write code",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Claude, write code"
+    },
+    {
+      "in" : "emoji 😀 test",
+      "names" : [
+        "r2"
+      ],
+      "out" : "emoji 😀 test"
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "names" : [
+        "r2"
+      ],
+      "out" : "tab\tand\nnewline"
+    },
+    {
+      "in" : "números 123 y ½",
+      "names" : [
+        "r2"
+      ],
+      "out" : "números 123 y ½"
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "names" : [
+        "r2"
+      ],
+      "out" : "ǅ titlecase İstanbul"
+    },
+    {
+      "in" : "mañana será otro día",
+      "names" : [
+        "r2"
+      ],
+      "out" : "mañana será otro día"
+    },
+    {
+      "in" : "Claudito’s file",
+      "names" : [
+        "r2"
+      ],
+      "out" : "Claudito’s file"
+    },
+    {
+      "in" : "—Claudito— ven",
+      "names" : [
+        "r2"
+      ],
+      "out" : "—Claudito— ven"
+    },
+    {
+      "in" : "Hey, R2!",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Hey, R2"
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Cómo estás, Claudito"
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Ñandú Über straße ÉCOLE"
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "claudito abre el archivo"
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Claudito, open the file"
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Oye Claudito revisa esto"
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Hey hey ok claudito do it"
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "ok so hey well claudito no"
+    },
+    {
+      "in" : "Clauditos, hola",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Clauditos, hola"
+    },
+    {
+      "in" : "Claudita por favor",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Claudita por favor"
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Gladito revisa el servidor"
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Clavito, check the deploy"
+    },
+    {
+      "in" : "Clato abre",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Clato abre"
+    },
+    {
+      "in" : "clato",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "clato"
+    },
+    {
+      "in" : "Claudito",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Claudito"
+    },
+    {
+      "in" : "Claudito.",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Claudito"
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Claudito, Claudito, hola"
+    },
+    {
+      "in" : "hey claudito claudito",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "hey claudito claudito"
+    },
+    {
+      "in" : "erre dos enciende",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "enciende"
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "enciende la luz"
+    },
+    {
+      "in" : "Arturito!",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "R2 beep",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "R2 beep"
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "r2, r2-d2 3 veces"
+    },
+    {
+      "in" : "bob the builder",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "bob the builder"
+    },
+    {
+      "in" : "Bobby is here",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Bobby is here"
+    },
+    {
+      "in" : "",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "   ",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "...",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Hola! ¿qué tal"
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "uno, dos; tres: cuatro - cinco"
+    },
+    {
+      "in" : "Cloud ito abre",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Cloud ito abre"
+    },
+    {
+      "in" : "Plato de comida",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Plato de comida"
+    },
+    {
+      "in" : "claudio abre",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "claudio abre"
+    },
+    {
+      "in" : "Claude, write code",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Claude, write code"
+    },
+    {
+      "in" : "emoji 😀 test",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "emoji 😀 test"
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "tab\tand\nnewline"
+    },
+    {
+      "in" : "números 123 y ½",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "números 123 y ½"
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "ǅ titlecase İstanbul"
+    },
+    {
+      "in" : "mañana será otro día",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "mañana será otro día"
+    },
+    {
+      "in" : "Claudito’s file",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "Claudito’s file"
+    },
+    {
+      "in" : "—Claudito— ven",
+      "names" : [
+        "erre dos",
+        "arturito"
+      ],
+      "out" : "—Claudito— ven"
+    },
+    {
+      "in" : "Hey, R2!",
+      "names" : [
+
+      ],
+      "out" : "Hey, R2"
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "names" : [
+
+      ],
+      "out" : "Cómo estás, Claudito"
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "names" : [
+
+      ],
+      "out" : "Ñandú Über straße ÉCOLE"
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "names" : [
+
+      ],
+      "out" : "claudito abre el archivo"
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "names" : [
+
+      ],
+      "out" : "Claudito, open the file"
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "names" : [
+
+      ],
+      "out" : "Oye Claudito revisa esto"
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "names" : [
+
+      ],
+      "out" : "Hey hey ok claudito do it"
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "names" : [
+
+      ],
+      "out" : "ok so hey well claudito no"
+    },
+    {
+      "in" : "Clauditos, hola",
+      "names" : [
+
+      ],
+      "out" : "Clauditos, hola"
+    },
+    {
+      "in" : "Claudita por favor",
+      "names" : [
+
+      ],
+      "out" : "Claudita por favor"
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "names" : [
+
+      ],
+      "out" : "Gladito revisa el servidor"
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "names" : [
+
+      ],
+      "out" : "Clavito, check the deploy"
+    },
+    {
+      "in" : "Clato abre",
+      "names" : [
+
+      ],
+      "out" : "Clato abre"
+    },
+    {
+      "in" : "clato",
+      "names" : [
+
+      ],
+      "out" : "clato"
+    },
+    {
+      "in" : "Claudito",
+      "names" : [
+
+      ],
+      "out" : "Claudito"
+    },
+    {
+      "in" : "Claudito.",
+      "names" : [
+
+      ],
+      "out" : "Claudito"
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "names" : [
+
+      ],
+      "out" : "Claudito, Claudito, hola"
+    },
+    {
+      "in" : "hey claudito claudito",
+      "names" : [
+
+      ],
+      "out" : "hey claudito claudito"
+    },
+    {
+      "in" : "erre dos enciende",
+      "names" : [
+
+      ],
+      "out" : "erre dos enciende"
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "names" : [
+
+      ],
+      "out" : "Oye, erre dos: enciende la luz"
+    },
+    {
+      "in" : "Arturito!",
+      "names" : [
+
+      ],
+      "out" : "Arturito"
+    },
+    {
+      "in" : "R2 beep",
+      "names" : [
+
+      ],
+      "out" : "R2 beep"
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "names" : [
+
+      ],
+      "out" : "r2, r2-d2 3 veces"
+    },
+    {
+      "in" : "bob the builder",
+      "names" : [
+
+      ],
+      "out" : "bob the builder"
+    },
+    {
+      "in" : "Bobby is here",
+      "names" : [
+
+      ],
+      "out" : "Bobby is here"
+    },
+    {
+      "in" : "",
+      "names" : [
+
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "   ",
+      "names" : [
+
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "...",
+      "names" : [
+
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "names" : [
+
+      ],
+      "out" : "Hola! ¿qué tal"
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "names" : [
+
+      ],
+      "out" : "uno, dos; tres: cuatro - cinco"
+    },
+    {
+      "in" : "Cloud ito abre",
+      "names" : [
+
+      ],
+      "out" : "Cloud ito abre"
+    },
+    {
+      "in" : "Plato de comida",
+      "names" : [
+
+      ],
+      "out" : "Plato de comida"
+    },
+    {
+      "in" : "claudio abre",
+      "names" : [
+
+      ],
+      "out" : "claudio abre"
+    },
+    {
+      "in" : "Claude, write code",
+      "names" : [
+
+      ],
+      "out" : "Claude, write code"
+    },
+    {
+      "in" : "emoji 😀 test",
+      "names" : [
+
+      ],
+      "out" : "emoji 😀 test"
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "names" : [
+
+      ],
+      "out" : "tab\tand\nnewline"
+    },
+    {
+      "in" : "números 123 y ½",
+      "names" : [
+
+      ],
+      "out" : "números 123 y ½"
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "names" : [
+
+      ],
+      "out" : "ǅ titlecase İstanbul"
+    },
+    {
+      "in" : "mañana será otro día",
+      "names" : [
+
+      ],
+      "out" : "mañana será otro día"
+    },
+    {
+      "in" : "Claudito’s file",
+      "names" : [
+
+      ],
+      "out" : "Claudito’s file"
+    },
+    {
+      "in" : "—Claudito— ven",
+      "names" : [
+
+      ],
+      "out" : "—Claudito— ven"
+    },
+    {
+      "in" : "Hey, R2!",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Hey, R2"
+    },
+    {
+      "in" : "  ¿Cómo  estás, Claudito? ",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Cómo estás, Claudito"
+    },
+    {
+      "in" : "Ñandú Über straße ÉCOLE",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Ñandú Über straße ÉCOLE"
+    },
+    {
+      "in" : "claudito abre el archivo",
+      "names" : [
+        "bob"
+      ],
+      "out" : "claudito abre el archivo"
+    },
+    {
+      "in" : "Claudito, open the file.",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Claudito, open the file"
+    },
+    {
+      "in" : "Oye Claudito revisa esto",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Oye Claudito revisa esto"
+    },
+    {
+      "in" : "Hey hey ok claudito do it",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Hey hey ok claudito do it"
+    },
+    {
+      "in" : "ok so hey well claudito no",
+      "names" : [
+        "bob"
+      ],
+      "out" : "ok so hey well claudito no"
+    },
+    {
+      "in" : "Clauditos, hola",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Clauditos, hola"
+    },
+    {
+      "in" : "Claudita por favor",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Claudita por favor"
+    },
+    {
+      "in" : "Gladito revisa el servidor",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Gladito revisa el servidor"
+    },
+    {
+      "in" : "Clavito, check the deploy",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Clavito, check the deploy"
+    },
+    {
+      "in" : "Clato abre",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Clato abre"
+    },
+    {
+      "in" : "clato",
+      "names" : [
+        "bob"
+      ],
+      "out" : "clato"
+    },
+    {
+      "in" : "Claudito",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Claudito"
+    },
+    {
+      "in" : "Claudito.",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Claudito"
+    },
+    {
+      "in" : "Claudito, Claudito, hola",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Claudito, Claudito, hola"
+    },
+    {
+      "in" : "hey claudito claudito",
+      "names" : [
+        "bob"
+      ],
+      "out" : "hey claudito claudito"
+    },
+    {
+      "in" : "erre dos enciende",
+      "names" : [
+        "bob"
+      ],
+      "out" : "erre dos enciende"
+    },
+    {
+      "in" : "Oye, erre dos: enciende la luz",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Oye, erre dos: enciende la luz"
+    },
+    {
+      "in" : "Arturito!",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Arturito"
+    },
+    {
+      "in" : "R2 beep",
+      "names" : [
+        "bob"
+      ],
+      "out" : "R2 beep"
+    },
+    {
+      "in" : "r2, r2-d2 3 veces",
+      "names" : [
+        "bob"
+      ],
+      "out" : "r2, r2-d2 3 veces"
+    },
+    {
+      "in" : "bob the builder",
+      "names" : [
+        "bob"
+      ],
+      "out" : "the builder"
+    },
+    {
+      "in" : "Bobby is here",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Bobby is here"
+    },
+    {
+      "in" : "",
+      "names" : [
+        "bob"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "   ",
+      "names" : [
+        "bob"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "...",
+      "names" : [
+        "bob"
+      ],
+      "out" : ""
+    },
+    {
+      "in" : "¡Hola! ¿qué tal?",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Hola! ¿qué tal"
+    },
+    {
+      "in" : "uno, dos; tres: cuatro - cinco",
+      "names" : [
+        "bob"
+      ],
+      "out" : "uno, dos; tres: cuatro - cinco"
+    },
+    {
+      "in" : "Cloud ito abre",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Cloud ito abre"
+    },
+    {
+      "in" : "Plato de comida",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Plato de comida"
+    },
+    {
+      "in" : "claudio abre",
+      "names" : [
+        "bob"
+      ],
+      "out" : "claudio abre"
+    },
+    {
+      "in" : "Claude, write code",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Claude, write code"
+    },
+    {
+      "in" : "emoji 😀 test",
+      "names" : [
+        "bob"
+      ],
+      "out" : "emoji 😀 test"
+    },
+    {
+      "in" : "tab\tand\nnewline",
+      "names" : [
+        "bob"
+      ],
+      "out" : "tab\tand\nnewline"
+    },
+    {
+      "in" : "números 123 y ½",
+      "names" : [
+        "bob"
+      ],
+      "out" : "números 123 y ½"
+    },
+    {
+      "in" : "ǅ titlecase İstanbul",
+      "names" : [
+        "bob"
+      ],
+      "out" : "ǅ titlecase İstanbul"
+    },
+    {
+      "in" : "mañana será otro día",
+      "names" : [
+        "bob"
+      ],
+      "out" : "mañana será otro día"
+    },
+    {
+      "in" : "Claudito’s file",
+      "names" : [
+        "bob"
+      ],
+      "out" : "Claudito’s file"
+    },
+    {
+      "in" : "—Claudito— ven",
+      "names" : [
+        "bob"
+      ],
+      "out" : "—Claudito— ven"
+    }
+  ]
+}

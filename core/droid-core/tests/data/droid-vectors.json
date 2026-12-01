@@ -1,0 +1,2105 @@
+{
+  "default_notify" : {
+    "agent-done" : "snd:2:2+hl:450,hc",
+    "agent-start" : "snd:2:1+hr:450,hc",
+    "attention" : "snd:2:0+hr:400,hl:800,hr:400,hc",
+    "compact" : "snd:5:1+hl:900,wait:500,hr:900,hc",
+    "connect" : "snd:7:0+hl:500,hr:1000,hc",
+    "done" : "snd:0:0+hl:450,hr:900,hc",
+    "error" : "snd:6:1+hl:300:255,hr:600:255,hl:600:255,hr:300:255,hc",
+    "goodbye" : "snd:5:0+hr:400,wait:300,hc",
+    "heard" : "snd:2:1+hc",
+    "hello" : "snd:1:0+hl:450,hr:900,hc",
+    "idle" : "snd:4:0+hr:600,wait:400,hc",
+    "listening" : "hl:450",
+    "no" : "snd:4:0+hl:450,hr:900,hl:450,hc",
+    "permission" : "snd:6:0+hr:400,hl:800,hr:400,hc",
+    "prompt" : "snd:0:1+hr:400,hc",
+    "question" : "snd:2:0+hl:450,wait:200,hr:900,hc",
+    "unheard" : "snd:4:0+hc",
+    "yes" : "snd:1:0+hr:400,hl:400,hr:400,hc"
+  },
+  "default_working" : [
+    "hl:450,wait:400,hr:900,wait:400,hc",
+    "snd:0:1+hr:450,wait:300,hc",
+    "snd:0:2+hl:400,hr:800,hc",
+    "hr:500,snd:0:0,wait:600,hc"
+  ],
+  "frames" : [
+    {
+      "hex" : "23000e40",
+      "what" : "frame 0x0e empty"
+    },
+    {
+      "hex" : "26420f43010203",
+      "what" : "frame 0x0f flag default"
+    },
+    {
+      "hex" : "2442054109",
+      "what" : "frame 0x05 flag 0x42"
+    },
+    {
+      "hex" : "27420f4444000e64",
+      "what" : "audio 14 100"
+    },
+    {
+      "hex" : "27420f4444000e00",
+      "what" : "audio 14 0"
+    },
+    {
+      "hex" : "27420f4444001f00",
+      "what" : "audio 31 0"
+    },
+    {
+      "hex" : "27420f4444001f0b",
+      "what" : "audio 31 11"
+    },
+    {
+      "hex" : "27420f4444001800",
+      "what" : "audio 24 0"
+    },
+    {
+      "hex" : "27420f4444001862",
+      "what" : "audio 24 98"
+    },
+    {
+      "hex" : "27420f4444000eff",
+      "what" : "audio 14 255"
+    },
+    {
+      "hex" : "27420f4444010000",
+      "what" : "center 0"
+    },
+    {
+      "hex" : "27420f4444019600",
+      "what" : "center 150"
+    },
+    {
+      "hex" : "27420f444401ff00",
+      "what" : "center 255"
+    },
+    {
+      "hex" : "290005460000012c0000",
+      "what" : "motor 0 0 0 0"
+    },
+    {
+      "hex" : "290005460096012c0000",
+      "what" : "motor 0 0 150 0"
+    },
+    {
+      "hex" : "2942054600ff012c0000",
+      "what" : "motor 0 0 255 66"
+    },
+    {
+      "hex" : "290005468000012c0000",
+      "what" : "motor 0 8 0 0"
+    },
+    {
+      "hex" : "290005468096012c0000",
+      "what" : "motor 0 8 150 0"
+    },
+    {
+      "hex" : "2942054680ff012c0000",
+      "what" : "motor 0 8 255 66"
+    },
+    {
+      "hex" : "290005460100012c0000",
+      "what" : "motor 1 0 0 0"
+    },
+    {
+      "hex" : "290005460196012c0000",
+      "what" : "motor 1 0 150 0"
+    },
+    {
+      "hex" : "2942054601ff012c0000",
+      "what" : "motor 1 0 255 66"
+    },
+    {
+      "hex" : "290005468100012c0000",
+      "what" : "motor 1 8 0 0"
+    },
+    {
+      "hex" : "290005468196012c0000",
+      "what" : "motor 1 8 150 0"
+    },
+    {
+      "hex" : "2942054681ff012c0000",
+      "what" : "motor 1 8 255 66"
+    },
+    {
+      "hex" : "290005460200012c0000",
+      "what" : "motor 2 0 0 0"
+    },
+    {
+      "hex" : "290005460296012c0000",
+      "what" : "motor 2 0 150 0"
+    },
+    {
+      "hex" : "2942054602ff012c0000",
+      "what" : "motor 2 0 255 66"
+    },
+    {
+      "hex" : "290005468200012c0000",
+      "what" : "motor 2 8 0 0"
+    },
+    {
+      "hex" : "290005468296012c0000",
+      "what" : "motor 2 8 150 0"
+    },
+    {
+      "hex" : "2942054682ff012c0000",
+      "what" : "motor 2 8 255 66"
+    }
+  ],
+  "json_body" : [
+    "\"plain\"",
+    "\"quote \\\" back \\\\ slash \\\/ ñ \\n tab\\t\"",
+    "\"(test)\""
+  ],
+  "macros" : [
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 4,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 450,
+            "speed" : null
+          },
+          "end" : 450,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 900,
+            "speed" : null
+          },
+          "end" : 1350,
+          "start" : 450
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 450,
+            "speed" : null
+          },
+          "end" : 1800,
+          "start" : 1350
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 3300,
+          "start" : 1800
+        }
+      ],
+      "in" : "snd:4:0+hl:450,hr:900,hl:450,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 1,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 400,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 800,
+          "start" : 400
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 1200,
+          "start" : 800
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 2700,
+          "start" : 1200
+        }
+      ],
+      "in" : "snd:1:0+hr:400,hl:400,hr:400,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 1,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 450,
+            "speed" : null
+          },
+          "end" : 450,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 900,
+            "speed" : null
+          },
+          "end" : 1350,
+          "start" : 450
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 2850,
+          "start" : 1350
+        }
+      ],
+      "in" : "snd:1:0+hl:450,hr:900,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 450,
+            "speed" : null
+          },
+          "end" : 450,
+          "start" : 0
+        }
+      ],
+      "in" : "hl:450",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 2,
+            "kind" : "sound",
+            "track" : 1
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 1500,
+          "start" : 0
+        }
+      ],
+      "in" : "snd:2:1+hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 2,
+            "kind" : "sound",
+            "track" : 1
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 450,
+            "speed" : null
+          },
+          "end" : 450,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 1950,
+          "start" : 450
+        }
+      ],
+      "in" : "snd:2:1+hr:450,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 5,
+            "kind" : "sound",
+            "track" : 1
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 900,
+            "speed" : null
+          },
+          "end" : 900,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 900,
+            "speed" : null
+          },
+          "end" : 2300,
+          "start" : 1400
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 3800,
+          "start" : 2300
+        }
+      ],
+      "in" : "snd:5:1+hl:900,wait:500,hr:900,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 2,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 400,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 800,
+            "speed" : null
+          },
+          "end" : 1200,
+          "start" : 400
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 1600,
+          "start" : 1200
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 3100,
+          "start" : 1600
+        }
+      ],
+      "in" : "snd:2:0+hr:400,hl:800,hr:400,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 7,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 500,
+            "speed" : null
+          },
+          "end" : 500,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1500,
+          "start" : 500
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 3000,
+          "start" : 1500
+        }
+      ],
+      "in" : "snd:7:0+hl:500,hr:1000,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 2,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 450,
+            "speed" : null
+          },
+          "end" : 450,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 900,
+            "speed" : null
+          },
+          "end" : 1550,
+          "start" : 650
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 3050,
+          "start" : 1550
+        }
+      ],
+      "in" : "snd:2:0+hl:450,wait:200,hr:900,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 4,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 600,
+            "speed" : null
+          },
+          "end" : 600,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 2500,
+          "start" : 1000
+        }
+      ],
+      "in" : "snd:4:0+hr:600,wait:400,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 6,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 400,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 800,
+            "speed" : null
+          },
+          "end" : 1200,
+          "start" : 400
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 1600,
+          "start" : 1200
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 3100,
+          "start" : 1600
+        }
+      ],
+      "in" : "snd:6:0+hr:400,hl:800,hr:400,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 0,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 450,
+            "speed" : null
+          },
+          "end" : 450,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 900,
+            "speed" : null
+          },
+          "end" : 1350,
+          "start" : 450
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 2850,
+          "start" : 1350
+        }
+      ],
+      "in" : "snd:0:0+hl:450,hr:900,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 2,
+            "kind" : "sound",
+            "track" : 2
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 450,
+            "speed" : null
+          },
+          "end" : 450,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 1950,
+          "start" : 450
+        }
+      ],
+      "in" : "snd:2:2+hl:450,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 4,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 1500,
+          "start" : 0
+        }
+      ],
+      "in" : "snd:4:0+hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 0,
+            "kind" : "sound",
+            "track" : 1
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 400,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 1900,
+          "start" : 400
+        }
+      ],
+      "in" : "snd:0:1+hr:400,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 6,
+            "kind" : "sound",
+            "track" : 1
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 300,
+            "speed" : 255
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 600,
+            "speed" : 255
+          },
+          "end" : 900,
+          "start" : 300
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 600,
+            "speed" : 255
+          },
+          "end" : 1500,
+          "start" : 900
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 300,
+            "speed" : 255
+          },
+          "end" : 1800,
+          "start" : 1500
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 3300,
+          "start" : 1800
+        }
+      ],
+      "in" : "snd:6:1+hl:300:255,hr:600:255,hl:600:255,hr:300:255,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 5,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 400,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 2200,
+          "start" : 700
+        }
+      ],
+      "in" : "snd:5:0+hr:400,wait:300,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 450,
+            "speed" : null
+          },
+          "end" : 450,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 900,
+            "speed" : null
+          },
+          "end" : 1750,
+          "start" : 850
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 3650,
+          "start" : 2150
+        }
+      ],
+      "in" : "hl:450,wait:400,hr:900,wait:400,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 0,
+            "kind" : "sound",
+            "track" : 1
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 450,
+            "speed" : null
+          },
+          "end" : 450,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 2250,
+          "start" : 750
+        }
+      ],
+      "in" : "snd:0:1+hr:450,wait:300,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 0,
+            "kind" : "sound",
+            "track" : 2
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 400,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 800,
+            "speed" : null
+          },
+          "end" : 1200,
+          "start" : 400
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 2700,
+          "start" : 1200
+        }
+      ],
+      "in" : "snd:0:2+hl:400,hr:800,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 500,
+            "speed" : null
+          },
+          "end" : 500,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "bank" : 0,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 800,
+          "start" : 500
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 2900,
+          "start" : 1400
+        }
+      ],
+      "in" : "hr:500,snd:0:0,wait:600,hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 0
+        }
+      ],
+      "in" : "fw:1000",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 500,
+            "speed" : 200
+          },
+          "end" : 500,
+          "start" : 0
+        }
+      ],
+      "in" : "bk:500:200",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "a",
+            "kind" : "move",
+            "ms" : 250,
+            "speed" : null
+          },
+          "end" : 250,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "d",
+            "kind" : "move",
+            "ms" : 250,
+            "speed" : null
+          },
+          "end" : 500,
+          "start" : 250
+        }
+      ],
+      "in" : "sl:250,sr:250",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 400,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "bank" : 1,
+            "kind" : "sound",
+            "track" : 3
+          },
+          "end" : 300,
+          "start" : 0
+        }
+      ],
+      "in" : "hl:400+snd:1:3",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "d",
+            "kind" : "move",
+            "ms" : 3000,
+            "speed" : 150
+          },
+          "end" : 3000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "bank" : 1,
+            "kind" : "sound",
+            "track" : 3
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 800,
+            "speed" : null
+          },
+          "end" : 4300,
+          "start" : 3500
+        }
+      ],
+      "in" : "sr:3000:150+snd:1:3,wait:500,hl:800",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 2000,
+          "start" : 1000
+        }
+      ],
+      "in" : "fw:1000,rt",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "a",
+            "kind" : "move",
+            "ms" : 500,
+            "speed" : null
+          },
+          "end" : 1500,
+          "start" : 1000
+        },
+        {
+          "action" : {
+            "key" : "d",
+            "kind" : "move",
+            "ms" : 750,
+            "speed" : null
+          },
+          "end" : 2250,
+          "start" : 1500
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 1500,
+            "speed" : null
+          },
+          "end" : 3750,
+          "start" : 2250
+        }
+      ],
+      "in" : "fw:1000,sl:500,rt:150",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 400,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 2000,
+          "start" : 1000
+        }
+      ],
+      "in" : "fw:1000+hl:400,rt",
+      "ok" : true
+    },
+    {
+      "error" : "rt needs a wheel move before it",
+      "in" : "fw:500,rt,rt",
+      "ok" : false
+    },
+    {
+      "error" : "rt needs a wheel move before it",
+      "in" : "rt",
+      "ok" : false
+    },
+    {
+      "error" : "rt takes an optional percentage from 50 to 200",
+      "in" : "fw:1000,rt:49",
+      "ok" : false
+    },
+    {
+      "error" : "rt takes an optional percentage from 50 to 200",
+      "in" : "fw:1000,rt:201",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 500,
+            "speed" : null
+          },
+          "end" : 1500,
+          "start" : 1000
+        }
+      ],
+      "in" : "fw:1000,rt:50",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 2000,
+            "speed" : null
+          },
+          "end" : 3000,
+          "start" : 1000
+        }
+      ],
+      "in" : "fw:1000,rt:200",
+      "ok" : true
+    },
+    {
+      "error" : "rt takes an optional percentage from 50 to 200",
+      "in" : "fw:1000,rt:abc",
+      "ok" : false
+    },
+    {
+      "error" : "rt takes an optional percentage from 50 to 200",
+      "in" : "fw:1000,rt:100:1",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 1500,
+          "start" : 0
+        }
+      ],
+      "in" : "hc",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : 200
+          },
+          "end" : 1500,
+          "start" : 0
+        }
+      ],
+      "in" : "hc:200",
+      "ok" : true
+    },
+    {
+      "error" : "center head speed must be 0-255",
+      "in" : "hc:300",
+      "ok" : false
+    },
+    {
+      "error" : "center head speed must be 0-255",
+      "in" : "hc:1:2",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 0,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 300,
+          "start" : 0
+        }
+      ],
+      "in" : "snd:0:0",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 11,
+            "kind" : "sound",
+            "track" : 98
+          },
+          "end" : 300,
+          "start" : 0
+        }
+      ],
+      "in" : "snd:11:98",
+      "ok" : true
+    },
+    {
+      "error" : "sound needs bank 0-11 and sound number 1-99",
+      "in" : "snd:12:0",
+      "ok" : false
+    },
+    {
+      "error" : "sound needs bank 0-11 and sound number 1-99",
+      "in" : "snd:0:99",
+      "ok" : false
+    },
+    {
+      "error" : "sound needs bank 0-11 and sound number 1-99",
+      "in" : "snd:1",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 2,
+            "kind" : "sound",
+            "track" : 5
+          },
+          "end" : 300,
+          "start" : 0
+        }
+      ],
+      "in" : "beep:2:5",
+      "ok" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "in" : "wait:100",
+      "ok" : true
+    },
+    {
+      "error" : "wait needs a time up to 60 seconds",
+      "in" : "wait:0",
+      "ok" : false
+    },
+    {
+      "actions" : [
+
+      ],
+      "in" : "wait:60000",
+      "ok" : true
+    },
+    {
+      "error" : "wait needs a time up to 60 seconds",
+      "in" : "wait:60001",
+      "ok" : false
+    },
+    {
+      "error" : "fw needs a time between 0.001 and 10 seconds",
+      "in" : "fw:0",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 10000,
+            "speed" : null
+          },
+          "end" : 10000,
+          "start" : 0
+        }
+      ],
+      "in" : "fw:10000",
+      "ok" : true
+    },
+    {
+      "error" : "fw needs a time between 0.001 and 10 seconds",
+      "in" : "fw:10001",
+      "ok" : false
+    },
+    {
+      "error" : "fw needs a time between 0.001 and 10 seconds",
+      "in" : "fw",
+      "ok" : false
+    },
+    {
+      "error" : "fw needs a time between 0.001 and 10 seconds",
+      "in" : "fw:abc",
+      "ok" : false
+    },
+    {
+      "error" : "fw speed must be 0-255",
+      "in" : "fw:100:256",
+      "ok" : false
+    },
+    {
+      "error" : "fw speed must be 0-255",
+      "in" : "fw:100:-1",
+      "ok" : false
+    },
+    {
+      "error" : "fw needs a time between 0.001 and 10 seconds",
+      "in" : "fw:100:1:2",
+      "ok" : false
+    },
+    {
+      "error" : "unknown action xx",
+      "in" : "xx:100",
+      "ok" : false
+    },
+    {
+      "error" : "macro has no steps",
+      "in" : "",
+      "ok" : false
+    },
+    {
+      "error" : "macro has no steps",
+      "in" : ",",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 100,
+            "speed" : null
+          },
+          "end" : 100,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 100,
+            "speed" : null
+          },
+          "end" : 200,
+          "start" : 100
+        }
+      ],
+      "in" : "fw:100,,bk:100",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 100,
+            "speed" : null
+          },
+          "end" : 100,
+          "start" : 0
+        }
+      ],
+      "in" : "fw:100+",
+      "ok" : true
+    },
+    {
+      "error" : "empty step",
+      "in" : "+",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 100,
+            "speed" : null
+          },
+          "end" : 100,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 100,
+            "speed" : null
+          },
+          "end" : 200,
+          "start" : 100
+        }
+      ],
+      "in" : " fw:100 , bk:100 ",
+      "ok" : true
+    },
+    {
+      "error" : "at the same time: one wheel move, one head move and one sound at most",
+      "in" : "fw:100+bk:100",
+      "ok" : false
+    },
+    {
+      "error" : "at the same time: one wheel move, one head move and one sound at most",
+      "in" : "hl:100+hr:100",
+      "ok" : false
+    },
+    {
+      "error" : "at the same time: one wheel move, one head move and one sound at most",
+      "in" : "snd:1:1+snd:2:2",
+      "ok" : false
+    },
+    {
+      "error" : "at the same time: one wheel move, one head move and one sound at most",
+      "in" : "hl:100+hc",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 100,
+            "speed" : null
+          },
+          "end" : 100,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 100,
+            "speed" : null
+          },
+          "end" : 100,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "bank" : 1,
+            "kind" : "sound",
+            "track" : 1
+          },
+          "end" : 300,
+          "start" : 0
+        }
+      ],
+      "in" : "fw:100+hl:100+snd:1:1",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 0
+        }
+      ],
+      "in" : "fw:1e3",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 0.5,
+            "speed" : null
+          },
+          "end" : 0.5,
+          "start" : 0
+        }
+      ],
+      "in" : "fw:0.5",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 300,
+            "speed" : null
+          },
+          "end" : 1300,
+          "start" : 1000
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 2300,
+          "start" : 1300
+        }
+      ],
+      "in" : "fw:1000,hl:300,rt",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 500,
+            "speed" : null
+          },
+          "end" : 500,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "bank" : 0,
+            "kind" : "sound",
+            "track" : 1
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 500,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 500
+        },
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 600,
+            "speed" : null
+          },
+          "end" : 1600,
+          "start" : 1000
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 600,
+            "speed" : null
+          },
+          "end" : 2200,
+          "start" : 1600
+        }
+      ],
+      "in" : "fw:500+snd:0:1,bk:500,rt:120",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "d",
+            "kind" : "move",
+            "ms" : 2000,
+            "speed" : 150
+          },
+          "end" : 2000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "bank" : 1,
+            "kind" : "sound",
+            "track" : 3
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 900,
+          "start" : 500
+        },
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 2500,
+          "start" : 1000
+        }
+      ],
+      "in" : "sr:2000:150@0,snd:1:3@0,hl:400@500,hc@1000",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "d",
+            "kind" : "move",
+            "ms" : 2000,
+            "speed" : 150
+          },
+          "end" : 2000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 900,
+          "start" : 500
+        }
+      ],
+      "in" : "hl:400@500,sr:2000:150@0",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 2500,
+          "start" : 1500
+        }
+      ],
+      "in" : "fw:1000@0,rt@1500",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 1000,
+            "speed" : null
+          },
+          "end" : 1000,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "a",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 1400,
+          "start" : 1000
+        },
+        {
+          "action" : {
+            "key" : "d",
+            "kind" : "move",
+            "ms" : 320,
+            "speed" : null
+          },
+          "end" : 2320,
+          "start" : 2000
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 800,
+            "speed" : null
+          },
+          "end" : 3120,
+          "start" : 2320
+        }
+      ],
+      "in" : "fw:1000@0,sl:400@1000,rt:80@2000",
+      "ok" : true
+    },
+    {
+      "error" : "rt needs a wheel move that starts before it",
+      "in" : "rt@0",
+      "ok" : false
+    },
+    {
+      "error" : "wheel moves overlap at 500 ms",
+      "in" : "fw:1000@0,fw:1000@500",
+      "ok" : false
+    },
+    {
+      "error" : "head moves overlap at 399 ms",
+      "in" : "hl:400@0,hr:400@399",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "q",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 400,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "e",
+            "kind" : "move",
+            "ms" : 400,
+            "speed" : null
+          },
+          "end" : 800,
+          "start" : 400
+        }
+      ],
+      "in" : "hl:400@0,hr:400@400",
+      "ok" : true
+    },
+    {
+      "error" : "head moves overlap at 200 ms",
+      "in" : "hl:400@0,hc@200",
+      "ok" : false
+    },
+    {
+      "error" : "sounds need 300 ms between them: too close at 299 ms",
+      "in" : "snd:1:1@0,snd:1:2@299",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 1,
+            "kind" : "sound",
+            "track" : 1
+          },
+          "end" : 300,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "bank" : 1,
+            "kind" : "sound",
+            "track" : 2
+          },
+          "end" : 600,
+          "start" : 300
+        }
+      ],
+      "in" : "snd:1:1@0,snd:1:2@300",
+      "ok" : true
+    },
+    {
+      "error" : "a timeline needs no wait: leave a gap",
+      "in" : "wait:100@0",
+      "ok" : false
+    },
+    {
+      "error" : "fw:100@: each action needs @START in ms (0-120000)",
+      "in" : "fw:100@",
+      "ok" : false
+    },
+    {
+      "error" : "fw:100@-1: each action needs @START in ms (0-120000)",
+      "in" : "fw:100@-1",
+      "ok" : false
+    },
+    {
+      "error" : "fw:100@120001: each action needs @START in ms (0-120000)",
+      "in" : "fw:100@120001",
+      "ok" : false
+    },
+    {
+      "error" : "fw:100@abc: each action needs @START in ms (0-120000)",
+      "in" : "fw:100@abc",
+      "ok" : false
+    },
+    {
+      "error" : "empty action",
+      "in" : "@0",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 100,
+            "speed" : null
+          },
+          "end" : 100,
+          "start" : 0
+        }
+      ],
+      "in" : "fw:100@0,",
+      "ok" : true
+    },
+    {
+      "error" : "wheel moves overlap at 500 ms",
+      "in" : "fw:1000@0,rt@500",
+      "ok" : false
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "kind" : "center",
+            "speed" : null
+          },
+          "end" : 1500,
+          "start" : 0
+        }
+      ],
+      "in" : "hc@0",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "bank" : 0,
+            "kind" : "sound",
+            "track" : 0
+          },
+          "end" : 120300,
+          "start" : 120000
+        }
+      ],
+      "in" : "snd:0:0@120000",
+      "ok" : true
+    },
+    {
+      "actions" : [
+        {
+          "action" : {
+            "key" : "w",
+            "kind" : "move",
+            "ms" : 100,
+            "speed" : null
+          },
+          "end" : 100,
+          "start" : 0
+        },
+        {
+          "action" : {
+            "key" : "s",
+            "kind" : "move",
+            "ms" : 100,
+            "speed" : null
+          },
+          "end" : 199.59999999999999,
+          "start" : 99.599999999999994
+        }
+      ],
+      "in" : "fw:100@0,bk:100@99.6",
+      "ok" : true
+    },
+    {
+      "error" : "wheel moves overlap at 99 ms",
+      "in" : "fw:100@0,bk:100@99.4",
+      "ok" : false
+    },
+    {
+      "error" : "unknown action xx",
+      "in" : "xx@0",
+      "ok" : false
+    },
+    {
+      "error" : "rt takes an optional percentage from 50 to 200",
+      "in" : "fw:1000@0,rt:300@1000",
+      "ok" : false
+    }
+  ]
+}

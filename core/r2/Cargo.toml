@@ -1,0 +1,12 @@
+[package]
+name = "r2"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "The droid server as a program of its own: for the plugin without the app, and for the Claude hooks."
+
+[dependencies]
+droid-core = { path = "../droid-core" }
+libc = "0.2"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "signal", "macros"] }

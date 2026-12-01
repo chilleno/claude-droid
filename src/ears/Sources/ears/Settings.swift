@@ -1,0 +1,410 @@
+import AppKit
+import DroidCore
+import Foundation
+import Observation
+import SwiftUI
+
+// MARK: the Settings window
+
+/// One "wrong => right" rule as the Replacements tab edits it.
+struct RuleRow: Identifiable, Equatable {
+    let id: Int
+    var wrong: String
+    var right: String
+}
+
+/// What the Settings window shows. `SettingsWindow` fills it from the settings file and the
+/// system; the view draws it and reports every change, which is saved at once.
+@Observable final class SettingsModel {
+    /// 0 General, 1 Dictation, 2 Droid, 3 Replacements.
+    var tab = 0
+
+    // General
+    /// False when run from a terminal: no login item, no update check, no plugin button.
+    var asApp = true
+    var version = ""
+    var login = false
+    var loginProblem = ""
+    var updates = true
+    var feed = ""
+    /// The address built into this copy of the app; used while `feed` is empty.
+    var builtInFeed = ""
+    var feedProblem = ""
+
+    // Dictation
+    var key = "right_option"
+    var press = "hybrid"
+    var wake = true
+    /// The main name first, then other spellings, separated by commas.
+    var names = "claudito"
+    var pause = 2.5
+    var quiet = "mute"
+    /// False when nothing on this Mac can pause what is playing.
+    var canPause = false
+    var pasteElsewhere = true
+    var modelName = ""
+
+    // Droid
+    var switches: [SettingSwitch] = []
+    var on: [String: Bool] = [:]
+    var events: [String] = []
+    var muted: Set<String> = []
+
+    // Replacements
+    var rules: [RuleRow] = []
+    var rulesNote = ""
+    var rulesChanged = false
+
+    @ObservationIgnored var onSet: (String, String) -> Void = { _, _ in }
+    @ObservationIgnored var onLogin: (Bool) -> Void = { _ in }
+    @ObservationIgnored var onFeed: () -> Void = {}
+    @ObservationIgnored var onCheckNow: () -> Void = {}
+    @ObservationIgnored var onUpdatePlugin: () -> Void = {}
+    @ObservationIgnored var onChangeModel: () -> Void = {}
+    @ObservationIgnored var onMute: (String, Bool) -> Void = { _, _ in }
+    @ObservationIgnored var onSaveRules: () -> Void = {}
+    @ObservationIgnored var onRevertRules: () -> Void = {}
+}
+
+/// How the key is pressed: (setting, label).
+let pressModes: [(String, String)] = [
+    ("hybrid", "Hold, or tap to start and tap to stop"), ("hold", "Hold while speaking"), ("toggle", "Tap to start, tap to stop"),
+]
+
+/// The settings-file words for the on / off switches, said for people.
+private let switchTitles: [String: String] = [
+    "notifications": "React when Claude finishes or needs you",
+    "working": "Look around and beep while Claude is working",
+    "yesno": "A reply that starts with yes or no gets its own reaction",
+    "autostart": "Start the droid service when a Claude session starts",
+    "voice_banner": "Show Claude's answer to a spoken instruction as a notification",
+    "voice_speak": "Read Claude's answer aloud",
+]
+
+struct SettingsView: View {
+    @Bindable var model: SettingsModel
+
+    /// A binding that shows a value of the model and saves a change under `key`.
+    private func saved<Value>(_ path: ReferenceWritableKeyPath<SettingsModel, Value>, _ key: String,
+                              _ word: @escaping (Value) -> String) -> Binding<Value> {
+        Binding(get: { model[keyPath: path] }, set: { model[keyPath: path] = $0; model.onSet(key, word($0)) })
+    }
+    private func onOff(_ path: ReferenceWritableKeyPath<SettingsModel, Bool>, _ key: String, off: String = "off", on: String = "on") -> Binding<Bool> {
+        saved(path, key) { $0 ? on : off }
+    }
+
+    private var general: some View {
+        Form {
+            if !model.asApp {
+                Text("Opening at login and the update check belong to the Droid Ears app; this copy was started from a terminal.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if model.asApp { generalSections }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder private var generalSections: some View {
+            Section {
+                Toggle("Open Droid Ears at login", isOn: Binding(get: { model.login }, set: { model.onLogin($0) }))
+                if !model.loginProblem.isEmpty {
+                    Text(model.loginProblem).font(.callout).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Section {
+                Toggle("Check for updates automatically", isOn: onOff(\.updates, "updates"))
+                LabeledContent("Update address") {
+                    TextField("", text: $model.feed,
+                              prompt: Text(model.builtInFeed.isEmpty ? "https://…" : model.builtInFeed))
+                        .onSubmit { model.onFeed() }
+                        .accessibilityLabel(Text("Update address"))
+                }
+                Text(model.feedProblem.isEmpty
+                     ? (model.feed.isEmpty && model.builtInFeed.isEmpty
+                        ? "No address yet, so nothing is asked. Press Return to save an address."
+                        : "Once a day a few lines of text are read from this address. Nothing is downloaded or installed by itself.")
+                     : model.feedProblem)
+                    .font(.callout)
+                    .foregroundStyle(model.feedProblem.isEmpty ? Color.secondary : Theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                LabeledContent("This is version \(model.version)") {
+                    Button("Check now…") { model.onCheckNow() }
+                }
+            } header: { Text("Updates") }
+            Section {
+                LabeledContent("The droid-depot plugin") {
+                    Button("Update the plugin…") { model.onUpdatePlugin() }
+                }
+                Text("Runs the two update commands of Claude Code for you. It changes the plugin, not this app.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } header: { Text("Claude Code") }
+    }
+
+    private var dictation: some View {
+        Form {
+            Section {
+                Picker("Push-to-talk key", selection: saved(\.key, "ears_key") { $0 }) {
+                    ForEach(MenuBar.keys, id: \.0) { key in Text(key.1).tag(key.0) }
+                }
+                Picker("How it is pressed", selection: saved(\.press, "ears_press") { $0 }) {
+                    ForEach(pressModes, id: \.0) { mode in Text(mode.1).tag(mode.0) }
+                }
+            } header: { Text("The key") }
+            Section {
+                Toggle("Start a recording when I say the name", isOn: onOff(\.wake, "ears_wake"))
+                LabeledContent("Names") {
+                    TextField("", text: $model.names, prompt: Text("claudito"))
+                        .onSubmit { model.onSet("ears_names", model.names) }
+                        .accessibilityLabel(Text("Names"))
+                }
+                Text("The name first, then other ways it gets heard, separated by commas. Press Return to save.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Picker("Silence that ends the recording", selection: saved(\.pause, "ears_pause") { String(format: "%g", $0) }) {
+                    ForEach((MenuBar.pauses + [model.pause]).reduce(into: [Double]()) { if !$0.contains($1) { $0.append($1) } }.sorted(), id: \.self) { seconds in
+                        Text(String(format: "%g seconds", seconds)).tag(seconds)
+                    }
+                }
+            } header: { Text("By voice") }
+            Section {
+                Picker("The Mac's sound", selection: saved(\.quiet, "ears_media") { $0 }) {
+                    ForEach(MenuBar.quiets.filter { $0.0 != "pause" || model.canPause || model.quiet == "pause" }, id: \.0) { quiet in
+                        Text(quiet.1).tag(quiet.0)
+                    }
+                }
+            } header: { Text("While recording") }
+            Section {
+                Toggle("Paste into every app, not only Claude", isOn: onOff(\.pasteElsewhere, "ears_other", off: "off", on: "paste"))
+                Text("Return is never pressed: you send the words yourself.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } header: { Text("The words") }
+            Section {
+                LabeledContent("Speech model") {
+                    HStack(spacing: 10) {
+                        Text(model.modelName).foregroundStyle(.secondary)
+                        Button("Change…") { model.onChangeModel() }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var droid: some View {
+        Form {
+            Section {
+                ForEach(model.switches.filter { switchTitles[$0.key] != nil }, id: \.key) { item in
+                    Toggle(switchTitles[item.key] ?? item.about, isOn: Binding(
+                        get: { model.on[item.key] ?? item.defaultOn },
+                        set: { model.on[item.key] = $0; model.onSet(item.key, $0 ? "on" : "off") }))
+                }
+            } header: { Text("With Claude Code") }
+            Section {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
+                    ForEach(model.events, id: \.self) { event in
+                        Toggle(event, isOn: Binding(get: { !model.muted.contains(event) }, set: { model.onMute(event, !$0) }))
+                            .toggleStyle(.checkbox)
+                    }
+                }
+                .disabled(model.on["notifications"] == false)
+                Text("Untick the ones you do not want. What the droid does for each is a macro named notify- and the event, in Droid Controls.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } header: { Text("Reactions") }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var replacements: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Words the speech model keeps getting wrong are put right before the text is pasted. Whole words only; capitals do not matter.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(spacing: 6) {
+                    ForEach(model.rules) { rule in
+                        HStack(spacing: 8) {
+                            TextField("heard", text: Binding(
+                                get: { rule.wrong },
+                                set: { new in if let index = model.rules.firstIndex(where: { $0.id == rule.id }) { model.rules[index].wrong = new; model.rulesChanged = true } }))
+                                .accessibilityLabel(Text("heard \(rule.id + 1)"))
+                            Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                            TextField("written", text: Binding(
+                                get: { rule.right },
+                                set: { new in if let index = model.rules.firstIndex(where: { $0.id == rule.id }) { model.rules[index].right = new; model.rulesChanged = true } }))
+                                .accessibilityLabel(Text("written \(rule.id + 1)"))
+                            Button { model.rules.removeAll { $0.id == rule.id }; model.rulesChanged = true } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(Text("remove \(rule.id + 1)"))
+                        }
+                        .textFieldStyle(.roundedBorder)
+                    }
+                    if model.rules.isEmpty {
+                        Text("No replacements yet.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 80)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            HStack(spacing: 10) {
+                Button { model.rules.append(RuleRow(id: (model.rules.map(\.id).max() ?? -1) + 1, wrong: "", right: "")); model.rulesChanged = true } label: {
+                    Label("Add", systemImage: "plus")
+                }
+                Text(model.rulesNote).font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("Revert") { model.onRevertRules() }.disabled(!model.rulesChanged)
+                Button("Save") { model.onSaveRules() }.keyboardShortcut("s").disabled(!model.rulesChanged)
+            }
+        }
+        .padding(20)
+    }
+
+    var body: some View {
+        TabView(selection: $model.tab) {
+            general.tabItem { Text("General") }.tag(0)
+            dictation.tabItem { Text("Dictation") }.tag(1)
+            droid.tabItem { Text("Droid") }.tag(2)
+            replacements.tabItem { Text("Replacements") }.tag(3)
+        }
+        .padding(.top, 10)
+        .frame(minWidth: 560, minHeight: 480)
+    }
+}
+
+/// The Settings window (⌘,): every setting in one place. It reads the settings file when it
+/// opens and whenever the file changes, and saves each change at once — the same file the
+/// menu and `droidctl config` write, so all three always agree.
+final class SettingsWindow: NSObject, NSWindowDelegate {
+    private unowned let ears: Ears
+    private let model = SettingsModel()
+    private let window: NSWindow
+    private let file = SettingsFile(path: dataHome + "/config")
+    /// The text fields as last read from the file: what is being typed is only replaced when
+    /// the file itself changed.
+    private var readNames = "", readFeed = ""
+    private let plugin = PluginUpdate()
+
+    var isVisible: Bool { window.isVisible }
+
+    init(ears: Ears) {
+        self.ears = ears
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 560),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
+        super.init()
+        window.title = "Droid Ears Settings"
+        window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 560, height: 480)
+        window.delegate = self
+        window.contentViewController = NSHostingController(rootView: SettingsView(model: model))
+        window.setContentSize(NSSize(width: 620, height: 560))
+        window.center()
+
+        model.onSet = { [unowned self] key, value in set(key, value) }
+        model.onLogin = { [unowned self] wanted in
+            model.loginProblem = LoginItem.set(wanted) ?? ""
+            model.login = LoginItem.on
+        }
+        model.onFeed = { [unowned self] in saveFeed() }
+        model.onCheckNow = { [unowned self] in ears.updates?.check(byHand: true, on: window) }
+        model.onUpdatePlugin = { [unowned self] in plugin.start(on: window) }
+        model.onChangeModel = { [unowned self] in ears.openSetup(step: 3) }
+        model.onMute = { [unowned self] event, mute in
+            let list = mutedAfter(muted: file.get(key: "muted") ?? "", event: event, mute: mute)
+            _ = file.set(key: "muted", value: list)
+            model.muted = Set(list.split(separator: ",").map(String.init))
+        }
+        model.onSaveRules = { [unowned self] in saveRules() }
+        model.onRevertRules = { [unowned self] in loadRules() }
+    }
+
+    func show(tab: Int? = nil) {
+        if let tab { model.tab = tab }
+        load()
+        if !model.rulesChanged { loadRules() }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Something else changed a setting (the menu, `droidctl config`): show it.
+    func refreshIfVisible() { if window.isVisible { load() } }
+
+    private func load() {
+        let all = file.all()
+        func word(_ key: String, _ standard: String) -> String {
+            let value = all[key] ?? ""
+            return value.isEmpty ? standard : value
+        }
+        model.asApp = appMode
+        model.version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        model.login = LoginItem.on
+        model.updates = word("updates", "on") != "off"
+        model.builtInFeed = Bundle.main.object(forInfoDictionaryKey: "DroidUpdateFeed") as? String ?? ""
+        let feed = all["update_feed"] ?? ""
+        if feed != readFeed || model.feed.isEmpty { model.feed = feed; model.feedProblem = "" }
+        readFeed = feed
+
+        model.key = ears.keyName
+        let press = word("ears_press", "hybrid")
+        model.press = pressModes.contains { $0.0 == press } ? press : "hybrid"
+        model.wake = ears.wake
+        let names = ears.names.joined(separator: ", ")
+        if names != readNames || model.names.isEmpty { model.names = names }
+        readNames = names
+        model.pause = ears.pause
+        model.quiet = ears.quietMode
+        model.canPause = !ears.mediaHelper.isEmpty
+        model.pasteElsewhere = word("ears_other", "paste") != "off"
+        model.modelName = ears.speechModel.name
+
+        model.switches = settingSwitches()
+        var on: [String: Bool] = [:]
+        for item in model.switches { on[item.key] = word(item.key, item.defaultOn ? "on" : "off") == "on" }
+        model.on = on
+        model.events = reactionEvents()
+        model.muted = Set((all["muted"] ?? "").split(separator: ",").map(String.init))
+    }
+
+    /// Save one setting. The ones the ears act on at once go through the ears; the rest are
+    /// written to the file, where the core and `droidctl` pick them up.
+    private func set(_ key: String, _ value: String) {
+        switch key {
+        case "ears_key":
+            ears.setKey(value)
+            model.key = ears.keyName     // the key stays as it was when macOS refused the new one
+        case "ears_wake": ears.setWake(value == "on")
+        case "ears_pause": if let seconds = Double(value) { ears.setPause(seconds) }
+        case "ears_media":
+            ears.setQuiet(value)
+            model.quiet = ears.quietMode  // unchanged while a recording runs
+        case "ears_names":
+            // As droidctl writes them: commas, no spaces around.
+            let names = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            _ = file.set(key: key, value: names.joined(separator: ","))
+        default: _ = file.set(key: key, value: value)
+        }
+    }
+
+    private func saveFeed() {
+        let wanted = model.feed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !wanted.isEmpty, updateFeedAddress(setting: wanted, builtIn: "").isEmpty {
+            model.feedProblem = "An update address starts with https:// and has no spaces. Not saved."
+            return
+        }
+        model.feedProblem = ""
+        model.feed = wanted
+        readFeed = wanted
+        _ = file.set(key: "update_feed", value: wanted)
+    }
+
+    private func loadRules() {
+        let rules = ears.core.replacementRules()
+        model.rules = rules.enumerated().map { RuleRow(id: $0.offset, wrong: $0.element.wrong, right: $0.element.right) }
+        model.rulesChanged = false
+        model.rulesNote = rules.isEmpty ? "" : "\(rules.count) in use"
+    }
+
+    private func saveRules() {
+        let count = ears.core.saveReplacementRules(rules: model.rules.map { ReplacementRule(wrong: $0.wrong, right: $0.right) })
+        guard count >= 0 else { model.rulesNote = "Could not be saved."; return }
+        loadRules()   // what was kept, as the file now has it
+        model.rulesNote = count == 0 ? "Saved — none in use" : "Saved — \(count) in use"
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) { load() }
+}

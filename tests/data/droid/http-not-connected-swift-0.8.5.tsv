@@ -1,0 +1,52 @@
+# connected=0
+/status	200	{"ok":true,"droid":"","speed":150,"left":150,"right":150,"head":150,"flag":"00","bank":0,"track":0,"volume":-1,"moving":false,"macro":null,"chip":-1,"affiliation":-1,"connected":false,"bluetooth":"on","working":false}
+/macros	200	{"ok":true,"running":null,"macros":[{"steps":"snd:2:2+hl:450,hc","name":"notify-agent-done"},{"steps":"snd:2:1+hr:450,hc","name":"notify-agent-start"},{"name":"notify-attention","steps":"snd:2:0+hr:400,hl:800,hr:400,hc"},{"name":"notify-compact","steps":"snd:5:1+hl:900,wait:500,hr:900,hc"},{"name":"notify-connect","steps":"snd:7:0+hl:500,hr:1000,hc"},{"steps":"snd:0:0+hl:450,hr:900,hc","name":"notify-done"},{"name":"notify-error","steps":"snd:6:1+hl:300:255,hr:600:255,hl:600:255,hr:300:255,hc"},{"steps":"snd:5:0+hr:400,wait:300,hc","name":"notify-goodbye"},{"steps":"snd:2:1+hc","name":"notify-heard"},{"name":"notify-hello","steps":"snd:1:0+hl:450,hr:900,hc"},{"steps":"snd:4:0+hr:600,wait:400,hc","name":"notify-idle"},{"name":"notify-listening","steps":"hl:450"},{"steps":"snd:4:0+hl:450,hr:900,hl:450,hc","name":"notify-no"},{"steps":"snd:6:0+hr:400,hl:800,hr:400,hc","name":"notify-permission"},{"name":"notify-prompt","steps":"snd:0:1+hr:400,hc"},{"steps":"snd:2:0+hl:450,wait:200,hr:900,hc","name":"notify-question"},{"steps":"snd:4:0+hc","name":"notify-unheard"},{"steps":"snd:1:0+hr:400,hl:400,hr:400,hc","name":"notify-yes"}]}
+/speed?all=120	200	{"ok":true,"speed":120,"left":120,"right":120,"head":120}
+/speed?left=10&head=30	200	{"ok":true,"speed":10,"left":10,"right":120,"head":30}
+/speed	400	{"ok":false,"error":"need left, right, head or all, each 0-255"}
+/speed?left=300	400	{"ok":false,"error":"need left, right, head or all, each 0-255"}
+/speed?speed=150	200	{"ok":true,"speed":150,"left":150,"right":150,"head":150}
+/flag?v=42	200	{"ok":true,"flag":"42"}
+/flag?v=00	200	{"ok":true,"flag":"00"}
+/flag?v=7	400	{"ok":false,"error":"need v=00 or v=42"}
+/flag	400	{"ok":false,"error":"need v=00 or v=42"}
+/macro/save?name=t1&steps=hl:400%2Bsnd:1:3,hc	200	{"ok":true,"name":"t1","steps":"hl:400+snd:1:3,hc"}
+/macro/save?name=&steps=fw:100	400	{"ok":false,"error":"need a name of 1-40 characters"}
+/macro/save?name=t2&steps=xx	400	{"ok":false,"error":"unknown action xx"}
+/macro/save?name=t2&steps=fw:1000@0,rt@500	400	{"ok":false,"error":"wheel moves overlap at 500 ms"}
+/macro/save?name=t3&steps=hl:400@0,hr:400@200	400	{"ok":false,"error":"head moves overlap at 200 ms"}
+/macro/save?name=caf%C3%A9+au+lait&steps=hc	200	{"ok":true,"name":"café au lait","steps":"hc"}
+/macros	200	{"running":null,"ok":true,"macros":[{"steps":"snd:2:2+hl:450,hc","name":"notify-agent-done"},{"name":"notify-agent-start","steps":"snd:2:1+hr:450,hc"},{"steps":"snd:2:0+hr:400,hl:800,hr:400,hc","name":"notify-attention"},{"steps":"snd:5:1+hl:900,wait:500,hr:900,hc","name":"notify-compact"},{"name":"notify-connect","steps":"snd:7:0+hl:500,hr:1000,hc"},{"steps":"snd:0:0+hl:450,hr:900,hc","name":"notify-done"},{"steps":"snd:6:1+hl:300:255,hr:600:255,hl:600:255,hr:300:255,hc","name":"notify-error"},{"name":"notify-goodbye","steps":"snd:5:0+hr:400,wait:300,hc"},{"steps":"snd:2:1+hc","name":"notify-heard"},{"name":"notify-hello","steps":"snd:1:0+hl:450,hr:900,hc"},{"steps":"snd:4:0+hr:600,wait:400,hc","name":"notify-idle"},{"steps":"hl:450","name":"notify-listening"},{"name":"notify-no","steps":"snd:4:0+hl:450,hr:900,hl:450,hc"},{"steps":"snd:6:0+hr:400,hl:800,hr:400,hc","name":"notify-permission"},{"name":"notify-prompt","steps":"snd:0:1+hr:400,hc"},{"name":"notify-question","steps":"snd:2:0+hl:450,wait:200,hr:900,hc"},{"name":"notify-unheard","steps":"snd:4:0+hc"},{"steps":"snd:1:0+hr:400,hl:400,hr:400,hc","name":"notify-yes"},{"steps":"hl:400+snd:1:3,hc","name":"t1"},{"name":"café au lait","steps":"hc"}]}
+/macro/delete?name=t1	200	{"ok":true}
+/macro/delete?name=zz	400	{"error":"no macro with that name","ok":false}
+/macro/delete	400	{"error":"no macro with that name","ok":false}
+/working?on=1&ttl=30	200	{"working":true,"ok":true}
+/working?on=0	200	{"working":false,"ok":true}
+/working?on=1&ttl=2	200	{"working":true,"ok":true}
+/working?on=0	200	{"working":false,"ok":true}
+/nothing	404	{"ok":false,"error":"not found"}
+/stop	200	{"ok":true}
+/macro%2Fdelete?name=t2	400	{"error":"no macro with that name","ok":false}
+/sound?bank=1&track=1	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/sound?bank=12&track=1	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/sound	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/volume?v=40	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/volume?v=300	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/volume?v=100	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/center	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/center?speed=x	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/notify?event=yes	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/notify?event=yes	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/notify?event=bad%20name	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/notify?event=made-up	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/notify	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/macro/run?steps=hl:400	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/macro/run?steps=nope	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/macro/run?name=missing	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/raw?hex=zz	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/raw	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/move?dir=q&ms=300	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/move?dir=z	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/move?dir=q&ms=0	503	{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}
+/stop	200	{"ok":true}
+/status	200	{"ok":true,"droid":"","speed":150,"left":150,"right":150,"head":150,"flag":"00","bank":0,"track":0,"volume":-1,"moving":false,"macro":null,"chip":-1,"affiliation":-1,"connected":false,"bluetooth":"on","working":false}

@@ -1,0 +1,97 @@
+DROID EARS
+==========
+
+Speak instead of typing. Hold a key (or say a name), talk, and your words are pasted where
+the cursor is. Everything is understood on your Mac: no sound and no text is sent anywhere.
+The words are only pasted — Return is never pressed for you.
+
+If you have a Disney Droid Depot droid (the build-your-own R-series or BB-series), the same
+app also drives it, plays its sounds and runs macros. You do not need a droid to dictate.
+
+
+WHAT YOU NEED
+
+  - A Mac with Apple silicon (M1 or later)
+  - macOS 14 or later
+  - About 500 MB free for the speech model (downloaded once, on first use)
+
+
+INSTALL
+
+  1. Drag "Droid Ears" onto the "Applications" folder in this window.
+  2. Open Droid Ears from Applications.
+
+  The first time, macOS says it cannot check the app, and does not open it. This app is
+  not registered with Apple. To allow it:
+
+     - Open System Settings > Privacy & Security.
+     - Scroll down to the message about Droid Ears and press "Open Anyway".
+     - Confirm, and open Droid Ears again.
+
+  You do this once. (On older macOS: right-click the app, choose Open, then Open.)
+
+
+FIRST RUN
+
+  A setup window walks you through it, about two minutes:
+
+  1. Microphone      — allow it when macOS asks.
+  2. Accessibility   — needed to notice the key and to paste. The window opens the right
+                       page of System Settings; switch Droid Ears on there.
+  3. Speech model    — pick one (Parakeet v3 is the default) and download it.
+  4. Key and name    — the key you hold to talk, and a name that starts a recording by voice.
+  5. Try it          — say a sentence and see it appear.
+
+  Afterwards Droid Ears lives under the waveform icon in the menu bar: settings, the
+  history of everything you said, and the droid controls.
+
+
+USING IT
+
+  - Hold the key while you speak and let go to paste — or tap it to start and tap again
+    to paste.
+  - Or say the name ("claudito" unless you changed it) and keep talking; it pastes after
+    a few seconds of silence.
+  - Esc twice cancels a recording.
+  - Every transcription also stays on the clipboard and in the history.
+
+
+THE DROID (optional)
+
+  1. Switch the droid ON and its remote OFF. The droid accepts one Bluetooth link, so the
+     remote and the app cannot both hold it.
+  2. In the menu: Droid controls… (or press Command-D in Droid Ears).
+  3. Allow Bluetooth when macOS asks.
+
+  The window has a drive pad (hold a button, or W A S D and the arrow keys; Q and E turn
+  the head; Space stops), a button for every sound, and macros with a timeline editor.
+  Keep the droid somewhere it cannot fall before you drive it.
+  Quitting Droid Ears frees the droid for its remote again.
+
+
+UPDATING
+
+  Replace the app in Applications with the new one. The permissions you gave stay.
+
+  Droid Ears can tell you when there is a new version: once a day it reads a few lines of
+  text from the place this copy came from, and when they name a newer version the waveform
+  menu gets a line that opens the download in your browser. It never downloads or installs
+  anything by itself. Switch it off with "Check for updates automatically" in Settings
+  (waveform menu > Settings, or Command-comma); "Check now" asks at once.
+
+
+OPENING IT WHEN THE MAC STARTS
+
+  Switch on "Open Droid Ears at login" in Settings. Switch it off there again;
+  macOS also lists it under System Settings > General > Login Items.
+
+
+REMOVING IT
+
+  Delete Droid Ears from Applications. Its settings, history and macros are in the folder
+  ".droid-depot" in your home folder; the speech model is in
+  "Library/Application Support/FluidAudio" in your home folder. Delete those too if you
+  want nothing left.
+
+
+This is a fan project, not affiliated with or endorsed by Disney or Lucasfilm.
