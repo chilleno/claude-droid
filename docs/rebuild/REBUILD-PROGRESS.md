@@ -266,4 +266,16 @@ real Esc to the app in front and has not been run since the baseline.
   there (confirmed by `claude plugin list` for that folder), and the three real profiles
   were left as they were. **Not checked:** *Choose…* and *Add a folder…* (file dialogs),
   the setup window's step with several profiles, and a Mac where the program is not found.
+- **2026-12-01 — a real Claude Code session, and a log of every ask.** Reported: a
+  question showed only the small droid, without its choices. Found: the sessions that
+  asked had been opened before the plugin got the two waiting hooks; hooks are read when
+  a session starts (or on `/reload-plugins`), so those sessions still ran the old set.
+  Every ask now leaves a line in `~/.droid-depot/asks.log` with how it ended (switched
+  off, app not running, left to the terminal, answered…), and the app logs which app was
+  in front when it left one to the terminal. **Checked with real Claude Code**
+  (`claude -p`, the personal profile, another app in front): a Write that needed a
+  permission appeared at the notch, *Allow* was pressed there, Claude Code took it and
+  wrote the file; `asks.log` said "allowed in Droid Ears". **Still not checked:** a real
+  question — the non-interactive mode has no question tool, and an interactive session
+  stops at "do you trust this folder?", which was not accepted for the user.
 

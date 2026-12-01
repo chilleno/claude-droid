@@ -255,6 +255,7 @@ final class Asks {
             if mode == "off" || (mode != "always" && isClaudeApp(bundle: front)) {
                 passed.insert(item.id)
                 _ = askAnswer(dir: dir, id: item.id, reply: .terminal)
+                print("ASK: \(item.kind == .permission ? "permission" : "question") left to the terminal — \(mode == "off" ? "switched off" : "\(front) is in front")")
                 continue
             }
             askMarkSeen(dir: dir, id: item.id)

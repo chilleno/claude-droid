@@ -334,6 +334,10 @@ key / "Claudito"  →  record (16 kHz)  →  Parakeet v3  →  text  →  droidc
   places and the folders of Node version managers; `claude_program` in the settings file
   overrides that. Profiles: `~/.claude`, the folders `~/.claude-*` that hold Claude Code's
   own files, and those listed in `claude_profiles` (separated by ":").
+- **When a question does not show at the top of the screen**: `~/.droid-depot/asks.log` has
+  one line per ask with how it ended. No line at all means the hook did not run: the
+  session was opened before the plugin was added or updated (start a new one, or run
+  `/reload-plugins` in it), or that profile does not have the plugin.
 - **Pictures of the views**: `ears pictures OUT [--against KEPT]` — see check V1 in
   `bin/check`. The example data is in `Pictures.swift`; a new view or a new state of one
   gets a line there.

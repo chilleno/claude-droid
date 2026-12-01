@@ -103,33 +103,48 @@ fn app_runs() -> bool {
         .is_some_and(|pid| pid > 1 && unsafe { libc::kill(pid, 0) } == 0)
 }
 
+/// One line per ask in `asks.log`: when, what, and how it ended. When a question did not
+/// show up where it was expected, this says why. The file is started afresh when it grows.
+fn note_ask(kind: &str, outcome: &str) {
+    use std::io::Write;
+    let file = home().join("asks.log");
+    if std::fs::metadata(&file).is_ok_and(|m| m.len() > 64 * 1024) { let _ = std::fs::remove_file(&file); }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    if let Ok(mut log) = std::fs::OpenOptions::new().create(true).append(true).open(&file) {
+        let _ = writeln!(log, "{now} {kind}: {outcome}");
+    }
+}
+
 /// Hand a question or a permission to Droid Ears and wait for what the user decides there.
 /// Every way out that is not an answer prints nothing, and Claude Code then asks in the
 /// terminal as it always did: the switch is off, the app is not running or does not take
 /// it, the user is at the terminal anyway, or the user sends it there.
 fn ask(kind: &str) {
     use droid_core::asks::{self, Kind};
+    let name = kind;
     let kind = match kind { "question" => Kind::Question, "permission" => Kind::Permission, _ => return };
     // on: while another app is in front (the app decides); always: every time; off: never.
-    if settings().get_or("mac_ask", "on") == "off" { return }
+    if settings().get_or("mac_ask", "on") == "off" { return note_ask(name, "switched off in Settings") }
     // A Claude the ears started themselves has nobody at a window to ask.
     if std::env::var("DROID_VOICE").is_ok_and(|v| !v.is_empty()) { return }
     let mut text = String::new();
     if unsafe { libc::isatty(libc::STDIN_FILENO) } == 1 || std::io::stdin().read_to_string(&mut text).is_err() { return }
-    let Ok(input) = serde_json::from_str::<serde_json::Value>(&text) else { return };
-    if !app_runs() { return }
+    let Ok(input) = serde_json::from_str::<serde_json::Value>(&text) else { return note_ask(name, "what Claude Code sent could not be read") };
+    if !app_runs() { return note_ask(name, "Droid Ears is not running") }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
     let pid = std::process::id();
     let id = format!("{}-{pid}", (now * 1000.0) as u64);
-    let Some(item) = asks::from_hook(kind, &input, &id, pid, now) else { return };
+    let Some(item) = asks::from_hook(kind, &input, &id, pid, now) else {
+        return note_ask(name, &format!("nothing to show for the tool {}", input.get("tool_name").and_then(|t| t.as_str()).unwrap_or("?")));
+    };
     let dir = home().join("asks");
-    if asks::post(&dir, &item).is_err() { return }
+    if asks::post(&dir, &item).is_err() { return note_ask(name, "could not be written for the app") }
     let pause = std::time::Duration::from_millis(100);
     // The app looks ten times a second. One that has not taken the ask within two seconds
     // is too old to know about asks, or stuck: do not keep Claude waiting for it.
     let mut waited = 0;
     while !asks::seen(&dir, &id) && asks::reply(&dir, &id).is_none() {
-        if waited >= 20 { asks::forget(&dir, &id); return }
+        if waited >= 20 { asks::forget(&dir, &id); return note_ask(name, "Droid Ears did not take it within two seconds") }
         std::thread::sleep(pause);
         waited += 1;
     }
@@ -139,10 +154,16 @@ fn ask(kind: &str) {
     let reply = loop {
         if let Some(reply) = asks::reply(&dir, &id) { break reply }
         turns += 1;
-        if turns % 20 == 0 && !app_runs() { asks::forget(&dir, &id); return }
+        if turns % 20 == 0 && !app_runs() { asks::forget(&dir, &id); return note_ask(name, "Droid Ears went away while it waited") }
         std::thread::sleep(pause);
     };
     asks::forget(&dir, &id);
+    note_ask(name, match &reply {
+        asks::Reply::Terminal => "left to the terminal",
+        asks::Reply::Answers(_) => "answered in Droid Ears",
+        asks::Reply::Allow => "allowed in Droid Ears",
+        asks::Reply::Deny => "denied in Droid Ears",
+    });
     if let Some(out) = asks::hook_output(kind, &input, &reply) { println!("{out}") }
 }
 
