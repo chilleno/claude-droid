@@ -426,6 +426,18 @@ bundle_app() {
   cp "$ROOT/panel/panel.html" "$c/Resources/panel.html"
   # The droid program too: the bundled droidctl asks it for the reactions in "own" mode.
   if [ -x "$PREBUILT" ]; then mkdir -p "$c/Resources/bin/prebuilt" && cp "$PREBUILT" "$c/Resources/bin/prebuilt/r2"; fi
+  # The plugin rides along too, as the folder Claude Code takes it from: the setup window
+  # adds it to Claude Code with one button, without a terminal and without a download.
+  # Only what the plugin needs to run — no sources.
+  local plugin="$c/Resources/plugin"
+  mkdir -p "$plugin/bin" "$plugin/panel" \
+    && cp -R "$ROOT/.claude-plugin" "$ROOT/hooks" "$ROOT/skills" "$plugin/" \
+    && cp "$ROOT/bin/droidctl" "$plugin/bin/droidctl" \
+    && cp "$ROOT/panel/panel.html" "$plugin/panel/panel.html" \
+    && cp "$ROOT/LICENSE" "$ROOT/README.md" "$plugin/" \
+    || { echo "FAILED: could not put the plugin into $app"; return 1; }
+  if [ -x "$PREBUILT" ]; then mkdir -p "$plugin/bin/prebuilt" && cp "$PREBUILT" "$plugin/bin/prebuilt/r2"; fi
+  find "$plugin" -name .DS_Store -delete 2>/dev/null
   # The icon is drawn by a small script, so no picture file ships with the plugin.
   local set="$HOME_DIR/AppIcon.iconset"
   rm -rf "$set"

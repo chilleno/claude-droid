@@ -202,33 +202,38 @@ private struct BoxOnGlass: View {
             $0.height = 96; $0.countdownText = "pastes in 2.1 s — speak to go on"; $0.countdownLeft = 0.6
         }), width: 640, height: 136, dark: true) }),
         ("setup-1-welcome", { setup(exampleSetup {
-            $0.counter = "STEP 1 OF 6"; $0.heading = "Welcome to Droid Ears"; $0.showBack = false
+            $0.counter = "STEP 1 OF 7"; $0.heading = "Welcome to Droid Ears"; $0.showBack = false
             $0.body = "Speak instead of typing: hold a key (or say a name), talk, and your words are pasted where the cursor is.\n\n• Everything is understood on this Mac. No sound and no text is sent anywhere.\n• The words are only pasted. Return is never pressed for you, so nothing is sent by mistake."
         }) }),
         ("setup-2-microphone", { setup(exampleSetup {
-            $0.counter = "STEP 2 OF 6"; $0.heading = "Microphone"
+            $0.counter = "STEP 2 OF 7"; $0.heading = "Microphone"
             $0.body = "Droid Ears listens through the Mac's microphone. The sound stays on this Mac."
             $0.status = "✓ Microphone allowed. Say something — the bars should move."; $0.showBars = true
             for level in [0.02, 0.05, 0.03, 0.06, 0.01] { $0.meter.push(level) }
         }) }),
         ("setup-3-accessibility", { setup(exampleSetup {
-            $0.counter = "STEP 3 OF 6"; $0.heading = "Accessibility"
+            $0.counter = "STEP 3 OF 7"; $0.heading = "Accessibility"
             $0.body = "macOS asks for this permission before an app may notice the push-to-talk key and paste text into other windows."
             $0.status = "Not allowed yet."; $0.action = "Open Accessibility Settings"; $0.nextTitle = "Skip for now"
         }) }),
         ("setup-4-model-downloading", { setup(exampleSetup {
-            $0.counter = "STEP 4 OF 6"; $0.heading = "Speech model"
+            $0.counter = "STEP 4 OF 7"; $0.heading = "Speech model"
             $0.body = "Droid Ears understands speech with a model that runs on this Mac. It is downloaded once and then works without internet."
             $0.showModels = true; $0.modelsEnabled = false
             $0.status = "25 European languages, about 500 MB.\nDownloading… 40 %  (file 3 of 7)"; $0.progress = 0.4; $0.nextEnabled = false
         }) }),
         ("setup-5-key-and-name", { setup(exampleSetup {
-            $0.counter = "STEP 5 OF 6"; $0.heading = "How you start talking"
+            $0.counter = "STEP 5 OF 7"; $0.heading = "How you start talking"
             $0.body = "Pick a key you do not use for anything else. Hold it while you speak and let go to paste — or tap it once to start and once more to stop."
             $0.showKeyAndName = true; $0.keyIndex = 1; $0.name = "claudito"; $0.wake = true
         }) }),
-        ("setup-6-try", { setup(exampleSetup {
-            $0.counter = "STEP 6 OF 6"; $0.heading = "Try it"
+        ("setup-6-claude-code", { setup(exampleSetup {
+            $0.counter = "STEP 6 OF 7"; $0.heading = "Claude Code and a droid — optional"
+            $0.body = "Dictation is ready without this step. It is for people who use Claude Code and have a Droid Depot droid: the droid then tells you when Claude finishes or needs you, and Claude can drive it and play its sounds.\n\nThe button adds the droid-depot plugin to Claude Code. It comes from inside this app; nothing is downloaded."
+            $0.status = "Claude Code is here; the plugin is not in it yet."; $0.action = "Add the plugin to Claude Code"; $0.nextTitle = "Skip"
+        }) }),
+        ("setup-7-try", { setup(exampleSetup {
+            $0.counter = "STEP 7 OF 7"; $0.heading = "Try it"
             $0.body = "Hold Right Command ⌘, say a sentence, and let go.\n\nHere the words land in the box below. After setup they are pasted wherever your cursor is."
             $0.action = "Start / stop recording"; $0.heard = "Hello, hello, it's working."; $0.nextTitle = "Finish"
         }) }),

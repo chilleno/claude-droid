@@ -40,7 +40,10 @@ FIRST RUN
                        page of System Settings; switch Droid Ears on there.
   3. Speech model    — pick one (Parakeet v3 is the default) and download it.
   4. Key and name    — the key you hold to talk, and a name that starts a recording by voice.
-  5. Try it          — say a sentence and see it appear.
+  5. Claude Code     — optional, and only for people who use Claude Code and have a droid:
+                       one button adds the droid plugin to Claude Code. Everyone else
+                       presses Skip.
+  6. Try it          — say a sentence and see it appear.
 
   Afterwards Droid Ears lives under the waveform icon in the menu bar: settings, the
   history of everything you said, and the droid controls.

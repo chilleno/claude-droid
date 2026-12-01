@@ -186,4 +186,19 @@ real Esc to the app in front and has not been run since the baseline.
   longer in the repo; the README says the project is not Anthropic's either. 106 core
   tests, all ten checks pass. The history was replaced by one commit, because the first
   one held a built server with the builder's home folder path in it.
+- **2026-12-01 — install without a terminal (0.9.14).** The app carries the plugin
+  (`Contents/Resources/plugin`: manifest, hooks, skill, `droidctl`, the built server, the
+  panel), and the setup window has a seventh step, *Claude Code and a droid — optional*,
+  whose button adds it to Claude Code. No droid and no Claude Code are needed for
+  dictation; that step is skipped then. `claude` is now also looked for in the folders of
+  Node version managers: on the Mac this was built on, a fresh login shell did not have it
+  on its path, and the step (and the older *Update the plugin…*) said it was missing.
+  **Checked:** the two `claude plugin` commands against the folder inside the installed
+  app, in a throwaway Claude Code profile — added, installed, "read from" the app; the
+  step on the installed app found Claude Code and the plugin; the 0.9.14 disk image
+  mounts, holds the app, the note and the plugin, and its signature is valid. All ten
+  checks pass, 25 pictures. **Not checked:** the button itself (pressing it would have
+  changed the builder's own Claude Code setup), a Mac without Claude Code, and a first
+  install on another Mac. The paths in the app's main program are the speech library's
+  build machine's (`/Users/runner`), not the builder's.
 

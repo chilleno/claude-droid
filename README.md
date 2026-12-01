@@ -33,10 +33,18 @@ tried.
 
 ## Just the app, no building
 
-**Droid Ears** — the dictation app, which also drives the droid — comes as a ready-built
-disk image, `Droid-Ears-VERSION.dmg`: open it, drag the app to Applications, open it. It
-needs a Mac with Apple silicon and macOS 14 or later, and neither Claude Code nor any
-developer tools. The app is not registered with Apple, so the first time macOS refuses to
+**Droid Ears** — the dictation app, which also drives the droid — can be handed to people as
+a ready-built disk image, `Droid-Ears-VERSION.dmg`: open it, drag the app to Applications,
+open it. No terminal is needed at any point. It needs a Mac with Apple silicon and macOS 14
+or later, and neither Claude Code nor any developer tools.
+
+**No droid is needed.** Dictation, the history and the settings work on their own; the droid
+is an extra. A setup window leads through the first run: the two permissions, the speech
+model, the key and name, and — only for people who have Claude Code and a droid — one button
+that adds this plugin to Claude Code. The plugin rides inside the app, so that button
+downloads nothing and replaces the two `claude plugin` commands below.
+
+There is no download page: whoever builds the image passes the file on. The app is not registered with Apple, so the first time macOS refuses to
 open it until you allow it under System Settings > Privacy & Security > Open Anyway; the
 note inside the image says how, and what the first run looks like
 ([docs/INSTALL-APP.txt](docs/INSTALL-APP.txt)).
@@ -65,10 +73,11 @@ update droid-depot@droid-depot`) and says how it went.
 
 ## Install the plugin
 
-From GitHub (replace `OWNER/REPO` with where this repository lives):
+With Droid Ears installed, its setup window does this for you (*Setup…* in the waveform
+menu, step 6). By hand, from GitHub:
 
 ```bash
-claude plugin marketplace add OWNER/REPO
+claude plugin marketplace add chilleno/claude-droid
 ```
 
 ```bash
@@ -253,10 +262,11 @@ droidctl help
 
 ## Sharing it
 
-This folder is both the plugin and its marketplace. Put it in a Git repository (for example on
-GitHub) and give people the two install commands above. Before publishing, set the owner name
-in `.claude-plugin/marketplace.json` and, if you like, an `author` in
-`.claude-plugin/plugin.json`.
+The easy way is the disk image: `droidctl app dmg`, then pass the file on (see "Just the app,
+no building"). It carries the plugin too.
+
+This folder is also both the plugin and its marketplace, so people who use Claude Code can
+install the plugin straight from the repository with the two commands above.
 
 ## More
 

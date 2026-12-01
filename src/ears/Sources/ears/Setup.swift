@@ -143,7 +143,11 @@ final class SetupWindow: NSObject, NSWindowDelegate {
     private var wasInstalled = true
     private var modelError = ""
     private var heardText = ""
-    private let last = 5
+    private let last = 6
+    /// The Claude Code step: what was found, and whether the plugin is being added right now.
+    private var link: PluginUpdate.Link?
+    private var linking = false
+    private var linkError = ""
 
     var isVisible: Bool { window.isVisible }
 
@@ -253,6 +257,36 @@ final class SetupWindow: NSObject, NSWindowDelegate {
             view.keyIndex = MenuBar.keys.firstIndex { $0.0 == ears.keyName } ?? 0
             view.name = ears.names.first ?? ""
             view.wake = ears.wake && !ears.names.isEmpty
+        case 5:
+            view.heading = "Claude Code and a droid — optional"
+            view.body = """
+                Dictation is ready without this step. It is for people who use Claude Code and have a Droid Depot droid: the droid then tells you when Claude finishes or needs you, and Claude can drive it and play its sounds.
+
+                The button adds the droid-depot plugin to Claude Code. It comes from inside this app; nothing is downloaded.
+                """
+            if PluginUpdate.bundledPlugin == nil {
+                view.status = "This build carries no plugin. Install Droid Ears from its disk image to use this step."
+            } else if linking {
+                view.status = "Adding the plugin to Claude Code…"
+                view.showSpinner = true
+                view.nextEnabled = false
+            } else if let link {
+                switch link {
+                case .noClaude:
+                    view.status = "Claude Code was not found on this Mac, so there is nothing to do here."
+                case .installed:
+                    view.status = "✓ The droid-depot plugin is in Claude Code. Sessions opened from now on use it."
+                case .missing:
+                    view.status = linkError.isEmpty ? "Claude Code is here; the plugin is not in it yet."
+                                                    : "It could not be added:\n\(linkError)"
+                    view.action = linkError.isEmpty ? "Add the plugin to Claude Code" : "Try again"
+                    view.nextTitle = "Skip"
+                }
+            } else {
+                view.status = "Looking for Claude Code…"
+                view.showSpinner = true
+                lookForClaude()
+            }
         default:
             view.heading = "Try it"
             var ways: [String] = []
@@ -269,6 +303,35 @@ final class SetupWindow: NSObject, NSWindowDelegate {
                 self.heardText = text
                 self.view.heard = text
                 return true
+            }
+        }
+    }
+
+    /// Find out, off the main thread, whether Claude Code is here and has the plugin.
+    private func lookForClaude() {
+        DispatchQueue.global().async { [weak self] in
+            let found = PluginUpdate.look()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.link = found
+                if self.step == 5, self.window.isVisible { self.render() }
+            }
+        }
+    }
+
+    private func addPlugin() {
+        guard !linking, let folder = PluginUpdate.bundledPlugin else { return }
+        linking = true
+        linkError = ""
+        render()
+        DispatchQueue.global().async { [weak self] in
+            let problem = PluginUpdate.connect(folder: folder)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.linking = false
+                self.linkError = problem
+                self.link = problem.isEmpty ? .installed : .missing
+                if self.step == 5, self.window.isVisible { self.render() }
             }
         }
     }
@@ -360,6 +423,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
             wasInstalled = chosen.installed
             loadModel()
             render()
+        case 5: addPlugin()
         case last: ears.toggleFromMenu()
         default: break
         }

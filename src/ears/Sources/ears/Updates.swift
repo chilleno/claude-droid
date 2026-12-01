@@ -168,13 +168,28 @@ final class PluginUpdate {
         return ([found] + usual).filter { !$0.isEmpty }.joined(separator: ":")
     }
 
-    /// Where the `claude` program is, looking along `path`.
+    /// Where the `claude` program is: along `path` first, then in the places it is commonly
+    /// installed that a fresh login shell does not always have on its path — above all the
+    /// folders of Node version managers, where the version in use changes per terminal.
     static func findClaude(path: String) -> String? {
+        let files = FileManager.default
         for folder in path.split(separator: ":") {
             let candidate = String(folder) + "/claude"
-            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
+            if files.isExecutableFile(atPath: candidate) { return candidate }
         }
-        return nil
+        let home = NSHomeDirectory()
+        var candidates = ["\(home)/.claude/local/claude", "\(home)/.local/bin/claude", "\(home)/.bun/bin/claude",
+                          "\(home)/.volta/bin/claude", "\(home)/Library/pnpm/claude", "\(home)/.npm-global/bin/claude",
+                          "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+        // One folder per installed Node version; the newest that has claude wins.
+        for versions in ["\(home)/.nvm/versions/node", "\(home)/.local/share/fnm/node-versions", "\(home)/.asdf/installs/nodejs"] {
+            let found = ((try? files.contentsOfDirectory(atPath: versions)) ?? []).flatMap { version in
+                ["\(versions)/\(version)/bin/claude", "\(versions)/\(version)/installation/bin/claude"]
+            }.filter { files.isExecutableFile(atPath: $0) }
+            let date = { (file: String) in ((try? files.attributesOfItem(atPath: file))?[.modificationDate] as? Date) ?? .distantPast }
+            candidates += found.sorted { date($0) > date($1) }
+        }
+        return candidates.first { files.isExecutableFile(atPath: $0) }
     }
 
     /// Run a program and wait; answers what it printed and its exit code (-1: could not run,
@@ -184,7 +199,12 @@ final class PluginUpdate {
         process.executableURL = URL(fileURLWithPath: program)
         process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
-        if let path { environment["PATH"] = path }
+        if let path {
+            // The program's own folder first: claude installed with Node needs the `node`
+            // that sits beside it.
+            let beside = (program as NSString).deletingLastPathComponent
+            environment["PATH"] = beside.isEmpty ? path : beside + ":" + path
+        }
         environment["NO_COLOR"] = "1"
         process.environment = environment
         process.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
@@ -207,6 +227,48 @@ final class PluginUpdate {
         let plain = text.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
         let lines = plain.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         return lines.suffix(4).joined(separator: "\n")
+    }
+
+    // MARK: adding the plugin for the first time (the setup window's step)
+
+    /// How things stand between Claude Code and the plugin.
+    enum Link: Equatable {
+        /// The `claude` program is not on this Mac (or not where a shell finds it).
+        case noClaude
+        case missing
+        case installed
+    }
+
+    /// The plugin that rides inside the app: the same files `claude plugin marketplace add`
+    /// takes from a folder. Nil when this is not the app (a build run from a terminal).
+    static var bundledPlugin: String? {
+        guard let resources = Bundle.main.resourcePath else { return nil }
+        let folder = resources + "/plugin"
+        return FileManager.default.fileExists(atPath: folder + "/.claude-plugin/plugin.json") ? folder : nil
+    }
+
+    /// Look whether Claude Code is here and has the plugin. Not for the main thread.
+    static func look() -> Link {
+        let path = shellPath()
+        guard let claude = findClaude(path: path) else { return .noClaude }
+        let (out, code) = run(claude, ["plugin", "list"], path: path, seconds: 30)
+        return code == 0 && out.contains("droid-depot@droid-depot") ? .installed : .missing
+    }
+
+    /// Add the plugin to Claude Code from the folder inside the app. Answers "" when it went
+    /// well, else what went wrong in a few lines. Not for the main thread.
+    static func connect(folder: String) -> String {
+        let path = shellPath()
+        guard let claude = findClaude(path: path) else { return "Claude Code was not found." }
+        let (added, addCode) = run(claude, ["plugin", "marketplace", "add", folder], path: path, seconds: 60)
+        print("plugin setup: marketplace add → \(addCode)")
+        // A marketplace of that name from an earlier try is fine: the install below says
+        // whether the plugin can be had from it.
+        let (installed, installCode) = run(claude, ["plugin", "install", "droid-depot@droid-depot"], path: path, seconds: 120)
+        print("plugin setup: install → \(installCode)")
+        if installCode == 0 { return "" }
+        if look() == .installed { return "" }
+        return [tidy(addCode == 0 ? "" : added), tidy(installed)].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// Ask, run both commands, and say how it went.

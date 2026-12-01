@@ -2,7 +2,7 @@
   "name": "droid-depot",
   "description": "Control a Disney Droid Depot droid from Claude Code.",
   "owner": {
-    "name": "droid-depot plugin authors"
+    "name": "Antonio González"
   },
   "plugins": [
     {
