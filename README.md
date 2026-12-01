@@ -67,9 +67,13 @@ https://ADDRESS` sets it on this Mac, and an image made after that has the addre
 in. `droidctl app dmg` writes the feed file, `latest.txt`, beside the image; fill in where
 the image can be downloaded and put the file at that address.
 
-**Updating the plugin without a terminal.** *Update the plugin…* in Settings > General
-runs the two update commands (`claude plugin marketplace update droid-depot`, `claude plugin
-update droid-depot@droid-depot`) and says how it went.
+**Claude Code, wherever it is.** *Settings › General › Claude Code* shows where the `claude`
+program was found and every Claude Code profile on the Mac, each with *Connect* (adds the
+plugin, from inside the app) or "plugin connected". A profile is a folder Claude Code is
+started with (`CLAUDE_CONFIG_DIR`); `~/.claude` and the folders beside it named
+`~/.claude-something` are found by themselves, and *Add a folder…* takes any other. If
+Claude Code is installed somewhere unusual, *Choose…* points the app at the program. The
+plugin inside the app is updated with the app, so there is nothing to update by hand.
 
 ## Install the plugin
 

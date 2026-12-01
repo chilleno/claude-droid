@@ -52,6 +52,12 @@ struct RuleRow: Identifiable, Equatable {
     /// The reactions this Mac has a sound for, and the ones switched on.
     var macEvents: [String] = []
     var macOn: Set<String> = []
+    /// Claude Code: its program (as shown; "" while not found), whether the user chose it,
+    /// and its profiles with how each stands with the plugin.
+    var claudeProgram = ""
+    var claudeChosen = false
+    var claudeLooking = false
+    var profiles: [ProfileRow] = []
     /// Which screen the droid looks out on: notch, active or all.
     var macScreen = "notch"
     /// The Mac's own sounds: which set (beeps, system, files), how loud (0 to 100), and
@@ -72,7 +78,11 @@ struct RuleRow: Identifiable, Equatable {
     @ObservationIgnored var onLogin: (Bool) -> Void = { _ in }
     @ObservationIgnored var onFeed: () -> Void = {}
     @ObservationIgnored var onCheckNow: () -> Void = {}
-    @ObservationIgnored var onUpdatePlugin: () -> Void = {}
+    @ObservationIgnored var onChooseClaude: () -> Void = {}
+    @ObservationIgnored var onDetectClaude: () -> Void = {}
+    @ObservationIgnored var onConnect: (String) -> Void = { _ in }
+    @ObservationIgnored var onAddProfile: () -> Void = {}
+    @ObservationIgnored var onRemoveProfile: (String) -> Void = { _ in }
     @ObservationIgnored var onChangeModel: () -> Void = {}
     @ObservationIgnored var onMute: (String, Bool) -> Void = { _, _ in }
     @ObservationIgnored var onMacEvent: (String, Bool) -> Void = { _, _ in }
@@ -96,6 +106,22 @@ private let switchTitles: [String: String] = [
     "voice_banner": "Show Claude's answer to a spoken instruction as a notification",
     "voice_speak": "Read Claude's answer aloud",
 ]
+
+/// One Claude Code profile as the window lists it.
+struct ProfileRow: Identifiable, Equatable {
+    /// The folder, in full.
+    let id: String
+    /// "~/.claude-work"
+    let name: String
+    /// Added by hand, so it can be taken out again.
+    let removable: Bool
+    /// nil: being looked at.
+    var link: ClaudeCode.Link?
+    /// The plugin is being added right now.
+    var busy = false
+    /// What went wrong the last time.
+    var problem = ""
+}
 
 struct SettingsView: View {
     @Bindable var model: SettingsModel
@@ -148,10 +174,43 @@ struct SettingsView: View {
                 }
             } header: { Text("Updates") }
             Section {
-                LabeledContent("The droid-depot plugin") {
-                    Button("Update the plugin…") { model.onUpdatePlugin() }
+                LabeledContent("Program") {
+                    HStack(spacing: 8) {
+                        Text(model.claudeLooking ? "looking…" : (model.claudeProgram.isEmpty ? "not found" : model.claudeProgram))
+                            .foregroundStyle(model.claudeProgram.isEmpty ? Theme.danger : Color.secondary)
+                            .lineLimit(1).truncationMode(.head).help(model.claudeProgram)
+                        if model.claudeChosen { Button("Detect") { model.onDetectClaude() }.help("go back to the one found by looking") }
+                        Button("Choose…") { model.onChooseClaude() }
+                    }
                 }
-                Text("Runs the two update commands of Claude Code for you. It changes the plugin, not this app.")
+                ForEach(model.profiles) { profile in
+                    LabeledContent(profile.name) {
+                        HStack(spacing: 8) {
+                            if profile.busy || profile.link == nil {
+                                ProgressView().controlSize(.small)
+                            } else if profile.link == .installed {
+                                Text("✓ plugin connected").foregroundStyle(.secondary)
+                            } else if profile.link == .missing {
+                                Button(profile.problem.isEmpty ? "Connect" : "Try again") { model.onConnect(profile.id) }
+                                    .accessibilityLabel(Text("connect \(profile.name)"))
+                            } else {
+                                Text("—").foregroundStyle(.secondary)
+                            }
+                            if profile.removable {
+                                Button { model.onRemoveProfile(profile.id) } label: { Image(systemName: "minus.circle") }
+                                    .buttonStyle(.borderless).help("take this folder off the list (the plugin stays where it is)")
+                                    .accessibilityLabel(Text("remove \(profile.name)"))
+                            }
+                        }
+                    }
+                    if !profile.problem.isEmpty {
+                        Text(profile.problem).font(.callout).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                LabeledContent("Another profile") {
+                    Button("Add a folder…") { model.onAddProfile() }
+                }
+                Text("Connect adds the droid-depot plugin to that Claude Code profile, from inside this app: nothing is downloaded. Each profile needs it once; sessions opened afterwards use it. A profile is a folder Claude Code is started with (CLAUDE_CONFIG_DIR); the ones beside ~/.claude are found by themselves.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } header: { Text("Claude Code") }
     }
@@ -372,7 +431,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     /// The text fields as last read from the file: what is being typed is only replaced when
     /// the file itself changed.
     private var readNames = "", readFeed = ""
-    private let plugin = PluginUpdate()
 
     var isVisible: Bool { window.isVisible }
 
@@ -396,7 +454,49 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         model.onFeed = { [unowned self] in saveFeed() }
         model.onCheckNow = { [unowned self] in ears.updates?.check(byHand: true, on: window) }
-        model.onUpdatePlugin = { [unowned self] in plugin.start(on: window) }
+        model.onChooseClaude = { [unowned self] in
+            let panel = NSOpenPanel()
+            panel.message = "Choose the claude program"
+            panel.prompt = "Use this one"
+            panel.canChooseDirectories = false
+            panel.showsHiddenFiles = true
+            panel.treatsFilePackagesAsDirectories = true
+            panel.beginSheetModal(for: window) { [weak self] answer in
+                guard let self, answer == .OK, let path = panel.url?.path else { return }
+                guard FileManager.default.isExecutableFile(atPath: path) else {
+                    let alert = NSAlert()
+                    alert.messageText = "That is not a program"
+                    alert.informativeText = "\(path) cannot be run. Choose the file named claude."
+                    present(alert, on: self.window)
+                    return
+                }
+                _ = self.file.set(key: "claude_program", value: path)
+                self.loadClaude()
+            }
+        }
+        model.onDetectClaude = { [unowned self] in
+            _ = file.set(key: "claude_program", value: "")
+            loadClaude()
+        }
+        model.onAddProfile = { [unowned self] in
+            let panel = NSOpenPanel()
+            panel.message = "Choose the folder that Claude Code profile is started with (its CLAUDE_CONFIG_DIR)"
+            panel.prompt = "Add"
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.showsHiddenFiles = true
+            panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
+            panel.beginSheetModal(for: window) { [weak self] answer in
+                guard let self, answer == .OK, let folder = panel.url?.path else { return }
+                _ = self.file.set(key: "claude_profiles", value: ClaudeCode.added(self.file.get(key: "claude_profiles"), folder: folder, add: true))
+                self.loadClaude()
+            }
+        }
+        model.onRemoveProfile = { [unowned self] folder in
+            _ = file.set(key: "claude_profiles", value: ClaudeCode.added(file.get(key: "claude_profiles"), folder: folder, add: false))
+            loadClaude()
+        }
+        model.onConnect = { [unowned self] folder in connect(folder) }
         model.onChangeModel = { [unowned self] in ears.openSetup(step: 3) }
         model.onMute = { [unowned self] event, mute in
             let list = mutedAfter(muted: file.get(key: "muted") ?? "", event: event, mute: mute)
@@ -420,9 +520,54 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.onRevertRules = { [unowned self] in loadRules() }
     }
 
+    /// Look for Claude Code's program and at each profile, off the main thread; the rows
+    /// fill in as the answers come.
+    private func loadClaude() {
+        let chosen = file.get(key: "claude_program") ?? ""
+        let list = ClaudeCode.profiles(added: file.get(key: "claude_profiles"))
+        model.claudeChosen = !chosen.isEmpty
+        model.claudeLooking = true
+        model.profiles = list.map { ProfileRow(id: $0.id, name: $0.name, removable: !$0.detected, link: nil) }
+        DispatchQueue.global().async { [weak self] in
+            let program = ClaudeCode.program(chosen: chosen)
+            DispatchQueue.main.async {
+                self?.model.claudeProgram = program ?? ""
+                self?.model.claudeLooking = false
+            }
+            for profile in list {
+                let link = ClaudeCode.look(program: program, profile: profile.id)
+                DispatchQueue.main.async {
+                    guard let self, let index = self.model.profiles.firstIndex(where: { $0.id == profile.id }) else { return }
+                    self.model.profiles[index].link = link
+                }
+            }
+        }
+    }
+
+    private func connect(_ folder: String) {
+        guard let index = model.profiles.firstIndex(where: { $0.id == folder }), !model.profiles[index].busy else { return }
+        guard let plugin = ClaudeCode.bundledPlugin else {
+            model.profiles[index].problem = "This build carries no plugin. Install Droid Ears from its disk image to connect from here."
+            return
+        }
+        model.profiles[index].busy = true
+        model.profiles[index].problem = ""
+        let chosen = file.get(key: "claude_program")
+        DispatchQueue.global().async { [weak self] in
+            let problem = ClaudeCode.connect(program: ClaudeCode.program(chosen: chosen), profile: folder, plugin: plugin)
+            DispatchQueue.main.async {
+                guard let self, let index = self.model.profiles.firstIndex(where: { $0.id == folder }) else { return }
+                self.model.profiles[index].busy = false
+                self.model.profiles[index].problem = problem
+                self.model.profiles[index].link = problem.isEmpty ? .installed : .missing
+            }
+        }
+    }
+
     func show(tab: Int? = nil) {
         if let tab { model.tab = tab }
         load()
+        if model.asApp { loadClaude() }
         if !model.rulesChanged { loadRules() }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)

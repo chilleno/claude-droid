@@ -254,4 +254,16 @@ real Esc to the app in front and has not been run since the baseline.
   screen" three panels appeared on three screens; no sound failed to be made. **Not
   checked:** how any of it sounds or looks, a file of the user's own, and an output other
   than the Mac's speakers.
+- **2026-12-01 — Claude Code wherever it is, and every profile (0.9.18).** The app only
+  knew the default profile, and nothing in Settings said whether Claude Code had been
+  found. Now Settings › General › Claude Code shows the program (with *Choose…* for one
+  the app cannot find) and every profile with *Connect* or "plugin connected"; profiles
+  beside `~/.claude` are found by themselves, others are added as folders. The setup
+  window's step lists the profiles and adds the plugin to all that lack it. The old
+  "Update the plugin…" button is gone: the plugin inside the app is updated with the app.
+  **Checked** on the installed app: the program and three profiles were found, one with
+  the plugin and two without; *Connect* on a throwaway profile folder added the plugin
+  there (confirmed by `claude plugin list` for that folder), and the three real profiles
+  were left as they were. **Not checked:** *Choose…* and *Add a folder…* (file dialogs),
+  the setup window's step with several profiles, and a Mac where the program is not found.
 

@@ -326,11 +326,14 @@ key / "Claudito"  →  record (16 kHz)  →  Parakeet v3  →  text  →  droidc
   check is due — are in the core (`updates.rs`); the app only fetches (no cookies, 16 KB at
   most, 15 s) and shows. Checks: 20 s after the app opens and then hourly, each time only
   if a day has passed. A newer version is offered as a link to open, never installed.
-- **Update the plugin** (Settings > General): runs `claude plugin marketplace update
-  droid-depot` and `claude plugin update droid-depot@droid-depot` after asking, and shows
-  what they printed. `claude` is looked for along the PATH of the user's own login shell
-  (an app opened from the Dock has only the system's folders), then in the usual places.
-  It updates the plugin, not the app.
+- **Claude Code** (Settings > General): the program and the profiles, each with *Connect*,
+  which runs `claude plugin marketplace add <the plugin folder inside the app>` and `claude
+  plugin install droid-depot@droid-depot` for that profile (with `CLAUDE_CONFIG_DIR` set,
+  unless it is `~/.claude`). `claude` is looked for along the PATH of the user's own login
+  shell (an app opened from the Dock has only the system's folders), then in the usual
+  places and the folders of Node version managers; `claude_program` in the settings file
+  overrides that. Profiles: `~/.claude`, the folders `~/.claude-*` that hold Claude Code's
+  own files, and those listed in `claude_profiles` (separated by ":").
 - **Pictures of the views**: `ears pictures OUT [--against KEPT]` — see check V1 in
   `bin/check`. The example data is in `Pictures.swift`; a new view or a new state of one
   gets a line there.

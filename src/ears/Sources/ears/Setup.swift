@@ -145,7 +145,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
     private var heardText = ""
     private let last = 6
     /// The Claude Code step: what was found, and whether the plugin is being added right now.
-    private var link: PluginUpdate.Link?
+    private var links: [(profile: ClaudeProfile, link: ClaudeCode.Link)]?
     private var linking = false
     private var linkError = ""
 
@@ -264,23 +264,26 @@ final class SetupWindow: NSObject, NSWindowDelegate {
 
                 The button adds the droid-depot plugin to Claude Code. It comes from inside this app; nothing is downloaded.
                 """
-            if PluginUpdate.bundledPlugin == nil {
+            if ClaudeCode.bundledPlugin == nil {
                 view.status = "This build carries no plugin. Install Droid Ears from its disk image to use this step."
             } else if linking {
                 view.status = "Adding the plugin to Claude Code…"
                 view.showSpinner = true
                 view.nextEnabled = false
-            } else if let link {
-                switch link {
-                case .noClaude:
-                    view.status = "Claude Code was not found on this Mac, so there is nothing to do here."
-                case .installed:
-                    view.status = "✓ The droid-depot plugin is in Claude Code. Sessions opened from now on use it."
-                case .missing:
-                    view.status = linkError.isEmpty ? "Claude Code is here; the plugin is not in it yet."
-                                                    : "It could not be added:\n\(linkError)"
-                    view.action = linkError.isEmpty ? "Add the plugin to Claude Code" : "Try again"
-                    view.nextTitle = "Skip"
+            } else if let links {
+                if links.contains(where: { $0.link == .noClaude }) || links.isEmpty {
+                    view.status = "Claude Code was not found on this Mac, so there is nothing to do here. If it is installed somewhere unusual, point to it under Settings › General › Claude Code."
+                } else {
+                    // One line for each profile: most people have one, some keep several.
+                    var lines = links.map { ($0.link == .installed ? "✓ " : "○ ") + $0.profile.name + ($0.link == .installed ? " — plugin connected" : " — not yet") }
+                    let missing = links.filter { $0.link == .missing }.count
+                    if !linkError.isEmpty { lines.append("It could not be added:\n\(linkError)") }
+                    if missing == 0 { lines.append("Sessions opened from now on use it.") }
+                    view.status = lines.joined(separator: "\n")
+                    if missing > 0 {
+                        view.action = !linkError.isEmpty ? "Try again" : (links.count > 1 ? "Add the plugin to all of them" : "Add the plugin to Claude Code")
+                        view.nextTitle = "Skip"
+                    }
                 }
             } else {
                 view.status = "Looking for Claude Code…"
@@ -307,30 +310,41 @@ final class SetupWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Find out, off the main thread, whether Claude Code is here and has the plugin.
+    /// Find out, off the main thread, whether Claude Code is here and which of its profiles
+    /// have the plugin.
     private func lookForClaude() {
+        let settings = SettingsFile(path: dataHome + "/config")
+        let chosen = settings.get(key: "claude_program"), added = settings.get(key: "claude_profiles")
         DispatchQueue.global().async { [weak self] in
-            let found = PluginUpdate.look()
+            let program = ClaudeCode.program(chosen: chosen)
+            let found = ClaudeCode.profiles(added: added).map { (profile: $0, link: ClaudeCode.look(program: program, profile: $0.id)) }
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.link = found
+                self.links = found
                 if self.step == 5, self.window.isVisible { self.render() }
             }
         }
     }
 
+    /// Add the plugin to every profile that does not have it yet.
     private func addPlugin() {
-        guard !linking, let folder = PluginUpdate.bundledPlugin else { return }
+        guard !linking, let plugin = ClaudeCode.bundledPlugin, let links else { return }
         linking = true
         linkError = ""
         render()
+        let chosen = SettingsFile(path: dataHome + "/config").get(key: "claude_program")
         DispatchQueue.global().async { [weak self] in
-            let problem = PluginUpdate.connect(folder: folder)
+            let program = ClaudeCode.program(chosen: chosen)
+            var after = links, problems: [String] = []
+            for (index, item) in links.enumerated() where item.link == .missing {
+                let problem = ClaudeCode.connect(program: program, profile: item.profile.id, plugin: plugin)
+                if problem.isEmpty { after[index].link = .installed } else { problems.append("\(item.profile.name): \(problem)") }
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.linking = false
-                self.linkError = problem
-                self.link = problem.isEmpty ? .installed : .missing
+                self.linkError = problems.joined(separator: "\n")
+                self.links = after
                 if self.step == 5, self.window.isVisible { self.render() }
             }
         }

@@ -218,6 +218,10 @@ private struct NotchOnScreen: View {
         for item in model.switches { model.on[item.key] = item.defaultOn }
         model.events = reactionEvents()
         model.muted = ["prompt", "compact"]
+        model.claudeProgram = "/usr/local/bin/claude"
+        model.profiles = [ProfileRow(id: "a", name: "~/.claude", removable: false, link: .installed),
+                          ProfileRow(id: "b", name: "~/.claude-work", removable: false, link: .missing),
+                          ProfileRow(id: "c", name: "~/Projects/shop/.claude-profile", removable: true, link: .missing)]
         model.macEvents = macSoundEvents()
         model.macOn = Set(macEventsOn(setting: nil))
         model.outputs = [SoundOutput(id: "speakers", name: "MacBook Pro Speakers"), SoundOutput(id: "phones", name: "Headphones")]
@@ -284,7 +288,7 @@ private struct NotchOnScreen: View {
             $0.body = "Hold Right Command ⌘, say a sentence, and let go.\n\nHere the words land in the box below. After setup they are pasted wherever your cursor is."
             $0.action = "Start / stop recording"; $0.heard = "Hello, hello, it's working."; $0.nextTitle = "Finish"
         }) }),
-        ("settings-general", { settings(0) }),
+        ("settings-general", { settings(0, height: 860) }),
         ("settings-dictation", { settings(1) }),
         ("settings-droid", { settings(2) }),
         ("settings-notifications", { settings(4, height: 900) }),

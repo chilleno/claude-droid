@@ -145,19 +145,40 @@ final class Updates {
 
 // MARK: updating the Claude Code plugin
 
-/// One click for the two commands that bring the droid-depot plugin in Claude Code up to
-/// date. They are run as the user would type them, with the user's own shell settings, so the
-/// `claude` program is found wherever it was installed.
-final class PluginUpdate {
-    static let commands = [
-        ["plugin", "marketplace", "update", "droid-depot"],
-        ["plugin", "update", "droid-depot@droid-depot"],
-    ]
-    private var running = false
+/// One place Claude Code keeps its settings and plugins. Most people have one, `~/.claude`;
+/// some keep several and start Claude Code with `CLAUDE_CONFIG_DIR` set to one of them. The
+/// plugin has to be added to each.
+struct ClaudeProfile: Identifiable, Equatable {
+    /// The folder, in full.
+    let id: String
+    /// Found by looking, not added by hand.
+    let detected: Bool
+    var isDefault: Bool { id == ClaudeCode.defaultProfile }
+    /// As the user would write it: "~/.claude-work".
+    var name: String { id.hasPrefix(NSHomeDirectory()) ? "~" + id.dropFirst(NSHomeDirectory().count) : id }
+}
+
+/// Claude Code on this Mac: where its program is, which profiles it has, and adding this
+/// app's plugin to them. Settings:
+/// - `claude_program`: the program, when the user chose one; empty: looked for
+/// - `claude_profiles`: profile folders added by hand, separated by ":"
+enum ClaudeCode {
+    /// How things stand between one profile and the plugin.
+    enum Link: Equatable {
+        /// The `claude` program is not on this Mac (or not where it is looked for).
+        case noClaude
+        case missing
+        case installed
+    }
+
+    static var defaultProfile: String { NSHomeDirectory() + "/.claude" }
 
     /// The PATH the user's shell has in a terminal. An app started from the Dock has only the
     /// system's own folders.
+    private static var pathFound: String?
     private static func shellPath() -> String {
+        // Asking a login shell takes a moment; its answer does not change while the app runs.
+        if let pathFound { return pathFound }
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
         let marker = "__DROID_PATH__"
         let (out, _) = run(shell, ["-lic", "echo \(marker)$PATH\(marker)"], path: nil, seconds: 10)
@@ -165,8 +186,11 @@ final class PluginUpdate {
         let found = parts.count >= 3 ? parts[1] : ""
         let home = NSHomeDirectory()
         let usual = ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
-        return ([found] + usual).filter { !$0.isEmpty }.joined(separator: ":")
+        let path = ([found] + usual).filter { !$0.isEmpty }.joined(separator: ":")
+        pathFound = path
+        return path
     }
+
 
     /// Where the `claude` program is: along `path` first, then in the places it is commonly
     /// installed that a fresh login shell does not always have on its path — above all the
@@ -192,9 +216,51 @@ final class PluginUpdate {
         return candidates.first { files.isExecutableFile(atPath: $0) }
     }
 
+
+    /// The program to use: the one the user chose, when it is still there; else the one found.
+    static func program(chosen: String?) -> String? {
+        if let chosen, !chosen.isEmpty, FileManager.default.isExecutableFile(atPath: chosen) { return chosen }
+        return findClaude(path: shellPath())
+    }
+
+    /// The profiles: the default one, the folders beside it that are named like it
+    /// (`~/.claude-work`) and look like a profile, and the ones added by hand.
+    static func profiles(added: String?) -> [ClaudeProfile] {
+        let files = FileManager.default, home = NSHomeDirectory()
+        var out = [ClaudeProfile(id: defaultProfile, detected: true)]
+        let siblings = ((try? files.contentsOfDirectory(atPath: home)) ?? []).filter { $0.hasPrefix(".claude-") }.sorted()
+        for name in siblings {
+            let folder = home + "/" + name
+            var isFolder: ObjCBool = false
+            // A profile holds Claude Code's own files; a stray folder of that name does not.
+            guard files.fileExists(atPath: folder, isDirectory: &isFolder), isFolder.boolValue,
+                  ["settings.json", ".claude.json", "plugins", "projects"].contains(where: { files.fileExists(atPath: folder + "/" + $0) }) else { continue }
+            out.append(ClaudeProfile(id: folder, detected: true))
+        }
+        for folder in (added ?? "").split(separator: ":").map(String.init) where !folder.isEmpty && !out.contains(where: { $0.id == folder }) {
+            out.append(ClaudeProfile(id: folder, detected: false))
+        }
+        return out
+    }
+
+    /// The `claude_profiles` setting with one folder added or taken out.
+    static func added(_ setting: String?, folder: String, add: Bool) -> String {
+        var list = (setting ?? "").split(separator: ":").map(String.init).filter { !$0.isEmpty && $0 != folder }
+        if add { list.append(folder) }
+        return list.joined(separator: ":")
+    }
+
+    /// The plugin that rides inside the app: the same files `claude plugin marketplace add`
+    /// takes from a folder. Nil when this is not the app (a build run from a terminal).
+    static var bundledPlugin: String? {
+        guard let resources = Bundle.main.resourcePath else { return nil }
+        let folder = resources + "/plugin"
+        return FileManager.default.fileExists(atPath: folder + "/.claude-plugin/plugin.json") ? folder : nil
+    }
+
     /// Run a program and wait; answers what it printed and its exit code (-1: could not run,
     /// -2: took too long and was stopped).
-    private static func run(_ program: String, _ arguments: [String], path: String?, seconds: Double) -> (String, Int32) {
+    private static func run(_ program: String, _ arguments: [String], path: String?, seconds: Double, extra: [String: String] = [:]) -> (String, Int32) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: program)
         process.arguments = arguments
@@ -206,6 +272,7 @@ final class PluginUpdate {
             environment["PATH"] = beside.isEmpty ? path : beside + ":" + path
         }
         environment["NO_COLOR"] = "1"
+        for (key, value) in extra { environment[key] = value }
         process.environment = environment
         process.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
         let pipe = Pipe()
@@ -222,6 +289,7 @@ final class PluginUpdate {
         return (String(data: data, encoding: .utf8) ?? "", late ? -2 : process.terminationStatus)
     }
 
+
     /// What a command printed, without colour codes and blank lines, its last few lines.
     private static func tidy(_ text: String) -> String {
         let plain = text.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
@@ -229,92 +297,31 @@ final class PluginUpdate {
         return lines.suffix(4).joined(separator: "\n")
     }
 
-    // MARK: adding the plugin for the first time (the setup window's step)
 
-    /// How things stand between Claude Code and the plugin.
-    enum Link: Equatable {
-        /// The `claude` program is not on this Mac (or not where a shell finds it).
-        case noClaude
-        case missing
-        case installed
+    /// A profile other than the default one is named to Claude Code through its environment.
+    private static func environment(_ profile: String) -> [String: String] {
+        profile == defaultProfile ? [:] : ["CLAUDE_CONFIG_DIR": profile]
     }
 
-    /// The plugin that rides inside the app: the same files `claude plugin marketplace add`
-    /// takes from a folder. Nil when this is not the app (a build run from a terminal).
-    static var bundledPlugin: String? {
-        guard let resources = Bundle.main.resourcePath else { return nil }
-        let folder = resources + "/plugin"
-        return FileManager.default.fileExists(atPath: folder + "/.claude-plugin/plugin.json") ? folder : nil
-    }
-
-    /// Look whether Claude Code is here and has the plugin. Not for the main thread.
-    static func look() -> Link {
-        let path = shellPath()
-        guard let claude = findClaude(path: path) else { return .noClaude }
-        let (out, code) = run(claude, ["plugin", "list"], path: path, seconds: 30)
+    /// Does this profile have the plugin? Not for the main thread.
+    static func look(program: String?, profile: String) -> Link {
+        guard let program else { return .noClaude }
+        let (out, code) = run(program, ["plugin", "list"], path: shellPath(), seconds: 30, extra: environment(profile))
         return code == 0 && out.contains("droid-depot@droid-depot") ? .installed : .missing
     }
 
-    /// Add the plugin to Claude Code from the folder inside the app. Answers "" when it went
-    /// well, else what went wrong in a few lines. Not for the main thread.
-    static func connect(folder: String) -> String {
-        let path = shellPath()
-        guard let claude = findClaude(path: path) else { return "Claude Code was not found." }
-        let (added, addCode) = run(claude, ["plugin", "marketplace", "add", folder], path: path, seconds: 60)
-        print("plugin setup: marketplace add → \(addCode)")
+    /// Add the plugin to this profile, from the folder inside the app. Answers "" when it
+    /// went well, else what went wrong in a few lines. Not for the main thread.
+    static func connect(program: String?, profile: String, plugin: String) -> String {
+        guard let program else { return "Claude Code was not found." }
+        let path = shellPath(), extra = environment(profile)
+        let (added, addCode) = run(program, ["plugin", "marketplace", "add", plugin], path: path, seconds: 60, extra: extra)
+        print("claude \(profile): marketplace add → \(addCode)")
         // A marketplace of that name from an earlier try is fine: the install below says
         // whether the plugin can be had from it.
-        let (installed, installCode) = run(claude, ["plugin", "install", "droid-depot@droid-depot"], path: path, seconds: 120)
-        print("plugin setup: install → \(installCode)")
-        if installCode == 0 { return "" }
-        if look() == .installed { return "" }
+        let (installed, installCode) = run(program, ["plugin", "install", "droid-depot@droid-depot"], path: path, seconds: 120, extra: extra)
+        print("claude \(profile): install → \(installCode)")
+        if installCode == 0 || look(program: program, profile: profile) == .installed { return "" }
         return [tidy(addCode == 0 ? "" : added), tidy(installed)].filter { !$0.isEmpty }.joined(separator: "\n")
-    }
-
-    /// Ask, run both commands, and say how it went.
-    func start(on window: NSWindow? = nil) {
-        guard !running else { return }
-        let ask = NSAlert()
-        ask.messageText = "Update the droid-depot plugin in Claude Code?"
-        ask.informativeText = "This runs the two commands for you:\n\nclaude " + PluginUpdate.commands[0].joined(separator: " ")
-            + "\nclaude " + PluginUpdate.commands[1].joined(separator: " ")
-            + "\n\nIt changes the plugin Claude Code uses, not this app."
-        ask.addButton(withTitle: "Update")
-        ask.addButton(withTitle: "Cancel")
-        present(ask, on: window) { [self] go in if go { run(on: window) } }
-    }
-
-    private func run(on window: NSWindow?) {
-        guard !running else { return }
-        running = true
-        DispatchQueue.global().async { [self] in
-            let path = PluginUpdate.shellPath()
-            var title = "The plugin is up to date"
-            var report: [String] = []
-            if let claude = PluginUpdate.findClaude(path: path) {
-                for command in PluginUpdate.commands {
-                    let (out, code) = PluginUpdate.run(claude, command, path: path, seconds: 120)
-                    print("plugin update: claude \(command.joined(separator: " ")) → \(code)")
-                    report.append(PluginUpdate.tidy(out))
-                    if code != 0 {
-                        title = code == -2 ? "The update took too long and was stopped" : "The plugin could not be updated"
-                        break
-                    }
-                }
-                if title == "The plugin is up to date" {
-                    report.append("Claude Code sessions that are open now use the new version after they are restarted.")
-                }
-            } else {
-                title = "Claude Code was not found"
-                report = ["The program “claude” is not in any of the places your shell looks. Install Claude Code, or run the two commands in a terminal where “claude” works."]
-            }
-            DispatchQueue.main.async { [self] in
-                running = false
-                let done = NSAlert()
-                done.messageText = title
-                done.informativeText = report.filter { !$0.isEmpty }.joined(separator: "\n\n")
-                present(done, on: window)
-            }
-        }
     }
 }
