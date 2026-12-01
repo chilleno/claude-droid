@@ -69,6 +69,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             _ = add(menu, "", #selector(toggleDroid), id: "droidToggle")
         }
         menu.addItem(.separator())
+        _ = add(menu, "Notifications…", #selector(openNotifications))
         _ = add(menu, "Settings…", #selector(openSettings))
         if appMode {
             _ = add(menu, "Setup…", #selector(openSetup))
@@ -121,6 +122,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc func toggleWake() { ears.setWake(!ears.wake) }
     @objc func openHistory() { window.show() }
     @objc func openSettings() { ears.openSettings() }
+    @objc func openNotifications() { ears.openSettings(tab: 4) }
     @objc func openSetup() { ears.openSetup(step: 0) }
     @objc func openModels() { ears.openSetup(step: 3) }
     @objc func openControls() { ears.droid.openControls() }

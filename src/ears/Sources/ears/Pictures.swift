@@ -184,7 +184,6 @@ private struct NotchOnScreen: View {
     init(event: String) {
         let words = NotchPanel.words(event)
         model.title = words.title; model.detail = words.detail; model.mood = words.mood
-        model.shown = true
     }
     var body: some View {
         NotchView(model: model)
@@ -221,6 +220,7 @@ private struct NotchOnScreen: View {
         model.muted = ["prompt", "compact"]
         model.macEvents = macSoundEvents()
         model.macOn = Set(macEventsOn(setting: nil))
+        model.outputs = [SoundOutput(id: "speakers", name: "MacBook Pro Speakers"), SoundOutput(id: "phones", name: "Headphones")]
         model.rules = [RuleRow(id: 0, wrong: "clod", right: "Claude"), RuleRow(id: 1, wrong: "r two", right: "R2"),
                        RuleRow(id: 2, wrong: "droid depot", right: "Droid Depot")]
         model.rulesNote = "3 in use"
@@ -287,7 +287,7 @@ private struct NotchOnScreen: View {
         ("settings-general", { settings(0) }),
         ("settings-dictation", { settings(1) }),
         ("settings-droid", { settings(2) }),
-        ("settings-droid-on-this-mac", { settings(2, height: 1150) }),
+        ("settings-notifications", { settings(4, height: 900) }),
         ("settings-replacements", { settings(3) }),
         ("history", { history("") }),
         ("history-search", { history("droid") }),

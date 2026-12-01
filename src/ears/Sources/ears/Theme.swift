@@ -53,6 +53,7 @@ enum Theme {
     static let panelNS = NSColor(red: 0.09, green: 0.10, blue: 0.12, alpha: 1)
     /// The droid that looks out of the top of the screen, and the shape it comes out of.
     static let notch = Color.black
+    static let notchNS = NSColor.black
     static let notchText = Color.white
     static let droidDome = Color(white: 0.97)
     static let droidEyeRing = Color(red: 0.11, green: 0.22, blue: 0.62)

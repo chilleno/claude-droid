@@ -74,7 +74,7 @@ enum DroidBeeps {
                 if chirp.rough > 0 { value = (1 - chirp.rough) * value + chirp.rough * (value >= 0 ? 1 : -1) * 0.6 }
                 // In and out over a few milliseconds, so that nothing clicks.
                 let edge = min(1, Double(index) / (0.006 * rate), Double(count - 1 - index) / (0.012 * rate))
-                out.append(Float(value * edge * chirp.loud * 0.32))
+                out.append(Float(value * edge * chirp.loud * 0.5))
             }
             out.append(contentsOf: [Float](repeating: 0, count: Int(chirp.gap * rate)))
         }
@@ -93,16 +93,6 @@ enum DroidBeeps {
         data.append(contentsOf: Array("data".utf8)); put(bytes)
         for sample in samples { put(Int16(max(-1, min(1, sample)) * 32767)) }
         return data
-    }
-
-    private static var player: AVAudioPlayer?
-
-    /// Play the reaction's sound once. A sound still playing is cut short by the next.
-    static func play(_ event: String) {
-        guard let next = try? AVAudioPlayer(data: wav(event)) else { print("MAC: no sound could be made for \(event)"); return }
-        player?.stop()
-        player = next
-        next.play()
     }
 }
 
@@ -146,16 +136,12 @@ enum TopOfScreen {
 
 /// What the little droid says, and in which mood.
 @Observable final class NotchModel {
-    var shown = false
     var title = ""
     var detail = ""
     /// 0 pleased, 1 asking, 2 unhappy.
     var mood = 0
     /// How far down the screen's own notch (or the menu bar) reaches.
     var inset: CGFloat = 32
-    /// How small it is while inside the notch, as a part of its full size.
-    var startWide: CGFloat = 0.55
-    var startTall: CGFloat = 0.3
 }
 
 /// The small droid of this app's own icon: a white dome with one blue eye, and a band under
@@ -183,61 +169,43 @@ struct LittleDroid: View {
     }
 }
 
-/// The black shape that grows down out of the notch, with the droid and what it says.
+/// The droid and what it says, on the black shape that comes out of the notch. The growing
+/// is the window's (NotchWindow); this is what it uncovers.
 struct NotchView: View {
-    static let width: CGFloat = 330, height: CGFloat = 96
+    static let width: CGFloat = 330
     var model: NotchModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                LittleDroid(mood: model.mood)
-                    .offset(y: model.shown ? 0 : -30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(model.title).font(Theme.rowTitle).foregroundStyle(Theme.notchText).lineLimit(1)
-                    if !model.detail.isEmpty {
-                        Text(model.detail).font(Theme.tiny).foregroundStyle(Theme.notchText.opacity(0.6)).lineLimit(1)
-                    }
+        HStack(spacing: 12) {
+            LittleDroid(mood: model.mood)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.title).font(Theme.rowTitle).foregroundStyle(Theme.notchText).lineLimit(1)
+                if !model.detail.isEmpty {
+                    Text(model.detail).font(Theme.tiny).foregroundStyle(Theme.notchText.opacity(0.6)).lineLimit(1)
                 }
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, model.inset + 6)
-            .padding(.bottom, 12)
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 22)
+        .padding(.top, model.inset + 6)
+        .padding(.bottom, 12)
         .frame(width: NotchView.width)
         .background(UnevenRoundedRectangle(bottomLeadingRadius: 20, bottomTrailingRadius: 20).fill(Theme.notch))
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 20, bottomTrailingRadius: 20))
-        // It grows out of the top edge and goes back into it.
-        .scaleEffect(x: model.shown ? 1 : model.startWide, y: model.shown ? 1 : model.startTall, anchor: .top)
-        .opacity(model.shown ? 1 : 0)
-        .animation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.28), value: model.shown)
-        .frame(width: NotchView.width, height: NotchView.height, alignment: .top)
     }
 }
 
-/// The window the droid looks out of: above the menu bar, at the notch where the screen has
-/// one and at the middle of the top edge where it has none. It never takes the keyboard and
-/// lets clicks through.
+/// The droid looking out at the top of one screen: above the menu bar, at the notch where
+/// the screen has one and at the middle of the top edge where it has none. It never takes
+/// the keyboard and lets clicks through.
 final class NotchPanel {
-    private let panel: NSPanel
+    private let window: NotchWindow
     private let model = NotchModel()
     private var hiding: DispatchWorkItem?
 
     init() {
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: NotchView.width, height: NotchView.height),
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 2)
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
         let host = NSHostingView(rootView: NotchView(model: model))
         host.sizingOptions = []
-        panel.contentView = host
+        window = NotchWindow(content: host, clicks: false)
     }
 
     /// The words for a reaction, and its mood.
@@ -264,23 +232,11 @@ final class NotchPanel {
     func show(_ event: String, on screen: NSScreen) {
         let words = NotchPanel.words(event)
         model.title = words.title; model.detail = words.detail; model.mood = words.mood
-        // It starts at the notch's own size, where the screen has one.
         let notch = TopOfScreen.notch(screen)
         model.inset = notch.tall
-        model.startWide = min(1, notch.wide / NotchView.width)
-        model.startTall = min(1, notch.tall / (notch.tall + 44))
-        panel.setFrame(NSRect(x: screen.frame.midX - NotchView.width / 2, y: screen.frame.maxY - NotchView.height,
-                              width: NotchView.width, height: NotchView.height), display: true)
-        panel.orderFrontRegardless()
+        window.open(on: screen, size: NSSize(width: NotchView.width, height: notch.tall + 52))
         hiding?.cancel()
-        // Shown on the next turn of the run loop, so that it grows instead of just being there.
-        DispatchQueue.main.async { self.model.shown = true }
-        let hide = DispatchWorkItem { [weak self] in
-            self?.model.shown = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                if self?.model.shown == false { self?.panel.orderOut(nil) }
-            }
-        }
+        let hide = DispatchWorkItem { [weak self] in self?.window.close() }
         hiding = hide
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.4, execute: hide)
     }
@@ -346,12 +302,12 @@ final class MacReactions {
             guard Date().timeIntervalSince(lastWorking) > 20 else { return }
             lastWorking = Date()
         }
-        DroidBeeps.play(event)
+        MacSound.play(event, settings: settings)
     }
 
     /// Both at once, for trying it out.
     func demo(_ event: String, sound: Bool = true, notch: Bool = true) {
-        if sound { DroidBeeps.play(event) }
+        if sound { MacSound.play(event, settings: settings) }
         if notch { look(event) }
     }
 }

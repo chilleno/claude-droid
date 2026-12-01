@@ -161,7 +161,7 @@ has finished", "Claude has a question". With a droid connected the droid makes t
 the Mac stays quiet; the small droid still shows. By default the Mac does this only when
 Claude has finished or is waiting for you — what happens while Claude works is fun from a
 droid and noise from a laptop. Choose the reactions, or switch either part off, under
-*Settings › Droid › On this Mac*; the ▶ beside each lets you hear and see it. The sounds are
+*Notifications…* in the waveform menu; the ▶ beside each lets you hear and see it. The sounds are
 made by the app itself, from arithmetic: no recording of a real droid is in them.
 
 **Answer Claude without switching windows.** When Claude asks a question or wants a
@@ -172,13 +172,18 @@ answer goes back to Claude through the plugin's hook — nothing is typed into a
 There is no time limit; *Answer in the terminal* puts it aside and Claude then asks in its
 own window. Several questions, from several sessions, wait in a line. While Claude's
 window, a terminal or an editor is in front, nothing changes: you are asked there as
-always. Switch it off under *Settings › Droid › On this Mac*. Needs a new Claude session
+always. Switch it off under *Notifications…* in the waveform menu. Needs a new Claude session
 after the plugin is updated, so that the new hooks are loaded.
 
 **Which screen.** With several screens, the small droid and the questions appear on the
-MacBook's own screen, the one with the real notch, and grow out of it. *Settings › Droid ›
-On this Mac › On which screen* changes that to the screen you are working on, or to every
+MacBook's own screen, the one with the real notch, and grow out of it. *Notifications… › On which screen* changes that to the screen you are working on, or to every
 screen. On a Mac without a built-in screen it is the screen you are working on.
+
+**Notifications, in one place.** *Notifications…* in the waveform menu (or the last tab of
+Settings) holds all of this, at any time after setup: what the Mac does, which reactions,
+on which screen, and the sound — the set (the app's droid beeps, the Mac's own alert sounds,
+or your own files, one per reaction in `~/.droid-depot/sounds`, named `done.wav`,
+`question.mp3` and so on), the volume, and which output it plays through.
 
 A macro that drives can end with **return to start** (`rt`): the droid drives its wheel moves
 backwards for the same time, so it ends about where it began. It works by time, not by

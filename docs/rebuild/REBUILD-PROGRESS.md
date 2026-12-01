@@ -241,4 +241,17 @@ real Esc to the app in front and has not been run since the baseline.
   screen. **Checked:** with three screens connected the panel sat centred at the top of
   the built-in one. **Not checked:** how the movement looks, `active` and `all`, and a
   Mac with the lid closed.
+- **2026-12-01 — the notch really grows, and a Notifications tab (0.9.17).** The first
+  animation did not move at all: growing a SwiftUI view inside a full-size window that
+  never has the keyboard does nothing. Now the window itself grows out of the notch and
+  goes back into it (`NotchWindow.swift`), and what it shows stays put and is uncovered.
+  **Measured**, sampling the window's size every 30 ms: 227×48 → 330×84 over a quarter of
+  a second on opening, 318×80 → 181×32 (the notch) on closing. Settings has a fifth tab,
+  *Notifications*, also reachable as *Notifications…* in the waveform menu: what the Mac
+  does, which reactions, which screen, and the sound — set (`mac_sound_set`: beeps,
+  system, files from `~/.droid-depot/sounds`), volume (`mac_volume`) and output
+  (`mac_output`). **Checked** on the installed app: the choices are saved; with "every
+  screen" three panels appeared on three screens; no sound failed to be made. **Not
+  checked:** how any of it sounds or looks, a file of the user's own, and an output other
+  than the Mac's speakers.
 

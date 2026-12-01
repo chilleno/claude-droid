@@ -24,8 +24,6 @@ import SwiftUI
     var speaking = false
     /// What was understood from it; empty: nothing yet.
     var heard = ""
-    /// False while it is still inside the notch: it grows out of it and goes back into it.
-    var shown = true
 
     @ObservationIgnored var onPick: (String) -> Void = { _ in }
     @ObservationIgnored var onDonePicking: () -> Void = {}
@@ -55,19 +53,15 @@ private struct AskButton: ButtonStyle {
     }
 }
 
-/// What differs from one screen to the next: how far down its notch reaches, and how small
-/// the panel is while still inside it (the notch's own size, as a part of the full size).
+/// What differs from one screen to the next: how far down its notch reaches.
 @Observable final class AskPlace {
     var inset: CGFloat = 32
-    var startWide: CGFloat = 0.4
-    var startTall: CGFloat = 0.12
 }
 
 struct AskView: View {
     static let width: CGFloat = 500
     @Bindable var model: AskModel
     var place = AskPlace()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -107,10 +101,6 @@ struct AskView: View {
         .padding(.bottom, 16)
         .frame(width: AskView.width, alignment: .leading)
         .background(UnevenRoundedRectangle(bottomLeadingRadius: 22, bottomTrailingRadius: 22).fill(Theme.notch))
-        // Out of the notch, and back into it: from the notch's own size, held at the top edge.
-        .scaleEffect(x: model.shown ? 1 : place.startWide, y: model.shown ? 1 : place.startTall, anchor: .top)
-        .opacity(model.shown ? 1 : 0)
-        .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.22), value: model.shown)
     }
 
     private func title(_ item: AskItem) -> String {
@@ -198,7 +188,7 @@ private final class ClickThroughHost<Content: View>: NSHostingView<Content> {
 
 /// One screen's panel.
 private struct AskStage {
-    let panel: NSPanel
+    let window: NotchWindow
     let host: NSView
     let place: AskPlace
 }
@@ -218,7 +208,7 @@ final class Asks {
     private var speakingSince: Date?
     private let settings: SettingsFile
 
-    var isShowing: Bool { stages.values.contains { $0.panel.isVisible } }
+    var isShowing: Bool { stages.values.contains { $0.window.isVisible } }
 
     init(dataHome: String, ears: Ears) {
         dir = dataHome + "/asks"
@@ -244,21 +234,10 @@ final class Asks {
 
     private func stage(_ number: CGDirectDisplayID) -> AskStage {
         if let have = stages[number] { return have }
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: AskView.width, height: 200),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.title = "Droid Ears — Claude asks"
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 2)
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false   // a shadow would not follow the growing shape
-        panel.hidesOnDeactivate = false
-        panel.becomesKeyOnlyIfNeeded = true
         let place = AskPlace()
         let view = ClickThroughHost(rootView: AskView(model: model, place: place))
-        view.sizingOptions = [.intrinsicContentSize]   // the panel is made as tall as the content wants
-        panel.contentView = view
-        let made = AskStage(panel: panel, host: view, place: place)
+        view.sizingOptions = [.intrinsicContentSize]   // the window is made as tall as the content wants
+        let made = AskStage(window: NotchWindow(content: view, clicks: true, title: "Droid Ears — Claude asks"), host: view, place: place)
         stages[number] = made
         return made
     }
@@ -286,7 +265,7 @@ final class Asks {
                 ears.droid.react("permission")
                 if ears.droid.state != "connected", ears.phase == .idle, (settings.get(key: "mac_sounds") ?? "on") == "on",
                    macEventsOn(setting: settings.get(key: "mac_events")).contains("permission") {
-                    DroidBeeps.play("permission")
+                    MacSound.play("permission", settings: settings)
                 }
             }
             print("ASK: \(item.kind == .permission ? "permission for \(item.tool)" : "question") from \(item.place.isEmpty ? "a session" : item.place) (\(line.count) waiting)")
@@ -303,17 +282,15 @@ final class Asks {
         show()
     }
 
-    /// Put the first of the line on the chosen screens, or take the panels away when the
-    /// line is empty.
+    /// Put the first of the line on the chosen screens, or let the panels go back into the
+    /// notch when the line is empty.
     private func show() {
         guard let first = line.first else {
-            // Back into the notch, then away.
-            if isShowing, model.shown {
-                model.shown = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-                    guard let self, self.line.isEmpty else { return }
-                    for stage in self.stages.values { stage.panel.orderOut(nil) }
-                    self.model.item = nil
+            if isShowing {
+                for stage in stages.values { stage.window.close() }
+                // What it showed stays until it is gone, so that it does not go blank on the way.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                    if self?.line.isEmpty == true { self?.model.item = nil }
                 }
             }
             return
@@ -327,27 +304,14 @@ final class Asks {
         let screens = TopOfScreen.wanted(settings.get(key: "mac_screen"))
         let numbers = Set(screens.map(TopOfScreen.number))
         // A screen that is no longer wanted (unplugged, or the setting changed) loses its panel.
-        for (number, stage) in stages where !numbers.contains(number) && stage.panel.isVisible { stage.panel.orderOut(nil) }
-        var grow = !model.shown
+        for (number, stage) in stages where !numbers.contains(number) { stage.window.close() }
         for screen in screens {
             let stage = stage(TopOfScreen.number(screen))
-            let notch = TopOfScreen.notch(screen)
-            stage.place.inset = notch.tall
+            stage.place.inset = TopOfScreen.notch(screen).tall
             stage.host.layoutSubtreeIfNeeded()
             let height = min(max(stage.host.fittingSize.height, stage.host.intrinsicContentSize.height, 120), screen.frame.height * 0.8)
-            // It grows out of the notch's own size, where the screen has one.
-            stage.place.startWide = min(1, notch.wide / AskView.width)
-            stage.place.startTall = min(1, notch.tall / height)
-            let frame = NSRect(x: screen.frame.midX - AskView.width / 2, y: screen.frame.maxY - height, width: AskView.width, height: height)
-            if stage.panel.frame != frame { stage.panel.setFrame(frame, display: true) }
-            if !stage.panel.isVisible {
-                if !isShowing { model.shown = false }
-                stage.panel.orderFrontRegardless()
-                grow = true
-            }
+            stage.window.open(on: screen, size: NSSize(width: AskView.width, height: height))
         }
-        // On the next turn of the run loop, so that it is seen growing.
-        if grow { DispatchQueue.main.async { [weak self] in self?.model.shown = true } }
     }
 
     private func pick(_ label: String) {

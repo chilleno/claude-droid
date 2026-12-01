@@ -54,6 +54,14 @@ struct RuleRow: Identifiable, Equatable {
     var macOn: Set<String> = []
     /// Which screen the droid looks out on: notch, active or all.
     var macScreen = "notch"
+    /// The Mac's own sounds: which set (beeps, system, files), how loud (0 to 100), and
+    /// through which output ("" is the Mac's current one).
+    var macSoundSet = "beeps"
+    var macVolume = 70.0
+    var macOutput = ""
+    var outputs: [SoundOutput] = []
+    /// How many of the user's own sound files are in the folder.
+    var ownSounds = 0
 
     // Replacements
     var rules: [RuleRow] = []
@@ -69,6 +77,7 @@ struct RuleRow: Identifiable, Equatable {
     @ObservationIgnored var onMute: (String, Bool) -> Void = { _, _ in }
     @ObservationIgnored var onMacEvent: (String, Bool) -> Void = { _, _ in }
     @ObservationIgnored var onTryMac: (String) -> Void = { _ in }
+    @ObservationIgnored var onOpenSounds: () -> Void = {}
     @ObservationIgnored var onSaveRules: () -> Void = {}
     @ObservationIgnored var onRevertRules: () -> Void = {}
 }
@@ -196,6 +205,83 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    private var notifications: some View {
+        let silent = model.on["notifications"] == false
+        return Form {
+            Section {
+                Toggle("Play a sound when no droid is connected", isOn: Binding(
+                    get: { model.on["mac_sounds"] ?? true },
+                    set: { model.on["mac_sounds"] = $0; model.onSet("mac_sounds", $0 ? "on" : "off") }))
+                Toggle("Show a small droid at the top of the screen", isOn: Binding(
+                    get: { model.on["mac_notch"] ?? true },
+                    set: { model.on["mac_notch"] = $0; model.onSet("mac_notch", $0 ? "on" : "off") }))
+                Toggle("Answer Claude's questions and permissions there while another app is in front", isOn: Binding(
+                    get: { model.on["mac_ask"] ?? true },
+                    set: { model.on["mac_ask"] = $0; model.onSet("mac_ask", $0 ? "on" : "off") }))
+                Picker("On which screen", selection: saved(\.macScreen, "mac_screen") { $0 }) {
+                    Text("The MacBook's own screen").tag("notch")
+                    Text("The screen I am working on").tag("active")
+                    Text("Every screen").tag("all")
+                }
+            } header: { Text("When Claude finishes or needs you") } footer: {
+                Text(silent ? "Reactions are switched off as a whole (Droid › With Claude Code), so nothing here happens."
+                            : "This needs the droid-depot plugin in Claude Code (Setup…, step 6). With a droid connected, the droid makes the sound and the Mac stays quiet.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Section {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
+                    ForEach(model.macEvents, id: \.self) { event in
+                        HStack(spacing: 4) {
+                            Toggle(event, isOn: Binding(get: { model.macOn.contains(event) }, set: { model.onMacEvent(event, $0) }))
+                                .toggleStyle(.checkbox)
+                            Button { model.onTryMac(event) } label: { Image(systemName: "play.circle") }
+                                .buttonStyle(.borderless)
+                                .help("hear and see this one")
+                                .accessibilityLabel(Text("try \(event)"))
+                        }
+                    }
+                }
+                .disabled(silent || (model.on["mac_sounds"] == false && model.on["mac_notch"] == false))
+                Text("The ticked ones are the ones this Mac reacts to. What happens while Claude works is left unticked: fun from a droid, noise from a laptop.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } header: { Text("Which ones") }
+            Section {
+                Picker("Sounds", selection: saved(\.macSoundSet, "mac_sound_set") { $0 }) {
+                    Text("Droid beeps (made by this app)").tag("beeps")
+                    Text("The Mac's own alert sounds").tag("system")
+                    Text("My own sound files").tag("files")
+                }
+                if model.macSoundSet == "files" {
+                    LabeledContent("Your files") {
+                        HStack {
+                            Text(model.ownSounds == 0 ? "none yet" : "\(model.ownSounds) found").foregroundStyle(.secondary)
+                            Button("Open the folder") { model.onOpenSounds() }
+                        }
+                    }
+                    Text("One file per reaction, named after it: done.wav, question.mp3 … (wav, aiff, m4a, mp3 or caf). A reaction without a file keeps its droid beep.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                LabeledContent("Volume") {
+                    HStack(spacing: 8) {
+                        Slider(value: saved(\.macVolume, "mac_volume") { String(Int($0)) }, in: 0...100, step: 5)
+                            .frame(width: 200)
+                            .accessibilityLabel(Text("Volume of the notification sounds"))
+                        Text("\(Int(model.macVolume))").monospacedDigit().frame(width: 30, alignment: .trailing)
+                    }
+                }
+                Picker("Play through", selection: saved(\.macOutput, "mac_output") { $0 }) {
+                    Text("Whatever the Mac is using").tag("")
+                    ForEach(model.outputs) { output in Text(output.name).tag(output.id) }
+                }
+            } header: { Text("Sound") } footer: {
+                Text("The ▶ beside each reaction plays it with these choices.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(false)
+    }
+
     private var droid: some View {
         Form {
             Section {
@@ -216,37 +302,6 @@ struct SettingsView: View {
                 Text("Untick the ones you do not want. What the droid does for each is a macro named notify- and the event, in Droid Controls.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } header: { Text("Reactions") }
-            Section {
-                Toggle("Play a sound when no droid is connected", isOn: Binding(
-                    get: { model.on["mac_sounds"] ?? true },
-                    set: { model.on["mac_sounds"] = $0; model.onSet("mac_sounds", $0 ? "on" : "off") }))
-                Toggle("Show a small droid at the top of the screen", isOn: Binding(
-                    get: { model.on["mac_notch"] ?? true },
-                    set: { model.on["mac_notch"] = $0; model.onSet("mac_notch", $0 ? "on" : "off") }))
-                Toggle("Answer Claude's questions and permissions there while another app is in front", isOn: Binding(
-                    get: { model.on["mac_ask"] ?? true },
-                    set: { model.on["mac_ask"] = $0; model.onSet("mac_ask", $0 ? "on" : "off") }))
-                Picker("On which screen", selection: saved(\.macScreen, "mac_screen") { $0 }) {
-                    Text("The MacBook's own screen").tag("notch")
-                    Text("The screen I am working on").tag("active")
-                    Text("Every screen").tag("all")
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
-                    ForEach(model.macEvents, id: \.self) { event in
-                        HStack(spacing: 4) {
-                            Toggle(event, isOn: Binding(get: { model.macOn.contains(event) }, set: { model.onMacEvent(event, $0) }))
-                                .toggleStyle(.checkbox)
-                            Button { model.onTryMac(event) } label: { Image(systemName: "play.circle") }
-                                .buttonStyle(.borderless)
-                                .help("hear and see this one")
-                                .accessibilityLabel(Text("try \(event)"))
-                        }
-                    }
-                }
-                .disabled(model.on["notifications"] == false || (model.on["mac_sounds"] == false && model.on["mac_notch"] == false))
-                Text("For the ticked ones this Mac reacts by itself. The sound plays only while no droid is connected — with a droid, the droid makes it. What happens while Claude works is left unticked: fun from a droid, noise from a laptop.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } header: { Text("On this Mac") }
         }
         .formStyle(.grouped)
     }
@@ -299,6 +354,7 @@ struct SettingsView: View {
             dictation.tabItem { Text("Dictation") }.tag(1)
             droid.tabItem { Text("Droid") }.tag(2)
             replacements.tabItem { Text("Replacements") }.tag(3)
+            notifications.tabItem { Text("Notifications") }.tag(4)
         }
         .padding(.top, 10)
         .frame(minWidth: 560, minHeight: 480)
@@ -355,6 +411,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.onTryMac = { [unowned self] event in
             ears.macReactions.demo(event, sound: model.on["mac_sounds"] ?? true, notch: model.on["mac_notch"] ?? true)
         }
+        model.onOpenSounds = { [unowned self] in
+            try? FileManager.default.createDirectory(atPath: MacSound.folder, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(URL(fileURLWithPath: MacSound.folder))
+            _ = self
+        }
         model.onSaveRules = { [unowned self] in saveRules() }
         model.onRevertRules = { [unowned self] in loadRules() }
     }
@@ -407,6 +468,14 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.macEvents = macSoundEvents()
         model.macOn = Set(macEventsOn(setting: all["mac_events"]))
         model.macScreen = ["active", "all"].contains(all["mac_screen"] ?? "") ? (all["mac_screen"] ?? "notch") : "notch"
+        model.macSoundSet = ["system", "files"].contains(all["mac_sound_set"] ?? "") ? (all["mac_sound_set"] ?? "beeps") : "beeps"
+        model.macVolume = max(0, min(100, Double(all["mac_volume"] ?? "") ?? 70))
+        model.outputs = MacSound.outputs()
+        // A chosen output that is not connected right now stays the choice, shown by name.
+        let chosen = all["mac_output"] ?? ""
+        if !chosen.isEmpty, !model.outputs.contains(where: { $0.id == chosen }) { model.outputs.append(SoundOutput(id: chosen, name: "not connected now")) }
+        model.macOutput = chosen
+        model.ownSounds = (reactionEvents()).filter { MacSound.ownFile($0) != nil }.count
     }
 
     /// Save one setting. The ones the ears act on at once go through the ears; the rest are
