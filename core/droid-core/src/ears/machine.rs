@@ -68,6 +68,9 @@ pub enum Effect {
     ClearCountdown,
     /// Take Esc for ourselves (while recording), or give it back.
     HoldEscape { on: bool },
+    /// Put this text into another language and answer with `translated(job, …)`: the
+    /// translation, or nothing when the text is not in `from` or it could not be done.
+    Translate { job: u64, text: String, from: String, to: String },
     /// Run the speech model on these samples and answer with `transcribed(job, …)`.
     Transcribe { job: u64, kind: JobKind, samples: Vec<f32> },
     /// Recording started / is over: silence the Mac's sound or pause what plays, or undo that.
@@ -106,12 +109,31 @@ pub struct Config {
     pub own_mode: bool,
     /// Only show and log the text (the terminal's `--print-only`).
     pub print_only: bool,
+    /// What was said in one language is put into another before it is pasted.
+    pub translate: Option<Translation>,
+}
+
+/// From which language into which, as two-letter codes: "es" into "en".
+#[derive(Clone, Debug, PartialEq)]
+pub struct Translation {
+    pub from: String,
+    pub to: String,
+}
+
+impl Translation {
+    /// The `ears_translate` setting: "es-en", "en-es", …; anything else (and "off") is none.
+    pub fn of(setting: &str) -> Option<Translation> {
+        let (from, to) = setting.split_once('-')?;
+        let fine = |code: &str| code.len() == 2 && code.chars().all(|c| c.is_ascii_lowercase());
+        (fine(from) && fine(to) && from != to).then(|| Translation { from: from.to_string(), to: to.to_string() })
+    }
+    pub fn word(&self) -> String { format!("{}-{}", self.from, self.to) }
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self { names: vec![], wake: true, press: Press::Hybrid, pause: 2.5, max_length: 1200.0, quiet: Quiet::Mute,
-               paste_elsewhere: true, own_mode: false, print_only: false }
+               paste_elsewhere: true, own_mode: false, print_only: false, translate: None }
     }
 }
 
@@ -130,6 +152,8 @@ enum Job {
     PreviewTail { recording: u64 },
     Final { recording: u64 },
     Handler { recording: u64 },
+    /// The words are with the translator.
+    Translate { recording: u64 },
 }
 
 
@@ -186,6 +210,8 @@ pub struct Machine {
     idle_at: Option<f64>,
     /// "Own" mode: the text the handler is working on, for the paste it may ask for.
     handed_over: String,
+    /// What was said, while its translation is being made.
+    said: String,
     /// The setup window takes the next transcription instead of a paste.
     capture: bool,
     /// False while there is no speech model to listen with (setup, model not downloaded).
@@ -201,7 +227,7 @@ impl Machine {
             recent: Vec::new(), noise_floor: 0.004, loud_chunks: 0, quiet_for: 0.0, burst_samples: 0, burst_checked: false, checking: false,
             heard_speech: false, retried: false,
             preview: None, frozen_text: String::new(), frozen_samples: 0, frozen_recording: 0, next_preview_at: NEVER,
-            jobs: HashMap::new(), next_job: 0, idle_at: None, handed_over: String::new(), capture: false, can_transcribe: true,
+            jobs: HashMap::new(), next_job: 0, idle_at: None, handed_over: String::new(), said: String::new(), capture: false, can_transcribe: true,
         }
     }
 
@@ -527,9 +553,38 @@ impl Machine {
             Job::Final { recording } => {
                 let spoken = if self.source == Source::Voice { without_name(text, &self.config.names) } else { text.to_string() };
                 let text = self.replacements.apply(&spoken);
+                match self.config.translate.clone() {
+                    // The name is off and the misheard words are put right first: both would
+                    // confuse a translator. What comes back goes on from `translated`.
+                    Some(translation) if !text.is_empty() && self.recording == recording => {
+                        let job = self.job(Job::Translate { recording });
+                        effects.push(Effect::ShowBox { text: text.clone(), dim: false });
+                        effects.push(Effect::Translate { job, text: text.clone(), from: translation.from, to: translation.to });
+                        self.said = text;
+                    }
+                    _ => self.finished(&text, recording, front_app, now, &mut effects),
+                }
+            }
+            Job::Handler { .. } | Job::Translate { .. } => {}
+        }
+        effects
+    }
+
+    /// The translator is done. `text`: the translation; `None` when the words were not in
+    /// the language to translate from, or it could not be done — then they go on as said.
+    pub fn translated(&mut self, job: u64, text: Option<&str>, front_app: Option<&str>, now: f64) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        let Some(Job::Translate { recording }) = self.jobs.remove(&job) else { return effects };
+        let said = std::mem::take(&mut self.said);
+        match text.map(str::trim).filter(|t| !t.is_empty()) {
+            Some(translation) => {
+                Self::log(&mut effects, format!(">>> SAID: {said}"));
+                // The user's replacements once more: they also put right what a translator
+                // keeps getting wrong.
+                let text = self.replacements.apply(translation);
                 self.finished(&text, recording, front_app, now, &mut effects);
             }
-            Job::Handler { .. } => {}
+            None => self.finished(&said, recording, front_app, now, &mut effects),
         }
         effects
     }

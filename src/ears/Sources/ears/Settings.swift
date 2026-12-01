@@ -52,6 +52,11 @@ struct RuleRow: Identifiable, Equatable {
     /// The reactions this Mac has a sound for, and the ones switched on.
     var macEvents: [String] = []
     var macOn: Set<String> = []
+    /// Translate what was said before it is pasted: off, es-en, en-es. And what the Mac says
+    /// about that pair of languages.
+    var translate = "off"
+    var translateNote = ""
+    var canTranslate = true
     /// Claude Code: its program (as shown; "" while not found), whether the user chose it,
     /// and its profiles with how each stands with the plugin.
     var claudeProgram = ""
@@ -78,6 +83,8 @@ struct RuleRow: Identifiable, Equatable {
     @ObservationIgnored var onLogin: (Bool) -> Void = { _ in }
     @ObservationIgnored var onFeed: () -> Void = {}
     @ObservationIgnored var onCheckNow: () -> Void = {}
+    @ObservationIgnored var onTranslate: () -> Void = {}
+    @ObservationIgnored var onOpenLanguages: () -> Void = {}
     @ObservationIgnored var onChooseClaude: () -> Void = {}
     @ObservationIgnored var onDetectClaude: () -> Void = {}
     @ObservationIgnored var onConnect: (String) -> Void = { _ in }
@@ -248,6 +255,24 @@ struct SettingsView: View {
                 }
             } header: { Text("While recording") }
             Section {
+                Picker("Translate before pasting", selection: Binding(
+                    get: { model.translate },
+                    set: { model.translate = $0; model.onSet("ears_translate", $0); model.onTranslate() })) {
+                    Text("Off").tag("off")
+                    Text("Spanish → English").tag("es-en")
+                    Text("English → Spanish").tag("en-es")
+                }
+                .disabled(!model.canTranslate)
+                if !model.canTranslate || model.translate != "off" {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(model.canTranslate ? model.translateNote : "This needs macOS 26 or later: it uses the Mac's own translator.")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if model.translateNote.contains("download") {
+                            Spacer()
+                            Button("Open Language & Region") { model.onOpenLanguages() }
+                        }
+                    }
+                }
                 Toggle("Paste into every app, not only Claude", isOn: onOff(\.pasteElsewhere, "ears_other", off: "off", on: "paste"))
                 Text("Return is never pressed: you send the words yourself.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -454,6 +479,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         model.onFeed = { [unowned self] in saveFeed() }
         model.onCheckNow = { [unowned self] in ears.updates?.check(byHand: true, on: window) }
+        model.onTranslate = { [unowned self] in noteTranslation() }
+        model.onOpenLanguages = {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension") { NSWorkspace.shared.open(url) }
+        }
         model.onChooseClaude = { [unowned self] in
             let panel = NSOpenPanel()
             panel.message = "Choose the claude program"
@@ -518,6 +547,27 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         model.onSaveRules = { [unowned self] in saveRules() }
         model.onRevertRules = { [unowned self] in loadRules() }
+    }
+
+    /// Say what the Mac can do for the chosen pair of languages.
+    private func noteTranslation() {
+        let pair = model.translate.split(separator: "-").map(String.init)
+        guard pair.count == 2 else { model.translateNote = ""; return }
+        let names = ["es": "Spanish", "en": "English"]
+        let from = names[pair[0]] ?? pair[0], to = names[pair[1]] ?? pair[1]
+        model.translateNote = "Asking the Mac…"
+        Task { [weak self] in
+            let state = await Translator.readiness(from: pair[0], to: pair[1])
+            await MainActor.run {
+                guard let self, self.model.translate == pair.joined(separator: "-") else { return }
+                switch state {
+                case .ready: self.model.translateNote = "What you say in \(from) is pasted in \(to); what you say in \(to) is pasted as it is. Done on this Mac by its own translator — nothing is sent anywhere. The history keeps the translation."
+                case .toDownload: self.model.translateNote = "The Mac has to download \(from) and \(to) once, under Language & Region › Translation Languages. Until then everything is pasted as said."
+                case .unsupported: self.model.translateNote = "The Mac's translator does not offer \(from) into \(to)."
+                case .tooOld: self.model.translateNote = "This needs macOS 26 or later."
+                }
+            }
+        }
     }
 
     /// Look for Claude Code's program and at each profile, off the main thread; the rows
@@ -602,6 +652,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.quiet = ears.quietMode
         model.canPause = !ears.mediaHelper.isEmpty
         model.pasteElsewhere = word("ears_other", "paste") != "off"
+        model.canTranslate = Translator.possible
+        model.translate = ["es-en", "en-es"].contains(word("ears_translate", "off")) ? word("ears_translate", "off") : "off"
+        noteTranslation()
         model.modelName = ears.speechModel.name
 
         model.switches = settingSwitches()

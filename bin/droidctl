@@ -354,6 +354,24 @@ ensure_ears_built() {
     built="$(find "$HOME_DIR/build-ears" -maxdepth 5 -name ears -type f -perm +111 | head -1)"
     [ -n "$built" ] || { echo "BUILD_FAILED: no ears binary produced"; return 5; }
     cp "$built" "$EARS.new" && mv "$EARS.new" "$EARS"
+    # The translator's helper sits beside it.
+    built="$(find "$HOME_DIR/build-ears" -maxdepth 5 -name ears-translate -type f -perm +111 | head -1)"
+    if [ -n "$built" ]; then
+      # The package build marks its programs as made for the oldest macOS they run on, and
+      # the Mac's translator refuses a program marked older than the system's own kit
+      # ("Unable to Translate"). So the helper is marked with the kit it was built with;
+      # it still starts on macOS 14. The app itself keeps its mark, and with it its look.
+      local kit
+      kit="$(xcrun --show-sdk-version 2>/dev/null)"
+      if [ -n "$kit" ] && command -v vtool >/dev/null 2>&1 \
+         && vtool -set-build-version macos 14.0 "$kit" -replace -output "$EARS-translate.new" "$built" >/dev/null 2>&1; then
+        codesign --force --sign - "$EARS-translate.new" >/dev/null 2>&1
+      else
+        cp "$built" "$EARS-translate.new"
+        echo "note: the translator's helper could not be marked with the system kit; translating may be unavailable"
+      fi
+      mv "$EARS-translate.new" "$EARS-translate"
+    fi
   else
     echo "BUILD_FAILED: see $HOME_DIR/build-ears.log"; tail -5 "$HOME_DIR/build-ears.log"; return 5
   fi
@@ -420,6 +438,7 @@ bundle_app() {
   rm -rf "$app"
   mkdir -p "$c/MacOS" "$c/Resources/bin" || { echo "FAILED: cannot write $app"; return 1; }
   cp "$EARS" "$c/MacOS/Droid Ears"
+  [ -x "$EARS-translate" ] && cp "$EARS-translate" "$c/MacOS/ears-translate"
   cp "$ROOT/bin/droidctl" "$c/Resources/bin/droidctl"
   # The control panel page rides along: the droid service is inside the app (the Rust
   # core) and serves it from there.
@@ -475,11 +494,15 @@ PLIST
   # Sign it with a certificate that stays the same from one build to the next, so macOS
   # keeps the app's microphone and Accessibility permission across updates.
   APP_SIGNED=""
+  # A second program inside the app is signed first, then the app around it.
+  local helper="$c/MacOS/ears-translate"
   if ensure_signing_keychain \
      && security unlock-keychain -p "$(cat "$SIGN_DIR/keychain-pass")" "$SIGN_KEYCHAIN" 2>/dev/null \
+     && { [ ! -e "$helper" ] || codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$helper" >/dev/null 2>&1; } \
      && codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$app" >/dev/null 2>&1; then
     APP_SIGNED=own
   else
+    [ -e "$helper" ] && codesign --force --sign - "$helper" >/dev/null 2>&1
     codesign --force --sign - "$app" >/dev/null 2>&1 || { echo "FAILED: could not sign $app"; return 1; }
   fi
 }

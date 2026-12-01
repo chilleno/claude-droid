@@ -473,6 +473,9 @@ pub enum EarsEffect {
     HoldEscape { on: bool },
     /// Run the speech model and answer with `transcribed(job, …)`.
     Transcribe { job: u64, samples: Vec<f32> },
+    /// Put `text` from one language into another (two-letter codes) and answer with
+    /// `translated(job, …)`: the translation, or nothing when the text is not in `from`.
+    Translate { job: u64, text: String, from: String, to: String },
     /// Silence the Mac's sound or pause what plays (`on`), or undo exactly that.
     QuietSound { on: bool, how: QuietHow },
     Copy { text: String },
@@ -591,6 +594,7 @@ impl EarsCore {
                 E::ClearCountdown => EarsEffect::ClearCountdown,
                 E::HoldEscape { on } => EarsEffect::HoldEscape { on },
                 E::Transcribe { job, samples, .. } => EarsEffect::Transcribe { job, samples },
+                E::Translate { job, text, from, to } => EarsEffect::Translate { job, text, from, to },
                 E::QuietSound { on, how } => EarsEffect::QuietSound { on, how: quiet_how(how) },
                 E::Copy { text } => EarsEffect::Copy { text },
                 E::Paste { text, app, known } => EarsEffect::Paste { text, app, known },
@@ -638,6 +642,11 @@ impl EarsCore {
         if press != config.press { changed.push(format!("press {}", settings.get_or("ears_press", "hybrid"))); config.press = press }
         let paste_elsewhere = settings.get_or("ears_other", "paste") != "off";
         if paste_elsewhere != config.paste_elsewhere { changed.push(format!("other windows {}", if paste_elsewhere { "paste" } else { "off" })); config.paste_elsewhere = paste_elsewhere }
+        let translate = machine::Translation::of(&settings.get_or("ears_translate", "off"));
+        if translate != config.translate {
+            changed.push(format!("translation {}", translate.as_ref().map_or("off".to_string(), machine::Translation::word)));
+            config.translate = translate;
+        }
         let own_mode = settings.get_or("ears_mode", "session") == "own";
         if own_mode != config.own_mode { changed.push(format!("mode {}", if own_mode { "own" } else { "session" })); config.own_mode = own_mode }
         let quiet = quiet_of(&settings.get_or("ears_media", "mute"));
@@ -679,9 +688,13 @@ impl EarsCore {
             paste_elsewhere: options.paste_elsewhere,
             own_mode: options.own_mode,
             print_only: options.print_only,
+            translate: None,
         };
         let replacements = options.replacements_path.as_deref().map_or_else(crate::text::Replacements::empty, crate::text::Replacements::load);
         let settings = options.settings_path.map(crate::settings::Settings::new);
+        // Not among the options a start is given: read where it is kept.
+        let mut config = config;
+        config.translate = settings.as_ref().and_then(|s| machine::Translation::of(&s.get_or("ears_translate", "off")));
         let settings_stamp = settings.as_ref().and_then(|s| std::fs::metadata(s.path()).and_then(|m| m.modified()).ok());
         Arc::new(Self {
             state: Mutex::new(EarsState { machine: Machine::new(config, replacements), key: options.key, model: options.model,
@@ -740,6 +753,13 @@ impl EarsCore {
     /// The speech model finished a job. `front_app`: bundle id of the app in front right now.
     pub fn transcribed(&self, job: u64, text: String, front_app: Option<String>, now: f64) -> Vec<EarsEffect> {
         let effects = self.state.lock().unwrap().machine.transcribed(job, &text, front_app.as_deref(), now);
+        self.out(effects)
+    }
+
+    /// The translator is done: the translation, or nothing when the words were not in the
+    /// language to translate from or it could not be done.
+    pub fn translated(&self, job: u64, text: Option<String>, front_app: Option<String>, now: f64) -> Vec<EarsEffect> {
+        let effects = self.state.lock().unwrap().machine.translated(job, text.as_deref(), front_app.as_deref(), now);
         self.out(effects)
     }
 

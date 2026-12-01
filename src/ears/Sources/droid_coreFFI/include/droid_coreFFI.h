@@ -519,6 +519,11 @@ RustBuffer uniffi_droid_core_fn_method_earscore_toggle(uint64_t ptr, double now,
 RustBuffer uniffi_droid_core_fn_method_earscore_transcribed(uint64_t ptr, uint64_t job, RustBuffer text, RustBuffer front_app, double now, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_EARSCORE_TRANSLATED
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_EARSCORE_TRANSLATED
+RustBuffer uniffi_droid_core_fn_method_earscore_translated(uint64_t ptr, uint64_t job, RustBuffer text, RustBuffer front_app, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_HISTORYFILE
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_HISTORYFILE
 uint64_t uniffi_droid_core_fn_clone_historyfile(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1438,6 +1443,12 @@ uint16_t uniffi_droid_core_checksum_method_earscore_toggle(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_EARSCORE_TRANSCRIBED
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_EARSCORE_TRANSCRIBED
 uint16_t uniffi_droid_core_checksum_method_earscore_transcribed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_EARSCORE_TRANSLATED
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_EARSCORE_TRANSLATED
+uint16_t uniffi_droid_core_checksum_method_earscore_translated(void
     
 );
 #endif

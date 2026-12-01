@@ -23,6 +23,8 @@ let package = Package(
         .target(name: "droid_coreFFI", path: "Sources/droid_coreFFI"),
         .target(name: "DroidCore", dependencies: ["droid_coreFFI"], path: "Sources/DroidCore",
                 linkerSettings: [.unsafeFlags(["-L", coreLibrary]), .linkedLibrary("droid_core")]),
+        // The Mac's translator, asked from a small program of its own (see Sources/translate).
+        .executableTarget(name: "ears-translate", path: "Sources/translate"),
         .executableTarget(
             name: "ears",
             dependencies: [.product(name: "FluidAudio", package: "FluidAudio"), "DroidCore"],

@@ -57,7 +57,7 @@ import Foundation
 var arguments = Array(CommandLine.arguments.dropFirst())
 /// Started as an app (Dock, Finder, `open`): no verb on the command line.
 let appMode = Bundle.main.bundlePath.hasSuffix(".app")
-    && !arguments.contains { ["run", "file", "type", "check", "pictures", "box", "react"].contains($0) }
+    && !arguments.contains { ["run", "file", "type", "check", "pictures", "box", "react", "translate"].contains($0) }
 /// Where the config, history and log live (shared with droidctl).
 let dataHome = ProcessInfo.processInfo.environment["DROID_HOME"] ?? NSHomeDirectory() + "/.droid-depot"
 /// App mode: open the first-run setup (asked for with --setup, or a permission is still missing).
@@ -153,8 +153,8 @@ func option(_ name: String) -> String? {
 
 // MARK: main
 
-guard let verb = arguments.first, ["run", "file", "type", "check", "pictures", "box", "react"].contains(verb) else {
-    print("usage: ears run [--key NAME] [--mode hold|toggle|hybrid] [--names A,B] --handler PATH [--port N] [--replacements FILE] [--print-only] | ears file PATH... | ears type TEXT | ears check | ears box [SECONDS] | ears react EVENT")
+guard let verb = arguments.first, ["run", "file", "type", "check", "pictures", "box", "react", "translate"].contains(verb) else {
+    print("usage: ears run [--key NAME] [--mode hold|toggle|hybrid] [--names A,B] --handler PATH [--port N] [--replacements FILE] [--print-only] | ears file PATH... | ears type TEXT | ears check | ears box [SECONDS] | ears react EVENT | ears translate FROM TO TEXT")
     exit(64)
 }
 
@@ -220,6 +220,20 @@ case "box":
         RunLoop.main.add(timer, forMode: .common)
         app.run()
     }
+
+case "translate":
+    // ears translate FROM TO TEXT: what the Mac's translator makes of a text, as a dictation
+    // would get it ("es en 'hola'"). Prints the text unchanged when it is not in FROM.
+    guard arguments.count >= 4 else { print("usage: ears translate FROM TO TEXT   (two-letter codes, e.g. es en)"); exit(64) }
+    let from = arguments[1], to = arguments[2], text = arguments.dropFirst(3).joined(separator: " ")
+    Task.detached {
+        let state = await Translator.readiness(from: from, to: to)
+        guard state == .ready else { print("NOT_READY: \(state)"); exit(3) }
+        let result = await Translator.translate(text, from: from, to: to)
+        print(result ?? text)
+        exit(0)
+    }
+    RunLoop.main.run()
 
 case "react":
     // ears react EVENT [--no-sound] [--no-notch]: what this Mac does for a reaction, to hear

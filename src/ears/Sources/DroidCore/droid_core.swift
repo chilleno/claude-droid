@@ -1446,6 +1446,12 @@ public protocol EarsCoreProtocol: AnyObject, Sendable {
      */
     func transcribed(job: UInt64, text: String, frontApp: String?, now: Double)  -> [EarsEffect]
     
+    /**
+     * The translator is done: the translation, or nothing when the words were not in the
+     * language to translate from or it could not be done.
+     */
+    func translated(job: UInt64, text: String?, frontApp: String?, now: Double)  -> [EarsEffect]
+    
 }
 /**
  * The ears' decisions: the recording machine, with the settings file, the history and the
@@ -1788,6 +1794,23 @@ open func transcribed(job: UInt64, text: String, frontApp: String?, now: Double)
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(job),
         FfiConverterString.lower(text),
+        FfiConverterOptionString.lower(frontApp),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The translator is done: the translation, or nothing when the words were not in the
+     * language to translate from or it could not be done.
+     */
+open func translated(job: UInt64, text: String?, frontApp: String?, now: Double) -> [EarsEffect]  {
+    return try!  FfiConverterSequenceTypeEarsEffect.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_earscore_translated(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(job),
+        FfiConverterOptionString.lower(text),
         FfiConverterOptionString.lower(frontApp),
         FfiConverterDouble.lower(now),uniffiCallStatus
     )
@@ -4592,6 +4615,12 @@ public enum EarsEffect: Equatable, Hashable {
     case transcribe(job: UInt64, samples: [Float]
     )
     /**
+     * Put `text` from one language into another (two-letter codes) and answer with
+     * `translated(job, …)`: the translation, or nothing when the text is not in `from`.
+     */
+    case translate(job: UInt64, text: String, from: String, to: String
+    )
+    /**
      * Silence the Mac's sound or pause what plays (`on`), or undo exactly that.
      */
     case quietSound(on: Bool, how: QuietHow
@@ -4673,32 +4702,35 @@ public struct FfiConverterTypeEarsEffect: FfiConverterRustBuffer {
         case 7: return .transcribe(job: try FfiConverterUInt64.read(from: &buf), samples: try FfiConverterSequenceFloat.read(from: &buf)
         )
         
-        case 8: return .quietSound(on: try FfiConverterBool.read(from: &buf), how: try FfiConverterTypeQuietHow.read(from: &buf)
+        case 8: return .translate(job: try FfiConverterUInt64.read(from: &buf), text: try FfiConverterString.read(from: &buf), from: try FfiConverterString.read(from: &buf), to: try FfiConverterString.read(from: &buf)
         )
         
-        case 9: return .copy(text: try FfiConverterString.read(from: &buf)
+        case 9: return .quietSound(on: try FfiConverterBool.read(from: &buf), how: try FfiConverterTypeQuietHow.read(from: &buf)
         )
         
-        case 10: return .paste(text: try FfiConverterString.read(from: &buf), app: try FfiConverterString.read(from: &buf), known: try FfiConverterBool.read(from: &buf)
+        case 10: return .copy(text: try FfiConverterString.read(from: &buf)
         )
         
-        case 11: return .runHandler(job: try FfiConverterUInt64.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        case 11: return .paste(text: try FfiConverterString.read(from: &buf), app: try FfiConverterString.read(from: &buf), known: try FfiConverterBool.read(from: &buf)
         )
         
-        case 12: return .captured(text: try FfiConverterString.read(from: &buf)
+        case 12: return .runHandler(job: try FfiConverterUInt64.read(from: &buf), text: try FfiConverterString.read(from: &buf)
         )
         
-        case 13: return .historyChanged
-        
-        case 14: return .applyKey(name: try FfiConverterString.read(from: &buf)
+        case 13: return .captured(text: try FfiConverterString.read(from: &buf)
         )
         
-        case 15: return .applyModel(id: try FfiConverterString.read(from: &buf)
+        case 14: return .historyChanged
+        
+        case 15: return .applyKey(name: try FfiConverterString.read(from: &buf)
         )
         
-        case 16: return .settingsChanged
+        case 16: return .applyModel(id: try FfiConverterString.read(from: &buf)
+        )
         
-        case 17: return .log(line: try FfiConverterString.read(from: &buf)
+        case 17: return .settingsChanged
+        
+        case 18: return .log(line: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -4746,55 +4778,63 @@ public struct FfiConverterTypeEarsEffect: FfiConverterRustBuffer {
             FfiConverterSequenceFloat.write(samples, into: &buf)
             
         
-        case let .quietSound(on,how):
+        case let .translate(job,text,from,to):
             writeInt(&buf, Int32(8))
+            FfiConverterUInt64.write(job, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            FfiConverterString.write(from, into: &buf)
+            FfiConverterString.write(to, into: &buf)
+            
+        
+        case let .quietSound(on,how):
+            writeInt(&buf, Int32(9))
             FfiConverterBool.write(on, into: &buf)
             FfiConverterTypeQuietHow.write(how, into: &buf)
             
         
         case let .copy(text):
-            writeInt(&buf, Int32(9))
+            writeInt(&buf, Int32(10))
             FfiConverterString.write(text, into: &buf)
             
         
         case let .paste(text,app,known):
-            writeInt(&buf, Int32(10))
+            writeInt(&buf, Int32(11))
             FfiConverterString.write(text, into: &buf)
             FfiConverterString.write(app, into: &buf)
             FfiConverterBool.write(known, into: &buf)
             
         
         case let .runHandler(job,text):
-            writeInt(&buf, Int32(11))
+            writeInt(&buf, Int32(12))
             FfiConverterUInt64.write(job, into: &buf)
             FfiConverterString.write(text, into: &buf)
             
         
         case let .captured(text):
-            writeInt(&buf, Int32(12))
+            writeInt(&buf, Int32(13))
             FfiConverterString.write(text, into: &buf)
             
         
         case .historyChanged:
-            writeInt(&buf, Int32(13))
+            writeInt(&buf, Int32(14))
         
         
         case let .applyKey(name):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(15))
             FfiConverterString.write(name, into: &buf)
             
         
         case let .applyModel(id):
-            writeInt(&buf, Int32(15))
+            writeInt(&buf, Int32(16))
             FfiConverterString.write(id, into: &buf)
             
         
         case .settingsChanged:
-            writeInt(&buf, Int32(16))
+            writeInt(&buf, Int32(17))
         
         
         case let .log(line):
-            writeInt(&buf, Int32(17))
+            writeInt(&buf, Int32(18))
             FfiConverterString.write(line, into: &buf)
             
         }
@@ -5944,6 +5984,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_earscore_transcribed() != 8915) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_earscore_translated() != 60324) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_historyfile_add() != 12277) {

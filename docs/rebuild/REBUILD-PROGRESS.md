@@ -278,4 +278,18 @@ real Esc to the app in front and has not been run since the baseline.
   wrote the file; `asks.log` said "allowed in Droid Ears". **Still not checked:** a real
   question — the non-interactive mode has no question tool, and an interactive session
   stops at "do you trust this folder?", which was not accepted for the user.
+- **2026-12-01 — translate before pasting (0.9.19).** `ears_translate` (off, es-en, en-es),
+  with the Mac's own translator; no model is downloaded by the app. In the core the final
+  text waits for the translation (116 tests). **Found the hard way:** the same call
+  worked in every small test program and answered "Unable to Translate" in the app. The
+  cause is the system kit a program is marked with: the package build writes "14.0" (the
+  oldest macOS it runs on), and the translator serves only programs marked 26.4 or newer.
+  Shown by changing nothing but that mark on one file: 14, 15 and 26.0 refused; 26.4 and
+  27 served. So translating lives in a helper, `ears-translate`, which `droidctl` marks
+  with the kit it was built with; the app keeps its mark. **Checked** through the
+  installed app (`translate` verb, which goes the same way a dictation does): Spanish to
+  English in 0.7 to 1.1 s, English left as it is, "ok" left as it is, English to Spanish;
+  the setting is saved and taken up by the running app. **Not checked:** a spoken
+  dictation from start to paste (nobody could speak into the microphone), a Mac that has
+  not downloaded the languages, macOS older than 26.4, and a Mac built with another kit.
 

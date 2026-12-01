@@ -67,6 +67,15 @@ https://ADDRESS` sets it on this Mac, and an image made after that has the addre
 in. `droidctl app dmg` writes the feed file, `latest.txt`, beside the image; fill in where
 the image can be downloaded and put the file at that address.
 
+**Say it in one language, paste it in another.** *Settings › Dictation › Translate before
+pasting* puts what you say in Spanish into English before it is pasted (or the other way
+round). What you say in the target language is left as it is. The Mac's own translator does
+it, on the Mac, for free: nothing is sent anywhere and no model is downloaded by the app. It
+adds about a second. Needs macOS 26.4 or later; the Mac may have to download the two
+languages once (System Settings › General › Language & Region › Translation Languages).
+Your replacements apply before and after, so a term the translator keeps getting wrong can
+be put right there. The history keeps the translation.
+
 **Claude Code, wherever it is.** *Settings › General › Claude Code* shows where the `claude`
 program was found and every Claude Code profile on the Mac, each with *Connect* (adds the
 plugin, from inside the app) or "plugin connected". A profile is a folder Claude Code is

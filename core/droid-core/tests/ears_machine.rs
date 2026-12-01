@@ -627,3 +627,60 @@ fn settings_that_change_while_running() {
     s.escape();
     assert!(s.take().contains(&Effect::QuietSound { on: false, how: Quiet::Pause }), "undone the way it was done");
 }
+
+#[test]
+fn what_was_said_is_translated_before_it_is_pasted() {
+    let translate = Some(Translation { from: "es".into(), to: "en".into() });
+    let mut s = Sim::with(Config { names: vec!["claudito".into()], translate: translate.clone(), ..Config::default() },
+                          Replacements::parse("clod => Claude\npush the changes => push"));
+    let job = s.dictate(1.0);
+    s.answer(job, "hola clod, sube los cambios", Some("com.apple.Terminal"));
+    let effects = s.take();
+    // The misheard word is put right first; the translator gets that, and nothing is pasted yet.
+    let asked: Vec<&Effect> = effects.iter().filter(|e| matches!(e, Effect::Translate { .. })).collect();
+    let Effect::Translate { job: translating, text, from, to } = asked[0] else { panic!("no translation asked for in {effects:?}") };
+    assert_eq!((text.as_str(), from.as_str(), to.as_str()), ("hola Claude, sube los cambios", "es", "en"));
+    assert!(has(&effects, &Effect::ShowBox { text: "hola Claude, sube los cambios".into(), dim: false }), "the box shows what was said meanwhile");
+    assert!(pastes(&effects).is_empty() && !effects.iter().any(|e| matches!(e, Effect::Remember { .. })));
+    assert_ne!(s.m.phase(), Phase::Idle);
+    // The translation comes back: replacements once more, then history, clipboard and paste.
+    let e = s.m.translated(*translating, Some("hello Claude, push the changes"), Some("com.apple.Terminal"), s.now);
+    s.add(e);
+    let effects = s.take();
+    assert_eq!(pastes(&effects), vec![&Effect::Paste { text: "hello Claude, push".into(), app: "com.apple.Terminal".into(), known: true }]);
+    assert!(has(&effects, &Effect::Remember { text: "hello Claude, push".into() }));
+    assert!(logs(&effects).contains(&">>> SAID: hola Claude, sube los cambios".to_string()));
+    assert_eq!(s.m.phase(), Phase::Idle);
+    // The same answer twice does nothing more.
+    assert!(s.m.translated(*translating, Some("again"), None, s.now).is_empty());
+
+    // Not in the language to translate from (the shell answers with nothing): pasted as said.
+    let job = s.dictate(1.0);
+    s.answer(job, "push the changes", Some("com.apple.Terminal"));
+    let effects = s.take();
+    let Some(Effect::Translate { job: translating, .. }) = effects.iter().find(|e| matches!(e, Effect::Translate { .. })) else { panic!() };
+    let e = s.m.translated(*translating, None, Some("com.apple.Terminal"), s.now);
+    s.add(e);
+    assert_eq!(pastes(&s.take()), vec![&Effect::Paste { text: "push".into(), app: "com.apple.Terminal".into(), known: true }]);
+
+    // Nothing understood: no translator is asked.
+    let job = s.dictate(1.0);
+    s.answer(job, "", Some("com.apple.Terminal"));
+    assert!(!s.take().iter().any(|e| matches!(e, Effect::Translate { .. })));
+
+    // Switched off: straight to the paste, as before.
+    let mut off = Sim::key();
+    let job = off.dictate(1.0);
+    off.answer(job, "hola", Some("com.apple.Terminal"));
+    let effects = off.take();
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Translate { .. })));
+    assert_eq!(pastes(&effects).len(), 1);
+}
+
+#[test]
+fn the_translation_setting_is_two_languages_or_nothing() {
+    assert_eq!(Translation::of("es-en"), Some(Translation { from: "es".into(), to: "en".into() }));
+    assert_eq!(Translation::of("en-es").map(|t| t.word()), Some("en-es".to_string()));
+    for none in ["off", "", "es", "es-es", "ES-en", "spanish-english", "es-en-fr", "e1-en"] { assert_eq!(Translation::of(none), None, "{none}") }
+}
+

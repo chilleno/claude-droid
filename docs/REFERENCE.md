@@ -334,6 +334,16 @@ key / "Claudito"  →  record (16 kHz)  →  Parakeet v3  →  text  →  droidc
   places and the folders of Node version managers; `claude_program` in the settings file
   overrides that. Profiles: `~/.claude`, the folders `~/.claude-*` that hold Claude Code's
   own files, and those listed in `claude_profiles` (separated by ":").
+- **Translating** (`ears_translate`: off, es-en, en-es): the core holds the final text
+  back (name removed, replacements applied), asks the shell to translate, and goes on with
+  what comes back — or with the words as said when they are not in the language to
+  translate from. The work is done by `ears-translate`, a small program beside the app's
+  own, with the Mac's Translation framework. It is a program of its own because the
+  framework refuses a caller marked as built with a system kit older than 26.4 ("Unable to
+  Translate"), and the package build marks everything with the oldest macOS it runs on
+  (14). `droidctl` re-marks the helper with the kit it was built with (`vtool`); the app
+  keeps its mark, which also decides how the system draws it. Try it:
+  `"Droid Ears" translate es en 'hola'`.
 - **When a question does not show at the top of the screen**: `~/.droid-depot/asks.log` has
   one line per ask with how it ended. No line at all means the hook did not run: the
   session was opened before the plugin was added or updated (start a new one, or run

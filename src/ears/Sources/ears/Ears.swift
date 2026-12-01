@@ -211,6 +211,16 @@ final class Ears {
                         self.apply(self.core.transcribed(job: job, text: text, frontApp: front, now: self.now))
                     }
                 }
+            case .translate(let job, let text, let from, let to):
+                // The Mac's own translator; nothing comes back when the words are not in
+                // the language to translate from, and they are then pasted as said.
+                Task {
+                    let translation = await Translator.translate(text, from: from, to: to)
+                    await MainActor.run {
+                        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                        self.apply(self.core.translated(job: job, text: translation, frontApp: front, now: self.now))
+                    }
+                }
             case .quietSound(let on, let how):
                 quietToken += 1
                 if on { quiet(how) } else { resumeMedia() }
