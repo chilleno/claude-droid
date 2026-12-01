@@ -11,6 +11,79 @@ pub const EVENTS: &[&str] = &[
     "agent-start", "agent-done", "compact", "working", "listening", "heard", "unheard",
 ];
 
+/// The reactions the Mac itself can play as a sound when no droid is there to do it. The
+/// three that belong to dictation are left out — a beep while the microphone is open would
+/// be recorded — and so is "connect", which is about the droid.
+pub const MAC_EVENTS: &[&str] = &[
+    "done", "yes", "no", "permission", "question", "idle", "hello", "goodbye", "prompt", "error",
+    "agent-start", "agent-done", "compact", "working",
+];
+
+/// What the Mac plays unless told otherwise: Claude has finished, or is waiting for you.
+/// What happens while Claude works is fun from a droid and noise from a laptop.
+pub const MAC_DEFAULT: &[&str] = &["done", "yes", "no", "permission", "question", "idle"];
+
+/// What this Mac does itself for a reaction: a sound when no droid took it, and a small
+/// droid that looks out of the top of the screen (the notch, where there is one).
+pub struct MacSounds {
+    /// `mac_sounds`: the sound.
+    pub on: bool,
+    /// `mac_notch`: the droid at the top of the screen.
+    pub notch: bool,
+    pub events: Vec<String>,
+}
+
+/// What the Mac does for one reaction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MacReaction {
+    pub sound: bool,
+    pub notch: bool,
+}
+
+impl MacSounds {
+    /// `mac_sounds` on|off (on unless set), `mac_events` a list; never set: the default list.
+    /// A list that was set and is empty means "none".
+    pub fn read(settings: &Settings) -> Self {
+        Self {
+            on: settings.get_or("mac_sounds", "on") == "on",
+            notch: settings.get_or("mac_notch", "on") == "on",
+            events: mac_events(settings.get("mac_events").as_deref()),
+        }
+    }
+    pub fn wants(&self, event: &str) -> bool { self.on && self.events.iter().any(|e| e == event) }
+
+    /// What to do on the Mac for a reaction that did or did not reach a droid. The sound is
+    /// only for when no droid made one. The droid at the top of the screen shows either way:
+    /// it is seen, not heard. "working" comes many times a minute and never shows there.
+    pub fn reaction(&self, event: &str, reached_droid: bool) -> MacReaction {
+        let chosen = self.events.iter().any(|e| e == event);
+        MacReaction { sound: self.on && chosen && !reached_droid, notch: self.notch && chosen && event != "working" }
+    }
+}
+
+/// The events in a `mac_events` setting; never set: the default list. What the Mac has no
+/// sound for is dropped.
+pub fn mac_events(setting: Option<&str>) -> Vec<String> {
+    match setting {
+        Some(list) => list.split(',').filter(|e| MAC_EVENTS.contains(e)).map(String::from).collect(),
+        None => MAC_DEFAULT.iter().map(|e| e.to_string()).collect(),
+    }
+}
+
+/// The `mac_events` list after one event is switched on or off, in the order of
+/// [`MAC_EVENTS`]. None for an event the Mac has no sound for.
+pub fn mac_events_after(events: &[String], event: &str, on: bool) -> Option<Vec<String>> {
+    if !MAC_EVENTS.contains(&event) { return None }
+    Some(MAC_EVENTS.iter().filter(|e| if **e == event { on } else { events.iter().any(|have| have == *e) })
+        .map(|e| e.to_string()).collect())
+}
+
+/// True when an answer of the droid server means a droid took the reaction: there was an
+/// answer, and it does not say that no droid is connected.
+pub fn reached_a_droid(answer: Option<&str>) -> bool {
+    answer.is_some_and(|text| !text.contains(r#""connected":false"#))
+}
+
 /// Something to ask of the droid server.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -169,6 +242,58 @@ mod tests {
         Hook { name, input, voice_run: false, server_up: true, blocked: false }
     }
     fn notify(event: &str) -> Vec<Action> { vec![Action::Notify(event.into())] }
+
+    #[test]
+    fn the_mac_plays_finished_and_needs_you_unless_told_otherwise() {
+        let dir = std::env::temp_dir().join(format!("droid-core-mac-sounds-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config");
+        let _ = std::fs::remove_file(&file);
+        let settings = Settings::new(file);
+        // Nothing set: on, with the default list.
+        let mac = MacSounds::read(&settings);
+        for event in ["done", "yes", "no", "permission", "question", "idle"] { assert!(mac.wants(event), "{event}") }
+        for event in ["working", "prompt", "agent-start", "compact", "error", "listening", "nonsense"] { assert!(!mac.wants(event), "{event}") }
+        // A list that was set is taken as it is; what the Mac has no sound for is dropped.
+        settings.set("mac_events", "error,listening,working,made-up").unwrap();
+        let mac = MacSounds::read(&settings);
+        assert_eq!(mac.events, vec!["error", "working"]);
+        assert!(mac.wants("working") && !mac.wants("done"));
+        // Set and empty: none at all.
+        settings.set("mac_events", "").unwrap();
+        assert!(!MacSounds::read(&settings).wants("done"));
+        // The switch for all of them.
+        settings.set("mac_events", "done,working").unwrap();
+        // With a droid: no sound from the Mac, but the droid at the top of the screen shows.
+        let mac = MacSounds::read(&settings);
+        assert_eq!(mac.reaction("done", true), MacReaction { sound: false, notch: true });
+        assert_eq!(mac.reaction("done", false), MacReaction { sound: true, notch: true });
+        assert_eq!(mac.reaction("working", false), MacReaction { sound: true, notch: false });
+        assert_eq!(mac.reaction("error", false), MacReaction { sound: false, notch: false });
+        settings.set("mac_sounds", "off").unwrap();
+        assert!(!MacSounds::read(&settings).wants("done"));
+        assert_eq!(MacSounds::read(&settings).reaction("done", false), MacReaction { sound: false, notch: true });
+        settings.set("mac_notch", "off").unwrap();
+        assert_eq!(MacSounds::read(&settings).reaction("done", false), MacReaction { sound: false, notch: false });
+    }
+
+    #[test]
+    fn switching_one_mac_sound_keeps_the_others_and_their_order() {
+        let have: Vec<String> = ["question", "done"].iter().map(|e| e.to_string()).collect();
+        assert_eq!(mac_events_after(&have, "error", true).unwrap(), vec!["done", "question", "error"]);
+        assert_eq!(mac_events_after(&have, "done", false).unwrap(), vec!["question"]);
+        assert_eq!(mac_events_after(&have, "done", true).unwrap(), vec!["done", "question"]);
+        assert_eq!(mac_events_after(&have, "listening", true), None);
+        assert_eq!(mac_events_after(&have, "nonsense", true), None);
+    }
+
+    #[test]
+    fn a_reaction_reached_a_droid_only_when_one_is_connected() {
+        assert!(reached_a_droid(Some(r#"{"ok":true,"event":"done"}"#)));
+        assert!(reached_a_droid(Some(r#"{"ok":true,"skipped":"cooldown"}"#)));
+        assert!(!reached_a_droid(Some(r#"{"connected":false,"error":"droid not connected: turn it on, with its remote off","ok":false}"#)));
+        assert!(!reached_a_droid(None));
+    }
 
     /// tests/data/reply-classes.json holds what droidctl's Bash classifier answered (0.8.7).
     #[test]

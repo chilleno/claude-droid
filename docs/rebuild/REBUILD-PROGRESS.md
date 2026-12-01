@@ -201,4 +201,17 @@ real Esc to the app in front and has not been run since the baseline.
   changed the builder's own Claude Code setup), a Mac without Claude Code, and a first
   install on another Mac. The paths in the app's main program are the speech library's
   build machine's (`/Users/runner`), not the builder's.
+- **2026-12-01 — the Mac reacts itself (0.9.15).** A reaction that reaches no droid becomes
+  a sound from the Mac, and a small droid looks out of the top of the screen for it. The
+  core decides (`MacSounds` in `hooks.rs`: which reactions, sound only when no droid took
+  it, the droid on screen either way); the hook writes one line per reaction into
+  `mac-sounds.queue`, and the app, which looks ten times a second, does it. No droid
+  service and no Bluetooth are involved. The sounds are made in `MacReactions.swift` from
+  sine tones that glide; the droid on screen is the one of the app's icon. Default: only
+  "finished" and "needs you". Settings › Droid has the section *On this Mac*. 109 core
+  tests, 29 pictures. **Checked:** through the real hook on the installed app — a reaction
+  not chosen wrote nothing; "done" and "question" were taken by the app within a second
+  (sound and droid); with the sound switched off only the droid. **Not checked:** how the
+  sounds sound and how the droid looks on screen (nobody but the user can), a screen
+  without a notch, and the case with a droid connected.
 

@@ -892,6 +892,9 @@ droidctl — control a Droid Depot droid
   droidctl mute EVENT           switch one reaction off (unmute EVENT brings it back;
                                 "working" mutes the animation while Claude works)
   droidctl config [notifications|autostart|yesno|working|voice_banner|voice_speak on|off]
+  droidctl config mac_sounds on|off     with no droid connected, this Mac plays a sound of its own
+  droidctl config mac_notch on|off      a small droid looks out of the top of the screen
+                                (which reactions: Droid Ears > Settings > Droid > On this Mac)
 
   droidctl ears start           dictation for Claude: hold a key (or say the droid's name), speak,
                                 watch the words in a small box; the text is typed into the

@@ -35,6 +35,13 @@ final class Ears {
     /// The first-run setup window, and what it needs from the ears while it is open.
     var setup: SetupWindow?
     var settingsWindow: SettingsWindow?
+    /// The Mac's own reactions when Claude finishes or needs you. No beep while recording:
+    /// the microphone would hear it.
+    lazy var macReactions: MacReactions = {
+        let reactions = MacReactions(dataHome: dataHome)
+        reactions.maySound = { [unowned self] in phase == .idle }
+        return reactions
+    }()
     var started = false
     var onLevel: ((Double) -> Void)?
     /// Takes a finished transcription instead of pasting it (the setup window's try-out).
@@ -134,6 +141,8 @@ final class Ears {
             let can = !(setup?.isVisible == true && !speechModel.installed)
             if can != canTranscribe { canTranscribe = can; core.setCanTranscribe(on: can) }
             apply(core.tick(now: now))
+            // What the plugin's hook left for this Mac: a sound, the droid at the top of the screen.
+            if appMode { macReactions.poll() }
         }
         tick.resume()
         // Give the model's memory back after a quiet while — unless the name must be spotted,

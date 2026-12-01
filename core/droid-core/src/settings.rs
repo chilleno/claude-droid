@@ -20,6 +20,8 @@ pub const SWITCHES: &[Switch] = &[
     Switch { key: "autostart", default_on: true, about: "server starts when a Claude session starts" },
     Switch { key: "yesno", default_on: true, about: "a reply that starts with yes / no runs notify-yes / notify-no" },
     Switch { key: "working", default_on: true, about: "droid looks around and beeps while Claude is working" },
+    Switch { key: "mac_sounds", default_on: true, about: "with no droid connected, this Mac plays a sound for the reactions chosen in Settings" },
+    Switch { key: "mac_notch", default_on: true, about: "a small droid looks out of the top of the screen for the reactions chosen in Settings" },
     Switch { key: "voice_banner", default_on: true, about: "Claude's answer to a spoken instruction as a Mac notification" },
     Switch { key: "voice_speak", default_on: false, about: "the Mac reads Claude's answer aloud" },
     Switch { key: "updates", default_on: true, about: "Droid Ears looks once a day for a newer version" },

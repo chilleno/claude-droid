@@ -716,6 +716,22 @@ RustBuffer uniffi_droid_core_fn_func_core_version(RustCallStatus *_Nonnull out_s
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_EVENTS_AFTER
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_EVENTS_AFTER
+RustBuffer uniffi_droid_core_fn_func_mac_events_after(RustBuffer setting, RustBuffer event, int8_t on, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_EVENTS_ON
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_EVENTS_ON
+RustBuffer uniffi_droid_core_fn_func_mac_events_on(RustBuffer setting, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_SOUND_EVENTS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_SOUND_EVENTS
+RustBuffer uniffi_droid_core_fn_func_mac_sound_events(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MUTED_AFTER
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MUTED_AFTER
 RustBuffer uniffi_droid_core_fn_func_muted_after(RustBuffer muted, RustBuffer event, int8_t mute, RustCallStatus *_Nonnull out_status
@@ -1031,6 +1047,24 @@ void ffi_droid_core_rust_future_complete_void(uint64_t handle, RustCallStatus *_
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_CORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_CORE_VERSION
 uint16_t uniffi_droid_core_checksum_func_core_version(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_MAC_EVENTS_AFTER
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_MAC_EVENTS_AFTER
+uint16_t uniffi_droid_core_checksum_func_mac_events_after(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_MAC_EVENTS_ON
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_MAC_EVENTS_ON
+uint16_t uniffi_droid_core_checksum_func_mac_events_on(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_MAC_SOUND_EVENTS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_MAC_SOUND_EVENTS
+uint16_t uniffi_droid_core_checksum_func_mac_sound_events(void
     
 );
 #endif

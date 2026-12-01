@@ -5082,6 +5082,40 @@ public func coreVersion() -> String  {
 })
 }
 /**
+ * The `mac_events` setting after one event is switched on or off.
+ */
+public func macEventsAfter(setting: String?, event: String, on: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_mac_events_after(
+        FfiConverterOptionString.lower(setting),
+        FfiConverterString.lower(event),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+})
+}
+/**
+ * The ones switched on: `setting` is the `mac_events` setting, None when it was never set.
+ */
+public func macEventsOn(setting: String?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_mac_events_on(
+        FfiConverterOptionString.lower(setting),uniffiCallStatus
+    )
+})
+}
+/**
+ * The reactions this Mac can play as a sound when no droid is connected.
+ */
+public func macSoundEvents() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_mac_sound_events(uniffiCallStatus
+    )
+})
+}
+/**
  * The `muted` setting after one event is muted or let through again. An event that does
  * not exist changes nothing.
  */
@@ -5220,6 +5254,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_droid_core_checksum_func_core_version() != 18751) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_mac_events_after() != 12107) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_mac_events_on() != 39478) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_mac_sound_events() != 40120) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_muted_after() != 26921) {

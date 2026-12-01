@@ -49,6 +49,9 @@ struct RuleRow: Identifiable, Equatable {
     var on: [String: Bool] = [:]
     var events: [String] = []
     var muted: Set<String> = []
+    /// The reactions this Mac has a sound for, and the ones switched on.
+    var macEvents: [String] = []
+    var macOn: Set<String> = []
 
     // Replacements
     var rules: [RuleRow] = []
@@ -62,6 +65,8 @@ struct RuleRow: Identifiable, Equatable {
     @ObservationIgnored var onUpdatePlugin: () -> Void = {}
     @ObservationIgnored var onChangeModel: () -> Void = {}
     @ObservationIgnored var onMute: (String, Bool) -> Void = { _, _ in }
+    @ObservationIgnored var onMacEvent: (String, Bool) -> Void = { _, _ in }
+    @ObservationIgnored var onTryMac: (String) -> Void = { _ in }
     @ObservationIgnored var onSaveRules: () -> Void = {}
     @ObservationIgnored var onRevertRules: () -> Void = {}
 }
@@ -209,6 +214,29 @@ struct SettingsView: View {
                 Text("Untick the ones you do not want. What the droid does for each is a macro named notify- and the event, in Droid Controls.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } header: { Text("Reactions") }
+            Section {
+                Toggle("Play a sound when no droid is connected", isOn: Binding(
+                    get: { model.on["mac_sounds"] ?? true },
+                    set: { model.on["mac_sounds"] = $0; model.onSet("mac_sounds", $0 ? "on" : "off") }))
+                Toggle("Show a small droid at the top of the screen", isOn: Binding(
+                    get: { model.on["mac_notch"] ?? true },
+                    set: { model.on["mac_notch"] = $0; model.onSet("mac_notch", $0 ? "on" : "off") }))
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
+                    ForEach(model.macEvents, id: \.self) { event in
+                        HStack(spacing: 4) {
+                            Toggle(event, isOn: Binding(get: { model.macOn.contains(event) }, set: { model.onMacEvent(event, $0) }))
+                                .toggleStyle(.checkbox)
+                            Button { model.onTryMac(event) } label: { Image(systemName: "play.circle") }
+                                .buttonStyle(.borderless)
+                                .help("hear and see this one")
+                                .accessibilityLabel(Text("try \(event)"))
+                        }
+                    }
+                }
+                .disabled(model.on["notifications"] == false || (model.on["mac_sounds"] == false && model.on["mac_notch"] == false))
+                Text("For the ticked ones this Mac reacts by itself. The sound plays only while no droid is connected — with a droid, the droid makes it. What happens while Claude works is left unticked: fun from a droid, noise from a laptop.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } header: { Text("On this Mac") }
         }
         .formStyle(.grouped)
     }
@@ -309,6 +337,14 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             _ = file.set(key: "muted", value: list)
             model.muted = Set(list.split(separator: ",").map(String.init))
         }
+        model.onMacEvent = { [unowned self] event, on in
+            let list = macEventsAfter(setting: file.get(key: "mac_events"), event: event, on: on)
+            _ = file.set(key: "mac_events", value: list)
+            model.macOn = Set(list.split(separator: ",").map(String.init))
+        }
+        model.onTryMac = { [unowned self] event in
+            ears.macReactions.demo(event, sound: model.on["mac_sounds"] ?? true, notch: model.on["mac_notch"] ?? true)
+        }
         model.onSaveRules = { [unowned self] in saveRules() }
         model.onRevertRules = { [unowned self] in loadRules() }
     }
@@ -358,6 +394,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.on = on
         model.events = reactionEvents()
         model.muted = Set((all["muted"] ?? "").split(separator: ",").map(String.init))
+        model.macEvents = macSoundEvents()
+        model.macOn = Set(macEventsOn(setting: all["mac_events"]))
     }
 
     /// Save one setting. The ones the ears act on at once go through the ears; the rest are

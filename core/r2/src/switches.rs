@@ -2,7 +2,7 @@
 //! They read the settings file and talk to whichever droid server answers on the port.
 
 use droid_core::droid::service::ask_running_server;
-use droid_core::hooks::{decide, muted_after, Action, Hook, Switches, EVENTS};
+use droid_core::hooks::{decide, muted_after, reached_a_droid, Action, Hook, MacReaction, MacSounds, Switches, EVENTS};
 use droid_core::settings::Settings;
 use std::io::Read;
 use std::path::PathBuf;
@@ -14,13 +14,38 @@ fn home() -> PathBuf {
 fn port() -> u16 { std::env::var("DROID_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8377) }
 fn settings() -> Settings { Settings::new(home().join("config")) }
 
+/// Hand a reaction to Droid Ears: it plays a sound of its own on this Mac (when no droid
+/// took the reaction) and lets a small droid look out of the top of the screen. One line,
+/// "seconds-since-1970 event sound|- notch|-", in a file the app looks at; the app ignores
+/// lines that are no longer fresh, so nothing happens late. A file that has grown big has
+/// no app reading it and is started afresh.
+fn tell_the_mac(event: &str, what: MacReaction) {
+    if !what.sound && !what.notch { return }
+    use std::io::Write;
+    let file = home().join("mac-sounds.queue");
+    if std::fs::metadata(&file).is_ok_and(|m| m.len() > 4096) { let _ = std::fs::remove_file(&file); }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    if let Ok(mut queue) = std::fs::OpenOptions::new().create(true).append(true).open(&file) {
+        let _ = writeln!(queue, "{now:.3} {event} {} {}", if what.sound { "sound" } else { "-" }, if what.notch { "notch" } else { "-" });
+    }
+}
+
 /// Send what was decided. Prints START when a server should be started (the caller does it).
+/// A reaction that reaches no droid goes to the Mac instead, when the Mac plays that one.
 fn send(actions: Vec<Action>) {
+    let mac = MacSounds::read(&settings());
     for action in actions {
         match action {
-            Action::Notify(event) => { ask_running_server(port(), &format!("/notify?event={event}")); }
+            Action::Notify(event) => {
+                let answer = ask_running_server(port(), &format!("/notify?event={event}"));
+                tell_the_mac(&event, mac.reaction(&event, reached_a_droid(answer.as_deref())));
+            }
             Action::Working { ttl, force } => {
                 ask_running_server(port(), &format!("/working?on=1&ttl={ttl}{}", if force { "&force=1" } else { "" }));
+                // The answer to "working" does not say whether a droid is there; the status does.
+                if mac.wants("working") && !reached_a_droid(ask_running_server(port(), "/status").as_deref()) {
+                    tell_the_mac("working", mac.reaction("working", false));
+                }
             }
             Action::StartServer => println!("START"),
         }
@@ -78,6 +103,9 @@ fn config(args: &[String]) {
             println!("{key}={}   ({})", value(key, if switch.default_on { "on" } else { "off" }), switch.about);
         };
         for key in ["notifications", "autostart", "yesno", "working"] { on_off(key) }
+        on_off("mac_sounds");
+        on_off("mac_notch");
+        println!("mac_events={}   (which ones; chosen in Droid Ears > Settings > Droid)", droid_core::hooks::mac_events(settings.get("mac_events").as_deref()).join(","));
         println!("ears_mode={}   (session: what you say is typed into the Claude window in front; own: a separate Claude answers)", value("ears_mode", "session"));
         println!();
         for key in ["voice_banner", "voice_speak"] { on_off(key) }
@@ -108,7 +136,7 @@ fn config(args: &[String]) {
             std::process::exit(64);
         }
     } else if !droid_core::settings::SWITCHES.iter().any(|s| s.key == key) {
-        println!("usage: droidctl config [notifications|autostart|yesno|working|voice_banner|voice_speak|updates on|off] | ears_mode session|own | update_feed https://ADDRESS|none");
+        println!("usage: droidctl config [notifications|autostart|yesno|working|mac_sounds|mac_notch|voice_banner|voice_speak|updates on|off] | ears_mode session|own | update_feed https://ADDRESS|none");
         std::process::exit(64);
     } else if !["on", "off"].contains(&argument(1)) {
         println!("usage: droidctl config {key} on|off");

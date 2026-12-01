@@ -154,6 +154,16 @@ skipped while you are driving the droid or running a macro yourself.
 Switch single reactions off with `droidctl mute EVENT` (for example `mute prompt`, `mute
 working`), all of them with `droidctl config notifications off`.
 
+**Without a droid, the Mac reacts itself.** With Droid Ears running, a reaction that reaches
+no droid becomes a short droid-like sound from the Mac, and a small droid looks out of the
+top of the screen (out of the notch, where the screen has one) to say what happened: "Claude
+has finished", "Claude has a question". With a droid connected the droid makes the sound and
+the Mac stays quiet; the small droid still shows. By default the Mac does this only when
+Claude has finished or is waiting for you — what happens while Claude works is fun from a
+droid and noise from a laptop. Choose the reactions, or switch either part off, under
+*Settings › Droid › On this Mac*; the ▶ beside each lets you hear and see it. The sounds are
+made by the app itself, from arithmetic: no recording of a real droid is in them.
+
 A macro that drives can end with **return to start** (`rt`): the droid drives its wheel moves
 backwards for the same time, so it ends about where it began. It works by time, not by
 sensors, so expect it to be close rather than exact.

@@ -155,6 +155,22 @@ private struct BoxOnGlass: View {
     }
 }
 
+/// The droid at the top of the screen, as it looks once it has come out: on a grey that
+/// stands for whatever is on the screen.
+private struct NotchOnScreen: View {
+    let model = NotchModel()
+    init(event: String) {
+        let words = NotchPanel.words(event)
+        model.title = words.title; model.detail = words.detail; model.mood = words.mood
+        model.shown = true
+    }
+    var body: some View {
+        NotchView(model: model)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Color(white: 0.5))
+    }
+}
+
 /// Every picture: its name, its size in points, and how to draw it.
 @MainActor private func allPictures() -> [(name: String, make: () -> NSBitmapImageRep?)] {
     let words: (DroidState) -> String = { state in
@@ -171,7 +187,7 @@ private struct BoxOnGlass: View {
         draw(DroidView(controls: controls, words: words), width: 860, height: 600, dark: true)
     }
     func setup(_ model: SetupModel) -> NSBitmapImageRep? { draw(SetupView(model: model), width: 560, height: 480, dark: false) }
-    func settings(_ tab: Int) -> NSBitmapImageRep? {
+    func settings(_ tab: Int, height: CGFloat? = nil) -> NSBitmapImageRep? {
         let model = SettingsModel()
         model.tab = tab
         model.version = "1.0.0"; model.feed = "https://example.org/droid-ears/latest.txt"
@@ -181,10 +197,12 @@ private struct BoxOnGlass: View {
         for item in model.switches { model.on[item.key] = item.defaultOn }
         model.events = reactionEvents()
         model.muted = ["prompt", "compact"]
+        model.macEvents = macSoundEvents()
+        model.macOn = Set(macEventsOn(setting: nil))
         model.rules = [RuleRow(id: 0, wrong: "clod", right: "Claude"), RuleRow(id: 1, wrong: "r two", right: "R2"),
                        RuleRow(id: 2, wrong: "droid depot", right: "Droid Depot")]
         model.rulesNote = "3 in use"
-        return draw(SettingsView(model: model), width: 620, height: tab == 1 ? 700 : 560, dark: false)
+        return draw(SettingsView(model: model), width: 620, height: Int(height ?? (tab == 1 ? 700 : 560)), dark: false)
     }
     func history(_ search: String, empty: Bool = false) -> NSBitmapImageRep? {
         let model = HistoryModel(history: empty ? HistoryFile.open(path: nil) : exampleHistory())
@@ -201,6 +219,9 @@ private struct BoxOnGlass: View {
             $0.text = "The droid should look left, play the happy sound and come back to the centre. Then save it as a macro called greeting, and run it once so I can see it."
             $0.height = 96; $0.countdownText = "pastes in 2.1 s — speak to go on"; $0.countdownLeft = 0.6
         }), width: 640, height: 136, dark: true) }),
+        ("notch-finished", { draw(NotchOnScreen(event: "done"), width: 420, height: 110, dark: true) }),
+        ("notch-question", { draw(NotchOnScreen(event: "question"), width: 420, height: 110, dark: true) }),
+        ("notch-no", { draw(NotchOnScreen(event: "no"), width: 420, height: 110, dark: true) }),
         ("setup-1-welcome", { setup(exampleSetup {
             $0.counter = "STEP 1 OF 7"; $0.heading = "Welcome to Droid Ears"; $0.showBack = false
             $0.body = "Speak instead of typing: hold a key (or say a name), talk, and your words are pasted where the cursor is.\n\n• Everything is understood on this Mac. No sound and no text is sent anywhere.\n• The words are only pasted. Return is never pressed for you, so nothing is sent by mistake."
@@ -240,6 +261,7 @@ private struct BoxOnGlass: View {
         ("settings-general", { settings(0) }),
         ("settings-dictation", { settings(1) }),
         ("settings-droid", { settings(2) }),
+        ("settings-droid-on-this-mac", { settings(2, height: 1150) }),
         ("settings-replacements", { settings(3) }),
         ("history", { history("") }),
         ("history-search", { history("droid") }),

@@ -57,7 +57,7 @@ import Foundation
 var arguments = Array(CommandLine.arguments.dropFirst())
 /// Started as an app (Dock, Finder, `open`): no verb on the command line.
 let appMode = Bundle.main.bundlePath.hasSuffix(".app")
-    && !arguments.contains { ["run", "file", "type", "check", "pictures", "box"].contains($0) }
+    && !arguments.contains { ["run", "file", "type", "check", "pictures", "box", "react"].contains($0) }
 /// Where the config, history and log live (shared with droidctl).
 let dataHome = ProcessInfo.processInfo.environment["DROID_HOME"] ?? NSHomeDirectory() + "/.droid-depot"
 /// App mode: open the first-run setup (asked for with --setup, or a permission is still missing).
@@ -153,8 +153,8 @@ func option(_ name: String) -> String? {
 
 // MARK: main
 
-guard let verb = arguments.first, ["run", "file", "type", "check", "pictures", "box"].contains(verb) else {
-    print("usage: ears run [--key NAME] [--mode hold|toggle|hybrid] [--names A,B] --handler PATH [--port N] [--replacements FILE] [--print-only] | ears file PATH... | ears type TEXT | ears check | ears box [SECONDS]")
+guard let verb = arguments.first, ["run", "file", "type", "check", "pictures", "box", "react"].contains(verb) else {
+    print("usage: ears run [--key NAME] [--mode hold|toggle|hybrid] [--names A,B] --handler PATH [--port N] [--replacements FILE] [--print-only] | ears file PATH... | ears type TEXT | ears check | ears box [SECONDS] | ears react EVENT")
     exit(64)
 }
 
@@ -218,6 +218,21 @@ case "box":
             if part > 0.5 { box.show(words.joined(separator: " ")); box.countdown((1 - part) * seconds, of: seconds / 2) }
         }
         RunLoop.main.add(timer, forMode: .common)
+        app.run()
+    }
+
+case "react":
+    // ears react EVENT [--no-sound] [--no-notch]: what this Mac does for a reaction, to hear
+    // and see it. Nothing is asked of Claude or of a droid.
+    let event = arguments.dropFirst().first ?? "done"
+    MainActor.assumeIsolated {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let reactions = MacReactions(dataHome: dataHome)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            reactions.demo(event, sound: !arguments.contains("--no-sound"), notch: !arguments.contains("--no-notch"))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.6) { exit(0) }
         app.run()
     }
 

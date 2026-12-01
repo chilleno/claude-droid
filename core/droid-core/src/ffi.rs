@@ -84,6 +84,21 @@ pub fn setting_switches() -> Vec<SettingSwitch> {
 #[uniffi::export]
 pub fn reaction_events() -> Vec<String> { crate::hooks::EVENTS.iter().map(|e| e.to_string()).collect() }
 
+/// The reactions this Mac can play as a sound when no droid is connected.
+#[uniffi::export]
+pub fn mac_sound_events() -> Vec<String> { crate::hooks::MAC_EVENTS.iter().map(|e| e.to_string()).collect() }
+
+/// The ones switched on: `setting` is the `mac_events` setting, None when it was never set.
+#[uniffi::export]
+pub fn mac_events_on(setting: Option<String>) -> Vec<String> { crate::hooks::mac_events(setting.as_deref()) }
+
+/// The `mac_events` setting after one event is switched on or off.
+#[uniffi::export]
+pub fn mac_events_after(setting: Option<String>, event: String, on: bool) -> String {
+    let now = crate::hooks::mac_events(setting.as_deref());
+    crate::hooks::mac_events_after(&now, &event, on).unwrap_or(now).join(",")
+}
+
 /// The `muted` setting after one event is muted or let through again. An event that does
 /// not exist changes nothing.
 #[uniffi::export]
