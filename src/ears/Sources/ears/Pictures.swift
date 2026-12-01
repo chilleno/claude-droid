@@ -155,6 +155,28 @@ private struct BoxOnGlass: View {
     }
 }
 
+/// A question of Claude's (or a permission) as the panel at the top of the screen shows it.
+@MainActor private func exampleAsk(permission: Bool = false, _ change: (AskModel) -> Void = { _ in }) -> AskModel {
+    let model = AskModel()
+    model.item = permission
+        ? AskItem(id: "p", kind: .permission, pid: 0, place: "shop", questions: [], tool: "Bash", detail: "npm run build && rsync -a dist/ deploy@example.org:/var/www/shop/")
+        : AskItem(id: "q", kind: .question, pid: 0, place: "shop", questions: [
+            AskQuestion(question: "Which framework should the new checkout page use?", header: "Framework", options: [
+                AskChoice(label: "React (Recommended)", description: "What the rest of the shop is written in."),
+                AskChoice(label: "Vue", description: "Smaller, but a second framework to keep up."),
+                AskChoice(label: "Plain HTML", description: "No build step; fewer moving parts.")], multi: false),
+            AskQuestion(question: "Which checks should run before every deploy?", header: "Checks", options: [
+                AskChoice(label: "Lint", description: ""), AskChoice(label: "Tests", description: ""),
+                AskChoice(label: "Build", description: "")], multi: true)], tool: "", detail: "")
+    change(model)
+    return model
+}
+
+@MainActor private func ask(_ model: AskModel, height: Int) -> NSBitmapImageRep? {
+    draw(AskView(model: model).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color(white: 0.5)),
+         width: 560, height: height, dark: true)
+}
+
 /// The droid at the top of the screen, as it looks once it has come out: on a grey that
 /// stands for whatever is on the screen.
 private struct NotchOnScreen: View {
@@ -222,6 +244,10 @@ private struct NotchOnScreen: View {
         ("notch-finished", { draw(NotchOnScreen(event: "done"), width: 420, height: 110, dark: true) }),
         ("notch-question", { draw(NotchOnScreen(event: "question"), width: 420, height: 110, dark: true) }),
         ("notch-no", { draw(NotchOnScreen(event: "no"), width: 420, height: 110, dark: true) }),
+        ("ask-question", { ask(exampleAsk(), height: 330) }),
+        ("ask-several-choices", { ask(exampleAsk { $0.index = 1; $0.picked = ["Tests"]; $0.waiting = 2 }, height: 300) }),
+        ("ask-spoken-answer", { ask(exampleAsk { $0.heard = "Use Vue, but keep the old router for now." }, height: 430) }),
+        ("ask-permission", { ask(exampleAsk(permission: true), height: 250) }),
         ("setup-1-welcome", { setup(exampleSetup {
             $0.counter = "STEP 1 OF 7"; $0.heading = "Welcome to Droid Ears"; $0.showBack = false
             $0.body = "Speak instead of typing: hold a key (or say a name), talk, and your words are pasted where the cursor is.\n\n• Everything is understood on this Mac. No sound and no text is sent anywhere.\n• The words are only pasted. Return is never pressed for you, so nothing is sent by mistake."

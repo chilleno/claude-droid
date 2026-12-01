@@ -2746,6 +2746,223 @@ public func FfiConverterTypeSettingsFile_lift(_ handle: UInt64) throws -> Settin
 
 
 
+public struct AskChoice: Equatable, Hashable {
+    public var label: String
+    public var description: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(label: String, description: String) {
+        self.label = label
+        self.description = description
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AskChoice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAskChoice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AskChoice {
+        return
+            try AskChoice(
+                label: FfiConverterString.read(from: &buf), 
+                description: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AskChoice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterString.write(value.description, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAskChoice_lift(_ buf: RustBuffer) throws -> AskChoice {
+    return try FfiConverterTypeAskChoice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAskChoice_lower(_ value: AskChoice) -> RustBuffer {
+    return FfiConverterTypeAskChoice.lower(value)
+}
+
+
+/**
+ * Something Claude is waiting for: a question, or a permission.
+ */
+public struct AskItem: Equatable, Hashable {
+    public var id: String
+    public var kind: AskKind
+    /**
+     * The hook that waits for the answer. When that process is gone, the ask is over.
+     */
+    public var pid: UInt32
+    /**
+     * Which session asks: the name of its folder.
+     */
+    public var place: String
+    public var questions: [AskQuestion]
+    /**
+     * A permission: the tool, and what it would do.
+     */
+    public var tool: String
+    public var detail: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, kind: AskKind, 
+        /**
+         * The hook that waits for the answer. When that process is gone, the ask is over.
+         */pid: UInt32, 
+        /**
+         * Which session asks: the name of its folder.
+         */place: String, questions: [AskQuestion], 
+        /**
+         * A permission: the tool, and what it would do.
+         */tool: String, detail: String) {
+        self.id = id
+        self.kind = kind
+        self.pid = pid
+        self.place = place
+        self.questions = questions
+        self.tool = tool
+        self.detail = detail
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AskItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAskItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AskItem {
+        return
+            try AskItem(
+                id: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeAskKind.read(from: &buf), 
+                pid: FfiConverterUInt32.read(from: &buf), 
+                place: FfiConverterString.read(from: &buf), 
+                questions: FfiConverterSequenceTypeAskQuestion.read(from: &buf), 
+                tool: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AskItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeAskKind.write(value.kind, into: &buf)
+        FfiConverterUInt32.write(value.pid, into: &buf)
+        FfiConverterString.write(value.place, into: &buf)
+        FfiConverterSequenceTypeAskQuestion.write(value.questions, into: &buf)
+        FfiConverterString.write(value.tool, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAskItem_lift(_ buf: RustBuffer) throws -> AskItem {
+    return try FfiConverterTypeAskItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAskItem_lower(_ value: AskItem) -> RustBuffer {
+    return FfiConverterTypeAskItem.lower(value)
+}
+
+
+public struct AskQuestion: Equatable, Hashable {
+    public var question: String
+    public var header: String
+    public var options: [AskChoice]
+    /**
+     * More than one choice may be picked.
+     */
+    public var multi: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(question: String, header: String, options: [AskChoice], 
+        /**
+         * More than one choice may be picked.
+         */multi: Bool) {
+        self.question = question
+        self.header = header
+        self.options = options
+        self.multi = multi
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AskQuestion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAskQuestion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AskQuestion {
+        return
+            try AskQuestion(
+                question: FfiConverterString.read(from: &buf), 
+                header: FfiConverterString.read(from: &buf), 
+                options: FfiConverterSequenceTypeAskChoice.read(from: &buf), 
+                multi: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AskQuestion, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.question, into: &buf)
+        FfiConverterString.write(value.header, into: &buf)
+        FfiConverterSequenceTypeAskChoice.write(value.options, into: &buf)
+        FfiConverterBool.write(value.multi, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAskQuestion_lift(_ buf: RustBuffer) throws -> AskQuestion {
+    return try FfiConverterTypeAskQuestion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAskQuestion_lower(_ value: AskQuestion) -> RustBuffer {
+    return FfiConverterTypeAskQuestion.lower(value)
+}
+
+
 /**
  * A saved macro.
  */
@@ -3935,6 +4152,164 @@ public func FfiConverterTypeSoundButton_lift(_ buf: RustBuffer) throws -> SoundB
 
 
 
+public enum AskKind: Equatable, Hashable {
+    
+    case question
+    case permission
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AskKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAskKind: FfiConverterRustBuffer {
+    typealias SwiftType = AskKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AskKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .question
+        
+        case 2: return .permission
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AskKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .question:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .permission:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAskKind_lift(_ buf: RustBuffer) throws -> AskKind {
+    return try FfiConverterTypeAskKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAskKind_lower(_ value: AskKind) -> RustBuffer {
+    return FfiConverterTypeAskKind.lower(value)
+}
+
+
+
+/**
+ * What the user decided.
+ */
+
+public enum AskReply: Equatable, Hashable {
+    
+    /**
+     * Not here: let the terminal ask as usual.
+     */
+    case terminal
+    /**
+     * The answer to each question, by the question's text.
+     */
+    case answers(answers: [String: String]
+    )
+    case allow
+    case deny
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AskReply: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAskReply: FfiConverterRustBuffer {
+    typealias SwiftType = AskReply
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AskReply {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .terminal
+        
+        case 2: return .answers(answers: try FfiConverterDictionaryStringString.read(from: &buf)
+        )
+        
+        case 3: return .allow
+        
+        case 4: return .deny
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AskReply, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .terminal:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .answers(answers):
+            writeInt(&buf, Int32(2))
+            FfiConverterDictionaryStringString.write(answers, into: &buf)
+            
+        
+        case .allow:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .deny:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAskReply_lift(_ buf: RustBuffer) throws -> AskReply {
+    return try FfiConverterTypeAskReply.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAskReply_lower(_ value: AskReply) -> RustBuffer {
+    return FfiConverterTypeAskReply.lower(value)
+}
+
+
+
+
 public enum CountdownKind: Equatable, Hashable {
     
     case silence
@@ -4824,6 +5199,81 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAskChoice: FfiConverterRustBuffer {
+    typealias SwiftType = [AskChoice]
+
+    public static func write(_ value: [AskChoice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAskChoice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AskChoice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AskChoice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAskChoice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAskItem: FfiConverterRustBuffer {
+    typealias SwiftType = [AskItem]
+
+    public static func write(_ value: [AskItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAskItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AskItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AskItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAskItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAskQuestion: FfiConverterRustBuffer {
+    typealias SwiftType = [AskQuestion]
+
+    public static func write(_ value: [AskQuestion], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAskQuestion.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AskQuestion] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AskQuestion]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAskQuestion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDroidMacro: FfiConverterRustBuffer {
     typealias SwiftType = [DroidMacro]
 
@@ -5072,12 +5522,69 @@ fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
     }
 }
 /**
+ * Hand the user's decision to the hook. False when it could not be written.
+ */
+public func askAnswer(dir: String, id: String, reply: AskReply) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_ask_answer(
+        FfiConverterString.lower(dir),
+        FfiConverterString.lower(id),
+        FfiConverterTypeAskReply_lower(reply),uniffiCallStatus
+    )
+})
+}
+/**
+ * The ask is over (its hook is gone): remove its files.
+ */
+public func askForget(dir: String, id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_ask_forget(
+        FfiConverterString.lower(dir),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+/**
+ * Tell the hook the app has the ask; only then does it wait without a limit.
+ */
+public func askMarkSeen(dir: String, id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_ask_mark_seen(
+        FfiConverterString.lower(dir),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+/**
+ * What Claude is waiting for, oldest first. `dir` is the folder the hook and the app share.
+ */
+public func asksPending(dir: String) -> [AskItem]  {
+    return try!  FfiConverterSequenceTypeAskItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_asks_pending(
+        FfiConverterString.lower(dir),uniffiCallStatus
+    )
+})
+}
+/**
  * Name and version of the core, for the log line the app writes at start.
  */
 public func coreVersion() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_droid_core_fn_func_core_version(uniffiCallStatus
+    )
+})
+}
+/**
+ * True for the apps where Claude is answered anyway: Claude itself, terminals, editors.
+ */
+public func isClaudeApp(bundle: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_is_claude_app(
+        FfiConverterString.lower(bundle),uniffiCallStatus
     )
 })
 }
@@ -5253,7 +5760,22 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_droid_core_checksum_func_ask_answer() != 61026) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_ask_forget() != 21416) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_ask_mark_seen() != 62951) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_asks_pending() != 49040) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_droid_core_checksum_func_core_version() != 18751) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_is_claude_app() != 38425) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_mac_events_after() != 12107) {

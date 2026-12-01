@@ -52,6 +52,8 @@ struct RuleRow: Identifiable, Equatable {
     /// The reactions this Mac has a sound for, and the ones switched on.
     var macEvents: [String] = []
     var macOn: Set<String> = []
+    /// Which screen the droid looks out on: notch, active or all.
+    var macScreen = "notch"
 
     // Replacements
     var rules: [RuleRow] = []
@@ -221,6 +223,14 @@ struct SettingsView: View {
                 Toggle("Show a small droid at the top of the screen", isOn: Binding(
                     get: { model.on["mac_notch"] ?? true },
                     set: { model.on["mac_notch"] = $0; model.onSet("mac_notch", $0 ? "on" : "off") }))
+                Toggle("Answer Claude's questions and permissions there while another app is in front", isOn: Binding(
+                    get: { model.on["mac_ask"] ?? true },
+                    set: { model.on["mac_ask"] = $0; model.onSet("mac_ask", $0 ? "on" : "off") }))
+                Picker("On which screen", selection: saved(\.macScreen, "mac_screen") { $0 }) {
+                    Text("The MacBook's own screen").tag("notch")
+                    Text("The screen I am working on").tag("active")
+                    Text("Every screen").tag("all")
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
                     ForEach(model.macEvents, id: \.self) { event in
                         HStack(spacing: 4) {
@@ -396,6 +406,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.muted = Set((all["muted"] ?? "").split(separator: ",").map(String.init))
         model.macEvents = macSoundEvents()
         model.macOn = Set(macEventsOn(setting: all["mac_events"]))
+        model.macScreen = ["active", "all"].contains(all["mac_screen"] ?? "") ? (all["mac_screen"] ?? "notch") : "notch"
     }
 
     /// Save one setting. The ones the ears act on at once go through the ears; the rest are

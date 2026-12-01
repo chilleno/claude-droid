@@ -87,10 +87,63 @@ pub fn run(args: &[String]) -> bool {
             let _ = settings().set("muted", &list.join(","));
             println!("muted events: {}", if list.is_empty() { "none".to_string() } else { list.join(",") });
         }
+        // r2 ask question|permission   (Claude Code's JSON on standard input; the answer for
+        // Claude Code on standard output, or nothing: then the terminal asks as usual)
+        "ask" => ask(argument(1)),
         "config" => config(&args[1..]),
         _ => return false,
     }
     true
+}
+
+/// True while Droid Ears runs: its pid file names a process that is there.
+fn app_runs() -> bool {
+    std::fs::read_to_string(home().join("ears.pid")).ok()
+        .and_then(|text| text.trim().parse::<i32>().ok())
+        .is_some_and(|pid| pid > 1 && unsafe { libc::kill(pid, 0) } == 0)
+}
+
+/// Hand a question or a permission to Droid Ears and wait for what the user decides there.
+/// Every way out that is not an answer prints nothing, and Claude Code then asks in the
+/// terminal as it always did: the switch is off, the app is not running or does not take
+/// it, the user is at the terminal anyway, or the user sends it there.
+fn ask(kind: &str) {
+    use droid_core::asks::{self, Kind};
+    let kind = match kind { "question" => Kind::Question, "permission" => Kind::Permission, _ => return };
+    // on: while another app is in front (the app decides); always: every time; off: never.
+    if settings().get_or("mac_ask", "on") == "off" { return }
+    // A Claude the ears started themselves has nobody at a window to ask.
+    if std::env::var("DROID_VOICE").is_ok_and(|v| !v.is_empty()) { return }
+    let mut text = String::new();
+    if unsafe { libc::isatty(libc::STDIN_FILENO) } == 1 || std::io::stdin().read_to_string(&mut text).is_err() { return }
+    let Ok(input) = serde_json::from_str::<serde_json::Value>(&text) else { return };
+    if !app_runs() { return }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let pid = std::process::id();
+    let id = format!("{}-{pid}", (now * 1000.0) as u64);
+    let Some(item) = asks::from_hook(kind, &input, &id, pid, now) else { return };
+    let dir = home().join("asks");
+    if asks::post(&dir, &item).is_err() { return }
+    let pause = std::time::Duration::from_millis(100);
+    // The app looks ten times a second. One that has not taken the ask within two seconds
+    // is too old to know about asks, or stuck: do not keep Claude waiting for it.
+    let mut waited = 0;
+    while !asks::seen(&dir, &id) && asks::reply(&dir, &id).is_none() {
+        if waited >= 20 { asks::forget(&dir, &id); return }
+        std::thread::sleep(pause);
+        waited += 1;
+    }
+    // From here on there is no limit: the question stays until the user answers it, sends
+    // it to the terminal, or the app goes away.
+    let mut turns = 0u32;
+    let reply = loop {
+        if let Some(reply) = asks::reply(&dir, &id) { break reply }
+        turns += 1;
+        if turns % 20 == 0 && !app_runs() { asks::forget(&dir, &id); return }
+        std::thread::sleep(pause);
+    };
+    asks::forget(&dir, &id);
+    if let Some(out) = asks::hook_output(kind, &input, &reply) { println!("{out}") }
 }
 
 fn config(args: &[String]) {
@@ -105,6 +158,7 @@ fn config(args: &[String]) {
         for key in ["notifications", "autostart", "yesno", "working"] { on_off(key) }
         on_off("mac_sounds");
         on_off("mac_notch");
+        on_off("mac_ask");
         println!("mac_events={}   (which ones; chosen in Droid Ears > Settings > Droid)", droid_core::hooks::mac_events(settings.get("mac_events").as_deref()).join(","));
         println!("ears_mode={}   (session: what you say is typed into the Claude window in front; own: a separate Claude answers)", value("ears_mode", "session"));
         println!();
@@ -136,7 +190,7 @@ fn config(args: &[String]) {
             std::process::exit(64);
         }
     } else if !droid_core::settings::SWITCHES.iter().any(|s| s.key == key) {
-        println!("usage: droidctl config [notifications|autostart|yesno|working|mac_sounds|mac_notch|voice_banner|voice_speak|updates on|off] | ears_mode session|own | update_feed https://ADDRESS|none");
+        println!("usage: droidctl config [notifications|autostart|yesno|working|mac_sounds|mac_notch|mac_ask|voice_banner|voice_speak|updates on|off] | ears_mode session|own | update_feed https://ADDRESS|none");
         std::process::exit(64);
     } else if !["on", "off"].contains(&argument(1)) {
         println!("usage: droidctl config {key} on|off");

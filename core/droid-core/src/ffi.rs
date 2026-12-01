@@ -84,6 +84,93 @@ pub fn setting_switches() -> Vec<SettingSwitch> {
 #[uniffi::export]
 pub fn reaction_events() -> Vec<String> { crate::hooks::EVENTS.iter().map(|e| e.to_string()).collect() }
 
+// ---- answering Claude from the app ----
+
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq)]
+pub enum AskKind { Question, Permission }
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct AskChoice {
+    pub label: String,
+    pub description: String,
+}
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct AskQuestion {
+    pub question: String,
+    pub header: String,
+    pub options: Vec<AskChoice>,
+    /// More than one choice may be picked.
+    pub multi: bool,
+}
+
+/// Something Claude is waiting for: a question, or a permission.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct AskItem {
+    pub id: String,
+    pub kind: AskKind,
+    /// The hook that waits for the answer. When that process is gone, the ask is over.
+    pub pid: u32,
+    /// Which session asks: the name of its folder.
+    pub place: String,
+    pub questions: Vec<AskQuestion>,
+    /// A permission: the tool, and what it would do.
+    pub tool: String,
+    pub detail: String,
+}
+
+/// What the user decided.
+#[derive(uniffi::Enum, Clone, Debug, PartialEq)]
+pub enum AskReply {
+    /// Not here: let the terminal ask as usual.
+    Terminal,
+    /// The answer to each question, by the question's text.
+    Answers { answers: std::collections::HashMap<String, String> },
+    Allow,
+    Deny,
+}
+
+/// What Claude is waiting for, oldest first. `dir` is the folder the hook and the app share.
+#[uniffi::export]
+pub fn asks_pending(dir: String) -> Vec<AskItem> {
+    crate::asks::pending(std::path::Path::new(&dir)).into_iter().map(|ask| AskItem {
+        id: ask.id,
+        kind: match ask.kind { crate::asks::Kind::Question => AskKind::Question, crate::asks::Kind::Permission => AskKind::Permission },
+        pid: ask.pid,
+        place: ask.place,
+        questions: ask.questions.into_iter().map(|q| AskQuestion {
+            question: q.question, header: q.header, multi: q.multi,
+            options: q.options.into_iter().map(|o| AskChoice { label: o.label, description: o.description }).collect(),
+        }).collect(),
+        tool: ask.tool,
+        detail: ask.detail,
+    }).collect()
+}
+
+/// Tell the hook the app has the ask; only then does it wait without a limit.
+#[uniffi::export]
+pub fn ask_mark_seen(dir: String, id: String) { crate::asks::mark_seen(std::path::Path::new(&dir), &id) }
+
+/// Hand the user's decision to the hook. False when it could not be written.
+#[uniffi::export]
+pub fn ask_answer(dir: String, id: String, reply: AskReply) -> bool {
+    let reply = match reply {
+        AskReply::Terminal => crate::asks::Reply::Terminal,
+        AskReply::Answers { answers } => crate::asks::Reply::Answers(answers.into_iter().collect()),
+        AskReply::Allow => crate::asks::Reply::Allow,
+        AskReply::Deny => crate::asks::Reply::Deny,
+    };
+    crate::asks::answer(std::path::Path::new(&dir), &id, &reply).is_ok()
+}
+
+/// The ask is over (its hook is gone): remove its files.
+#[uniffi::export]
+pub fn ask_forget(dir: String, id: String) { crate::asks::forget(std::path::Path::new(&dir), &id) }
+
+/// True for the apps where Claude is answered anyway: Claude itself, terminals, editors.
+#[uniffi::export]
+pub fn is_claude_app(bundle: String) -> bool { crate::ears::machine::CLAUDE_APPS.contains(&bundle.as_str()) }
+
 /// The reactions this Mac can play as a sound when no droid is connected.
 #[uniffi::export]
 pub fn mac_sound_events() -> Vec<String> { crate::hooks::MAC_EVENTS.iter().map(|e| e.to_string()).collect() }

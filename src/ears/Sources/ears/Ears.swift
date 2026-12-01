@@ -40,8 +40,11 @@ final class Ears {
     lazy var macReactions: MacReactions = {
         let reactions = MacReactions(dataHome: dataHome)
         reactions.maySound = { [unowned self] in phase == .idle }
+        reactions.mayLook = { [unowned self] in !asks.isShowing }
         return reactions
     }()
+    /// Claude's questions and permissions, answered at the top of the screen.
+    lazy var asks = Asks(dataHome: dataHome, ears: self)
     var started = false
     var onLevel: ((Double) -> Void)?
     /// Takes a finished transcription instead of pasting it (the setup window's try-out).
@@ -142,7 +145,7 @@ final class Ears {
             if can != canTranscribe { canTranscribe = can; core.setCanTranscribe(on: can) }
             apply(core.tick(now: now))
             // What the plugin's hook left for this Mac: a sound, the droid at the top of the screen.
-            if appMode { macReactions.poll() }
+            if appMode { asks.poll(); macReactions.poll() }
         }
         tick.resume()
         // Give the model's memory back after a quiet while — unless the name must be spotted,

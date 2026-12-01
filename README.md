@@ -164,6 +164,22 @@ droid and noise from a laptop. Choose the reactions, or switch either part off, 
 *Settings › Droid › On this Mac*; the ▶ beside each lets you hear and see it. The sounds are
 made by the app itself, from arithmetic: no recording of a real droid is in them.
 
+**Answer Claude without switching windows.** When Claude asks a question or wants a
+permission while you are in another app, it appears at the top of the screen with its
+choices: click one, or press *Speak an answer* and say your own (you see what was understood
+before it is sent). A permission shows what would be run, with *Allow* and *Deny*. The
+answer goes back to Claude through the plugin's hook — nothing is typed into a terminal.
+There is no time limit; *Answer in the terminal* puts it aside and Claude then asks in its
+own window. Several questions, from several sessions, wait in a line. While Claude's
+window, a terminal or an editor is in front, nothing changes: you are asked there as
+always. Switch it off under *Settings › Droid › On this Mac*. Needs a new Claude session
+after the plugin is updated, so that the new hooks are loaded.
+
+**Which screen.** With several screens, the small droid and the questions appear on the
+MacBook's own screen, the one with the real notch, and grow out of it. *Settings › Droid ›
+On this Mac › On which screen* changes that to the screen you are working on, or to every
+screen. On a Mac without a built-in screen it is the screen you are working on.
+
 A macro that drives can end with **return to start** (`rt`): the droid drives its wheel moves
 backwards for the same time, so it ends about where it began. It works by time, not by
 sensors, so expect it to be close rather than exact.

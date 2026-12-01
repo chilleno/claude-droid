@@ -106,6 +106,42 @@ enum DroidBeeps {
     }
 }
 
+// MARK: which screen
+
+/// Where the droid looks out and the questions are asked, with several screens connected.
+enum TopOfScreen {
+    static func number(_ screen: NSScreen) -> CGDirectDisplayID {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+
+    /// The screens for a `mac_screen` setting:
+    /// - "notch" (also when not set): the MacBook's own screen, the one with the real notch;
+    ///   on a Mac without one, or with the lid closed, the screen being worked on;
+    /// - "active": the screen being worked on (the one with the keyboard focus);
+    /// - "all": every screen.
+    static func wanted(_ setting: String?) -> [NSScreen] {
+        let active = NSScreen.main ?? NSScreen.screens.first
+        switch setting {
+        case "all": return NSScreen.screens
+        case "active": return active.map { [$0] } ?? []
+        default:
+            let own = NSScreen.screens.first { CGDisplayIsBuiltin(number($0)) != 0 }
+            return (own ?? active).map { [$0] } ?? []
+        }
+    }
+
+    /// How far down the notch (or the menu bar) reaches on this screen, and how wide the
+    /// notch is — on a screen without one, the width of a small tab.
+    static func notch(_ screen: NSScreen) -> (tall: CGFloat, wide: CGFloat) {
+        let tall = max(screen.safeAreaInsets.top, screen.frame.maxY - screen.visibleFrame.maxY, 24)
+        var wide: CGFloat = 180
+        if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea, screen.safeAreaInsets.top > 0 {
+            wide = max(80, screen.frame.width - left.width - right.width)
+        }
+        return (tall, wide)
+    }
+}
+
 // MARK: the droid at the top of the screen
 
 /// What the little droid says, and in which mood.
@@ -117,6 +153,9 @@ enum DroidBeeps {
     var mood = 0
     /// How far down the screen's own notch (or the menu bar) reaches.
     var inset: CGFloat = 32
+    /// How small it is while inside the notch, as a part of its full size.
+    var startWide: CGFloat = 0.55
+    var startTall: CGFloat = 0.3
 }
 
 /// The small droid of this app's own icon: a white dome with one blue eye, and a band under
@@ -171,7 +210,7 @@ struct NotchView: View {
         .background(UnevenRoundedRectangle(bottomLeadingRadius: 20, bottomTrailingRadius: 20).fill(Theme.notch))
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 20, bottomTrailingRadius: 20))
         // It grows out of the top edge and goes back into it.
-        .scaleEffect(x: model.shown ? 1 : 0.55, y: model.shown ? 1 : 0.05, anchor: .top)
+        .scaleEffect(x: model.shown ? 1 : model.startWide, y: model.shown ? 1 : model.startTall, anchor: .top)
         .opacity(model.shown ? 1 : 0)
         .animation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.28), value: model.shown)
         .frame(width: NotchView.width, height: NotchView.height, alignment: .top)
@@ -221,14 +260,15 @@ final class NotchPanel {
         }
     }
 
-    /// Let the droid look out for this reaction, for a few seconds.
-    func show(_ event: String) {
-        // The screen with the keyboard focus; its notch, when it has one.
-        let screen = NSScreen.main ?? NSScreen.screens.first
-        guard let screen else { return }
+    /// Let the droid look out on this screen for this reaction, for a few seconds.
+    func show(_ event: String, on screen: NSScreen) {
         let words = NotchPanel.words(event)
         model.title = words.title; model.detail = words.detail; model.mood = words.mood
-        model.inset = max(screen.safeAreaInsets.top, screen.frame.maxY - screen.visibleFrame.maxY, 24)
+        // It starts at the notch's own size, where the screen has one.
+        let notch = TopOfScreen.notch(screen)
+        model.inset = notch.tall
+        model.startWide = min(1, notch.wide / NotchView.width)
+        model.startTall = min(1, notch.tall / (notch.tall + 44))
         panel.setFrame(NSRect(x: screen.frame.midX - NotchView.width / 2, y: screen.frame.maxY - NotchView.height,
                               width: NotchView.width, height: NotchView.height), display: true)
         panel.orderFrontRegardless()
@@ -252,12 +292,28 @@ final class NotchPanel {
 /// reaction: "seconds-since-1970 event sound|- notch|-".
 final class MacReactions {
     private let file: String
-    private lazy var notch = NotchPanel()
+    private let settings: SettingsFile
+    /// One panel for each screen the droid has looked out on.
+    private var panels: [CGDirectDisplayID: NotchPanel] = [:]
     private var lastWorking = Date.distantPast
     /// False while a recording runs: a beep then would be heard by the microphone.
     var maySound: () -> Bool = { true }
+    /// False while a question is shown in the same place.
+    var mayLook: () -> Bool = { true }
 
-    init(dataHome: String) { file = dataHome + "/mac-sounds.queue" }
+    init(dataHome: String) {
+        file = dataHome + "/mac-sounds.queue"
+        settings = SettingsFile(path: dataHome + "/config")
+    }
+
+    /// The droid looks out on the screens chosen in Settings.
+    private func look(_ event: String) {
+        for screen in TopOfScreen.wanted(settings.get(key: "mac_screen")) {
+            let number = TopOfScreen.number(screen)
+            if panels[number] == nil { panels[number] = NotchPanel() }
+            panels[number]?.show(event, on: screen)
+        }
+    }
 
     /// What is in the file and still fresh; the file is emptied by reading it.
     static func take(from file: String, now: Double) -> [(event: String, sound: Bool, notch: Bool)] {
@@ -280,7 +336,7 @@ final class MacReactions {
         // Several at once: the last one speaks for all of them.
         for item in fresh { print("MAC: \(item.event)\(item.sound ? " sound" : "")\(item.notch ? " notch" : "")") }
         if let sound = fresh.last(where: { $0.sound }) { self.sound(sound.event) }
-        if let look = fresh.last(where: { $0.notch }) { notch.show(look.event) }
+        if let look = fresh.last(where: { $0.notch }), mayLook() { self.look(look.event) }
     }
 
     private func sound(_ event: String) {
@@ -296,6 +352,6 @@ final class MacReactions {
     /// Both at once, for trying it out.
     func demo(_ event: String, sound: Bool = true, notch: Bool = true) {
         if sound { DroidBeeps.play(event) }
-        if notch { self.notch.show(event) }
+        if notch { look(event) }
     }
 }

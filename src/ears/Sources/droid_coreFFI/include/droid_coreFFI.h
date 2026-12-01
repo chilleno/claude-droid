@@ -710,10 +710,35 @@ RustBuffer uniffi_droid_core_fn_method_settingsfile_get(uint64_t ptr, RustBuffer
 int8_t uniffi_droid_core_fn_method_settingsfile_set(uint64_t ptr, RustBuffer key, RustBuffer value, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_ANSWER
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_ANSWER
+int8_t uniffi_droid_core_fn_func_ask_answer(RustBuffer dir, RustBuffer id, RustBuffer reply, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_FORGET
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_FORGET
+void uniffi_droid_core_fn_func_ask_forget(RustBuffer dir, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_MARK_SEEN
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_MARK_SEEN
+void uniffi_droid_core_fn_func_ask_mark_seen(RustBuffer dir, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASKS_PENDING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASKS_PENDING
+RustBuffer uniffi_droid_core_fn_func_asks_pending(RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_CORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_CORE_VERSION
 RustBuffer uniffi_droid_core_fn_func_core_version(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_IS_CLAUDE_APP
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_IS_CLAUDE_APP
+int8_t uniffi_droid_core_fn_func_is_claude_app(RustBuffer bundle, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_EVENTS_AFTER
@@ -1044,9 +1069,39 @@ void ffi_droid_core_rust_future_free_void(uint64_t handle
 void ffi_droid_core_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASK_ANSWER
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASK_ANSWER
+uint16_t uniffi_droid_core_checksum_func_ask_answer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASK_FORGET
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASK_FORGET
+uint16_t uniffi_droid_core_checksum_func_ask_forget(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASK_MARK_SEEN
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASK_MARK_SEEN
+uint16_t uniffi_droid_core_checksum_func_ask_mark_seen(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASKS_PENDING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASKS_PENDING
+uint16_t uniffi_droid_core_checksum_func_asks_pending(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_CORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_CORE_VERSION
 uint16_t uniffi_droid_core_checksum_func_core_version(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_IS_CLAUDE_APP
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_IS_CLAUDE_APP
+uint16_t uniffi_droid_core_checksum_func_is_claude_app(void
     
 );
 #endif

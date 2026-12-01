@@ -894,6 +894,8 @@ droidctl — control a Droid Depot droid
   droidctl config [notifications|autostart|yesno|working|voice_banner|voice_speak on|off]
   droidctl config mac_sounds on|off     with no droid connected, this Mac plays a sound of its own
   droidctl config mac_notch on|off      a small droid looks out of the top of the screen
+  droidctl config mac_ask on|off        answer Claude's questions and permissions there, while
+                                another app is in front
                                 (which reactions: Droid Ears > Settings > Droid > On this Mac)
 
   droidctl ears start           dictation for Claude: hold a key (or say the droid's name), speak,
@@ -933,6 +935,9 @@ case "$command" in
     find_cargo || { echo "NEED_RUST: prebuild needs Rust"; exit 5; }
     build && mkdir -p "$(dirname "$PREBUILT")" && cp "$BIN" "$PREBUILT" && echo "ready-built server: $PREBUILT ($("$PREBUILT" version))" ;;
   hook) cmd_hook "$@" ;;
+  # A question or a permission of Claude's, to be answered in Droid Ears. What the core
+  # program prints is the answer for Claude Code, so it goes straight through.
+  ask) r2 ask "${1:-}" 2>/dev/null; exit 0 ;;
   mute|unmute) cmd_mute "$command" "$@" ;;
   config) cmd_config "$@" ;;
   macro) cmd_macro "$@" ;;

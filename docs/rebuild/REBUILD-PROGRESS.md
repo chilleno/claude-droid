@@ -214,4 +214,31 @@ real Esc to the app in front and has not been run since the baseline.
   (sound and droid); with the sound switched off only the droid. **Not checked:** how the
   sounds sound and how the droid looks on screen (nobody but the user can), a screen
   without a notch, and the case with a droid connected.
+- **2026-12-01 — answering Claude at the top of the screen (0.9.16).** Two hooks that
+  wait: `PreToolUse` for `AskUserQuestion` and `PermissionRequest`, both `droidctl ask …`.
+  The hook writes the ask into `~/.droid-depot/asks`, the app shows it where the small
+  droid looks out, and what is picked goes back as the hook's answer (`updatedInput` with
+  `answers`; `decision.behavior` allow or deny) — as Claude Code's hooks documentation
+  describes it. Files, not the network. No time limit; a button sends an ask to the
+  terminal; several asks queue. Only while another app is in front (`mac_ask`: on, off,
+  or `always`). A spoken answer is recorded with the ears, shown, and sent on a second
+  press. Rules and formats are in the core (`asks.rs`), 114 tests. **Checked** on the
+  installed app with hook input fed by hand: switched off, the hook answers in 0.01 s
+  with nothing; a two-part question (one choice, then several) came back as
+  `{"Which framework?": "React", "Which checks?": "Lint, Tests"}` with the questions
+  kept; three asks queued and were worked off in order; Allow printed the allow
+  decision; "Answer in the terminal" printed nothing; a stopped hook took its ask off
+  the screen. The clicks on the first three were the user's own, on the real panel.
+  **Not checked:** a real question from a real Claude session — that Claude Code takes
+  the answer, how a spoken (free-text) answer is received, and what the terminal shows
+  while the ask waits; the spoken answer itself; Deny; the case with Claude's window in
+  front (the front app during the tests was never one of those).
+- **2026-12-01 — out of the real notch, on the right screen (0.9.16).** Asked for after
+  the first try: the question panel just appeared, and on a Mac with three screens it
+  appeared on the external one in use. Now it grows out of the notch (from the notch's
+  own width and height, with a spring) and goes back into it, and it is shown on the
+  built-in screen — `mac_screen`: `notch` (default), `active`, `all`; one panel per
+  screen. **Checked:** with three screens connected the panel sat centred at the top of
+  the built-in one. **Not checked:** how the movement looks, `active` and `all`, and a
+  Mac with the lid closed.
 

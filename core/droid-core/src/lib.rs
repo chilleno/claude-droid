@@ -2,6 +2,7 @@
 //! macOS object. The Swift shell reports what happened and carries out what the core asks.
 //! See docs/rebuild/REBUILD-BOUNDARY.md.
 
+pub mod asks;
 pub mod cut;
 pub mod droid;
 pub mod ears;
