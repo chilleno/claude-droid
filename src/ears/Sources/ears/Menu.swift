@@ -65,7 +65,6 @@ final class MenuBar: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
             _ = add(menu, "", nil, id: "droid")
             _ = add(menu, "Droid controls…", #selector(openControls))
-            _ = add(menu, "Open web control panel", #selector(openPanel))
             _ = add(menu, "", #selector(toggleDroid), id: "droidToggle")
         }
         menu.addItem(.separator())
@@ -126,7 +125,6 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc func openSetup() { ears.openSetup(step: 0) }
     @objc func openModels() { ears.openSetup(step: 3) }
     @objc func openControls() { ears.droid.openControls() }
-    @objc func openPanel() { ears.droid.openPanel() }
     @objc func toggleDroid() { if ears.droid.running { ears.droid.stop() } else { ears.droid.start() } }
     @objc func showUpdate() { ears.updates?.showOffer() }
     @objc func copyLast() { if let last = history.items().last { copyToClipboard(last.text) } }

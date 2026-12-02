@@ -23,7 +23,6 @@ pub struct ServiceConfig {
     /// `None`: no HTTP (keyboard-only modes).
     pub listener: Option<std::net::TcpListener>,
     pub macros_file: PathBuf,
-    pub panel_file: PathBuf,
     pub speed: u8,
     /// Serve mode: on every connect set the volume and play the connect reaction, and run
     /// the working animations. Off for the one-shot command line modes.
@@ -118,7 +117,7 @@ async fn run(config: ServiceConfig, mut inbox: mpsc::UnboundedReceiver<Message>,
              status: Arc<Mutex<Status>>, observer: Arc<dyn Observer>) {
     let started = Instant::now();
     let clock = move || started.elapsed().as_secs_f64();
-    let mut engine = Engine::new(Config { macros_file: config.macros_file, panel_file: config.panel_file, speed: config.speed });
+    let mut engine = Engine::new(Config { macros_file: config.macros_file, speed: config.speed });
     engine.set_reactions(config.reactions);
     if config.reactions {
         engine.load_macros();

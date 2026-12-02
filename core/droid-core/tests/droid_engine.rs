@@ -19,8 +19,7 @@ impl Bench {
         let dir = std::env::temp_dir().join(format!("droid-core-engine-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("panel.html"), "<html>panel</html>").unwrap();
-        let mut engine = Engine::new(Config { macros_file: dir.join("macros.json"), panel_file: dir.join("panel.html"), speed: 150 });
+        let mut engine = Engine::new(Config { macros_file: dir.join("macros.json"), speed: 150 });
         engine.seed(7);
         engine.load_macros();
         Self { engine, now: 100.0, dir, writes: Vec::new(), logs: Vec::new() }
@@ -88,7 +87,7 @@ fn without_a_droid_the_commands_say_so_and_the_rest_still_answers() {
     assert_eq!(b.body("/status"),
         r#"{"ok":true,"droid":"","speed":150,"left":150,"right":150,"head":150,"flag":"00","bank":0,"track":0,"volume":-1,"moving":false,"macro":null,"chip":-1,"affiliation":-1,"connected":false,"bluetooth":"off","working":false}"#);
     assert_eq!(b.get("/nothing").status, "404 Not Found");
-    assert_eq!(b.get("/").body, "<html>panel</html>");
+    assert_eq!(b.get("/").status, "404 Not Found", "no web page any more");
     assert_eq!(b.engine.respond("POST /status HTTP/1.1\r\n\r\n", 0.0).status, "400 Bad Request");
     assert_eq!(b.engine.respond("", 0.0).body, r#"{"ok":false,"error":"bad request"}"#);
     assert!(b.drain().is_empty(), "nothing may be written with no droid");
@@ -202,14 +201,14 @@ fn macros_are_saved_listed_replaced_and_deleted() {
     assert_eq!(first["macros"].as_array().unwrap().len(), 18);
     assert_eq!(first["macros"][0]["name"], "notify-agent-done");
     assert_eq!(first["running"], serde_json::Value::Null);
-    // "+" in a query is a space, so a macro's "+" must be sent as %2B (the panel does).
+    // "+" in a query is a space, so a macro's "+" must be sent as %2B (droidctl does).
     assert_eq!(b.body("/macro/save?name=dance&steps=sr:1000+snd:1:3,hl:400"), r#"{"error":"sr needs a time between 0.001 and 10 seconds","ok":false}"#);
     assert_eq!(b.body("/macro/save?name=%20dance%20&steps=sr:1000%2Bsnd:1:3,hl:400"), r#"{"name":"dance","ok":true,"steps":"sr:1000+snd:1:3,hl:400"}"#);
     assert_eq!(b.get("/macro/save?name=&steps=fw:100").body, r#"{"error":"need a name of 1-40 characters","ok":false}"#);
     assert_eq!(b.get(&format!("/macro/save?name={}&steps=fw:100", "x".repeat(41))).status, "400 Bad Request");
     assert_eq!(b.get("/macro/save?name=bad&steps=fw").body, r#"{"error":"fw needs a time between 0.001 and 10 seconds","ok":false}"#);
     // A second engine reads what the first one saved.
-    let mut again = Engine::new(Config { macros_file: b.dir.join("macros.json"), panel_file: b.dir.join("panel.html"), speed: 150 });
+    let mut again = Engine::new(Config { macros_file: b.dir.join("macros.json"), speed: 150 });
     again.load_macros();
     assert_eq!(again.macros().len(), 19);
     assert_eq!(again.macros().last().unwrap(), &("dance".to_string(), "sr:1000+snd:1:3,hl:400".to_string()));
@@ -409,7 +408,7 @@ fn sounds_can_be_named_and_the_names_are_kept() {
     b.get("/sound/name?chip=3&bank=0&track=0&name=hola");
     assert_eq!(b.body("/sound/names"), r#"{"names":{"13/1:3":"happy beep","3/0:0":"hola"},"ok":true}"#);
     // No droid is needed for naming, and a second engine reads what the first one saved.
-    let mut again = Engine::new(Config { macros_file: b.dir.join("macros.json"), panel_file: b.dir.join("panel.html"), speed: 150 });
+    let mut again = Engine::new(Config { macros_file: b.dir.join("macros.json"), speed: 150 });
     again.load_sound_names();
     assert_eq!(again.sound_names().len(), 2);
     assert_eq!(again.sound_names()["13/1:3"], "happy beep");

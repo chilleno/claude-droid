@@ -5,8 +5,7 @@ import Foundation
 
 // MARK: the droid service
 
-/// The droid service — Bluetooth link, macros, reactions, the HTTP API and the control panel
-/// page — runs inside this app, in the Rust core (`DroidHost`), under the app's own Bluetooth
+/// The droid service — Bluetooth link, macros, reactions and the HTTP API — runs inside this app, in the Rust core (`DroidHost`), under the app's own Bluetooth
 /// permission. This class only starts and stops it and puts its state into words for the menu.
 final class DroidService: DroidListener, @unchecked Sendable {
     let port: Int
@@ -63,8 +62,7 @@ final class DroidService: DroidListener, @unchecked Sendable {
     /// `then` runs on the main queue.
     func start(then: @escaping (Bool) -> Void = { _ in }) {
         DispatchQueue.global().async { [self] in
-            let result = host.start(dataDir: dataHome, panelFile: (Bundle.main.resourcePath ?? "") + "/panel.html",
-                                    listener: self)
+            let result = host.start(dataDir: dataHome, listener: self)
             DispatchQueue.main.async { [self] in
                 switch result {
                 case .started:
@@ -107,14 +105,6 @@ final class DroidService: DroidListener, @unchecked Sendable {
     func openControls() {
         controlsWindow.show()
         start { [self] _ in controlsWindow.show() }
-    }
-
-    /// The control panel in the browser, starting the service first when it is off.
-    func openPanel() {
-        start { [self] up in
-            guard up, let url = URL(string: "http://127.0.0.1:\(port)/") else { return }
-            NSWorkspace.shared.open(url)
-        }
     }
 
     /// Let the droid react to the ears ("listening", "heard", "unheard"). Does nothing when

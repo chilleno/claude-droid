@@ -1,7 +1,7 @@
 ---
 name: droid
 description: Control the user's Disney Droid Depot droid (R2-style robot) over Bluetooth — start or stop its server, drive it, turn or center the head, play its sounds, set volume, create, edit and run macros (emotes), and change how the droid notifies the user when Claude finishes or needs attention. Use when the user mentions their droid, R2, robot, droid macros, emotes or sounds, or droid notifications.
-when_to_use: The user asks to move, spin or drive the droid, play a droid sound, make or change a macro or emote, start/stop/check the droid server, open the droid panel, or change what the droid does when Claude finishes a task or needs input.
+when_to_use: The user asks to move, spin or drive the droid, play a droid sound, make or change a macro or emote, start/stop/check the droid server, open the droid controls, or change what the droid does when Claude finishes a task or needs input.
 ---
 
 # Droid Depot droid
@@ -96,7 +96,7 @@ droidctl macro test 'sr:2000:150@0,snd:1:3@0,hl:500@500,hr:1000@1100,rt@2100,hc@
 
 Wheel actions may not overlap each other, head actions may not overlap each other, and sounds
 need 300 ms between them; a wheel move, a head move and a sound may overlap freely. `rt@T`
-undoes the wheel moves that start before T. The panel's macro editor saves this form; both
+undoes the wheel moves that start before T. The app's macro editor saves this form; both
 forms run the same way, so use whichever is simpler for the macro at hand.
 
 `rt` works by time — the droid has no wheel sensors — so the droid ends close to where it
@@ -215,9 +215,9 @@ word is wrong again and again, offer to add a `replace` rule.
 While the user speaks the droid holds its head turned (`listening`), then chirps (`heard`), or
 grumbles when nothing was understood (`unheard`) — three more reaction macros like those above.
 
-## 6. Panel
+## 6. Droid Controls
 
-The server also serves a control panel for the user: <http://127.0.0.1:8377/> — drive pad,
+The Droid Ears app has a Droid Controls window for the user (its menu, or ⌘D in the app) — drive pad,
 sound buttons, and a timeline macro editor (drag blocks on wheels / head / sound lanes). Mention it when the user would rather click than describe.
 
 ## 7. More

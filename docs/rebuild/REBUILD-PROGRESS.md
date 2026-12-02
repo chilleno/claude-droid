@@ -335,3 +335,8 @@ real Esc to the app in front and has not been run since the baseline.
   changed so that a small app, Droid Link, forwards for the hooks instead of the hooks
   connecting themselves. Details and what was checked: the plan's "As built".
 
+- **2026-12-02 — web control panel removed (0.11.1).** The page at
+  `http://127.0.0.1:8377/` (`panel/panel.html`) and the mock server for it are gone, with
+  the menu item that opened it; the app's Droid Controls window does everything the page
+  did. The HTTP API stays as it was, `/sound/names` included; `/` now answers 404. The
+  saved Swift answers (check D3) never covered `/`, so that check is unchanged.

@@ -220,7 +220,7 @@ needs you. Quitting the app frees the droid for its remote.
   center, Space to stop), a button for every sound (keys 1 to 9 play the first nine), and the
   macros with a timeline editor: blocks on three lanes (wheels, head, sound), dragged to when
   they start and stretched to how long they last, played on the droid with a line sweeping
-  across. ⌘Z undoes. The same controls are a web page at <http://127.0.0.1:8377/>.
+  across. ⌘Z undoes.
 
 ### Reactions
 

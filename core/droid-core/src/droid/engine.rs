@@ -84,15 +84,12 @@ struct Timed {
 pub struct Config {
     /// macros.json
     pub macros_file: PathBuf,
-    /// panel.html, read from disk on every load so edits need no restart.
-    pub panel_file: PathBuf,
     /// Starting speed of all three motors.
     pub speed: u8,
 }
 
 pub struct Engine {
     macros_file: PathBuf,
-    panel_file: PathBuf,
     /// Speed per motor: left, right, head.
     speeds: [u8; 3],
     motor_flag: u8,
@@ -151,7 +148,6 @@ impl Engine {
     pub fn new(config: Config) -> Self {
         Self {
             macros_file: config.macros_file,
-            panel_file: config.panel_file,
             speeds: [config.speed; 3],
             motor_flag: 0x00,
             shown_changes: 0,
@@ -695,15 +691,6 @@ impl Engine {
         // change, so that the window can be told instead of asking every two seconds.
         const SHOWN: [&str; 6] = ["/sound", "/sound/name", "/speed", "/macro/save", "/macro/delete", "/flag"];
         let response = match path.as_str() {
-            "/" => match std::fs::read_to_string(&self.panel_file) {
-                // Read from disk on every load, so panel edits need no rebuild or restart.
-                Ok(page) => Response { status: "200 OK", content_type: "text/html; charset=utf-8", body: page },
-                Err(_) => Response {
-                    status: "500 Internal Server Error",
-                    content_type: "text/plain; charset=utf-8",
-                    body: "panel.html is missing.".into(),
-                },
-            },
             "/status" => ok(format!(
                 r#"{{"ok":true,"droid":"{}",{},"flag":"{:02x}","bank":{},"track":{},"volume":{},"moving":{},"macro":{},"chip":{},"affiliation":{},"connected":{},"bluetooth":"{}","working":{}}}"#,
                 self.droid_id, self.speeds_json(), self.motor_flag, self.sound_bank, self.sound_track, self.volume,
@@ -725,7 +712,7 @@ impl Engine {
                 }
             }
             // New with the Rust server: the names given to sounds are kept here, so every
-            // control surface — web panel, app window — shows the same ones.
+            // control surface — the app window, droidctl — shows the same ones.
             "/sound/names" => ok(json!({"ok": true, "names": self.sound_names}).to_string()),
             "/sound/name" => {
                 let chip = get("chip").and_then(|v| v.parse::<i32>().ok()).filter(|chip| (0..=255).contains(chip));

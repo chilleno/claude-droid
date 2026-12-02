@@ -677,7 +677,7 @@ fileprivate struct FfiConverterString: FfiConverter {
 
 /**
  * The droid service inside the app: Bluetooth link, macros, reactions and the HTTP API that
- * the control panel, `droidctl` and the Claude hooks use.
+ * the Droid Controls window, `droidctl` and the Claude hooks use.
  */
 public protocol DroidHostProtocol: AnyObject, Sendable {
     
@@ -755,7 +755,7 @@ public protocol DroidHostProtocol: AnyObject, Sendable {
     /**
      * Start the service. `data_dir` holds macros.json and server.log.
      */
-    func start(dataDir: String, panelFile: String, listener: DroidListener)  -> DroidStart
+    func start(dataDir: String, listener: DroidListener)  -> DroidStart
     
     /**
      * How things stand. Asks the other server when the service is not ours, which can take
@@ -777,7 +777,7 @@ public protocol DroidHostProtocol: AnyObject, Sendable {
 }
 /**
  * The droid service inside the app: Bluetooth link, macros, reactions and the HTTP API that
- * the control panel, `droidctl` and the Claude hooks use.
+ * the Droid Controls window, `droidctl` and the Claude hooks use.
  */
 open class DroidHost: DroidHostProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1038,13 +1038,12 @@ open func setVolume(level: UInt8) -> String  {
     /**
      * Start the service. `data_dir` holds macros.json and server.log.
      */
-open func start(dataDir: String, panelFile: String, listener: DroidListener) -> DroidStart  {
+open func start(dataDir: String, listener: DroidListener) -> DroidStart  {
     return try!  FfiConverterTypeDroidStart_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_droid_core_fn_method_droidhost_start(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(dataDir),
-        FfiConverterString.lower(panelFile),
         FfiConverterTypeDroidListener_lower(listener),uniffiCallStatus
     )
 })
@@ -6734,7 +6733,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_droid_core_checksum_method_droidhost_set_volume() != 53691) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_start() != 56115) {
+    if (uniffi_droid_core_checksum_method_droidhost_start() != 11790) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_droidhost_status() != 5122) {

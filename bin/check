@@ -90,7 +90,7 @@ if [ -d "$APP" ]; then
     else fail "P1 signing requirement changed — macOS will ask for the permissions again"; echo "      now: $req"; fi
   else skip "P1 no saved signing requirement (run with --save-baseline)"; fi
   missing=""
-  for f in "Contents/MacOS/Droid Ears" "Contents/Resources/bin/droidctl" "Contents/MacOS/ears-translate" "Contents/Resources/panel.html" "Contents/Info.plist" "Contents/Resources/plugin/.claude-plugin/plugin.json" "Contents/Resources/plugin/hooks/hooks.json" "Contents/Resources/plugin/bin/droidctl"; do
+  for f in "Contents/MacOS/Droid Ears" "Contents/Resources/bin/droidctl" "Contents/MacOS/ears-translate" "Contents/Info.plist" "Contents/Resources/plugin/.claude-plugin/plugin.json" "Contents/Resources/plugin/hooks/hooks.json" "Contents/Resources/plugin/bin/droidctl"; do
     [ -e "$APP/$f" ] || missing="$missing $f"
   done
   for k in NSMicrophoneUsageDescription NSBluetoothAlwaysUsageDescription; do

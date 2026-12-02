@@ -541,7 +541,7 @@ struct Running {
 }
 
 /// The droid service inside the app: Bluetooth link, macros, reactions and the HTTP API that
-/// the control panel, `droidctl` and the Claude hooks use.
+/// the Droid Controls window, `droidctl` and the Claude hooks use.
 #[derive(uniffi::Object)]
 pub struct DroidHost {
     port: u16,
@@ -559,7 +559,7 @@ impl DroidHost {
     }
 
     /// Start the service. `data_dir` holds macros.json and server.log.
-    pub fn start(&self, data_dir: String, panel_file: String, listener: Arc<dyn DroidListener>) -> DroidStart {
+    pub fn start(&self, data_dir: String, listener: Arc<dyn DroidListener>) -> DroidStart {
         let mut running = self.running.lock().unwrap();
         if running.is_some() { return DroidStart::Started }
         let socket = match listen(self.port) {
@@ -577,7 +577,7 @@ impl DroidHost {
         let _ = std::fs::write(&log_file, "");
         let (quit, mut quit_asked) = tokio::sync::mpsc::unbounded_channel();
         let observer = Arc::new(HostObserver { log_file, listener: listener.clone(), quit });
-        let config = ServiceConfig { listener: Some(socket), macros_file: data.join("macros.json"), panel_file: panel_file.into(), speed: 150, reactions: true };
+        let config = ServiceConfig { listener: Some(socket), macros_file: data.join("macros.json"), speed: 150, reactions: true };
         let service = Service::start(config, observer, self.runtime.handle());
         *running = Some(Running { service, listener });
         // `/shutdown` over HTTP (droidctl stop) ends the service from inside.

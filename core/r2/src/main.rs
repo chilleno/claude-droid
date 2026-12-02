@@ -1,10 +1,10 @@
 // r2 — talk to a Disney Droid Depot droid over Bluetooth LE.
 //
-//   r2 serve [port]            serve the control panel and the HTTP API on 127.0.0.1 (default
-//                              8377). Keeps running: connects when the droid shows up,
-//                              reconnects after it was off, sets volume 100 on every connect.
-//                              R2_DATA_DIR = folder for macros.json, R2_PANEL = panel file
-//                              (both default to the folder of this program).
+//   r2 serve [port]            serve the HTTP API on 127.0.0.1 (default 8377). Keeps
+//                              running: connects when the droid shows up, reconnects after
+//                              it was off, sets volume 100 on every connect.
+//                              R2_DATA_DIR = folder for macros.json (default: the folder of
+//                              this program).
 //   r2 scan [seconds]          list every Bluetooth LE device around, droids flagged
 //   r2 connect [bank] [track]  connect, play one built-in sound, disconnect
 //   r2 drive [speed]           connect and drive from the keyboard (speed 0-255, default 150)
@@ -87,7 +87,7 @@ fn keyboard(service: Service) {
 
 // ---- helpers ----
 
-/// A file in the same folder as this program (panel.html, macros.json).
+/// A file in the same folder as this program (macros.json).
 fn sibling(name: &str) -> PathBuf {
     let program = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()).unwrap_or_else(|| PathBuf::from("."));
     program.parent().map(|dir| dir.join(name)).unwrap_or_else(|| PathBuf::from(name))
@@ -101,7 +101,6 @@ fn config(listener: Option<std::net::TcpListener>, speed: u8, reactions: bool) -
     ServiceConfig {
         listener,
         macros_file: env_path("R2_DATA_DIR").map(|dir| dir.join("macros.json")).unwrap_or_else(|| sibling("macros.json")),
-        panel_file: env_path("R2_PANEL").unwrap_or_else(|| sibling("panel.html")),
         speed,
         reactions,
     }
@@ -144,7 +143,7 @@ KEYS IN THIS TERMINAL (hold to move, release to stop)
   b                  play sound   n / p    next / previous track
   ] [                next / previous sound bank
   - =                volume down / up    c   center head
-  x or Ctrl-C        quit (this also turns the web panel off)
+  x or Ctrl-C        quit (this also turns the HTTP API off)
 ";
 
 fn drive_keys(speed: u8) -> String {
@@ -228,7 +227,7 @@ fn main() {
                     std::process::exit(1);
                 };
                 let service = Service::start(config(Some(listener), 150, true), observer.clone(), &handle);
-                // Keyboard control works here too, so the terminal and the web panel behave the same.
+                // Keyboard control works here too, so the terminal and the HTTP API behave the same.
                 if is_terminal() {
                     raw_mode();
                     println!("{SERVE_KEYS}");

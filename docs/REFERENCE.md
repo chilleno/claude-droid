@@ -13,7 +13,7 @@ Status as of 2026-11-13: everything in "What works" below was tested on a real d
 ```
 Claude Code ──┐
 hooks ────────┼─ droidctl ──HTTP──►  r2 serve  ──Bluetooth LE──►  droid
-web panel ────┘        (127.0.0.1:8377)
+Droid Ears ───┘        (127.0.0.1:8377)
 ```
 
 - The droid service holds the one Bluetooth link the droid accepts. It keeps running: it
@@ -37,10 +37,8 @@ web panel ────┘        (127.0.0.1:8377)
 | `bin/droidctl` | Helper script: builds and starts things, wraps the API, passes the hooks on to `r2`. |
 | `bin/check` | Runs the automated checks: core tests, HTTP answers against saved ones, signature, test recordings, simulated keys. |
 | `tests/` | Check data (test recordings, saved HTTP answers, the real droid's byte log) and helper scripts. |
-| `panel/panel.html` | The web panel. Read from disk on every page load — edit and reload. |
 | `hooks/hooks.json` | Claude Code hooks: one per Claude Code event, each calling `droidctl hook …`: `SessionStart` (start server / hello), `SessionEnd` (goodbye), `UserPromptSubmit` (prompt), `PreToolUse` + `PostToolUse` (keep working mode alive; `AskUserQuestion` → question), `PostToolUseFailure` + `StopFailure` (error), `SubagentStart` / `SubagentStop`, `PreCompact`, `Stop` (done / yes / no), `Notification` (permission / idle / question). |
 | `skills/droid/SKILL.md` | What Claude reads to operate the droid. |
-| `dev/mock.py` | Fake server for working on the panel without a droid. |
 
 Data lives outside the plugin, in `~/.claude-droid/` (override with `DROID_HOME`): the built
 binaries `bin/r2` and `bin/ears`, `macros.json`, `config`, `server.log`, `ears.log`,
@@ -57,17 +55,9 @@ droidctl build
 Run the server in the foreground, with keyboard control in that terminal:
 
 ```bash
-R2_DATA_DIR=~/.claude-droid R2_PANEL=panel/panel.html ~/.claude-droid/bin/r2 serve
+R2_DATA_DIR=~/.claude-droid ~/.claude-droid/bin/r2 serve
 ```
 
-Work on the panel without the droid:
-
-```bash
-python3 dev/mock.py panel/panel.html 8399
-```
-
-then open <http://127.0.0.1:8399/>. The mock answers every API call with plausible data;
-`/chip?v=N` switches the personality it pretends to have, `/log` lists the calls it received.
 
 ## 3. What works
 
@@ -89,25 +79,27 @@ then open <http://127.0.0.1:8399/>. The mock answers every API call with plausib
 Not available: battery level (no known command, no Bluetooth battery service), switching
 personality by software (see section 8).
 
-## 4. The panel
+## 4. Droid Controls
+
+The app's Droid Controls window (menu, or ⌘D in Droid Ears) is the one place to click:
 
 - **Header**: connection light, detected personality, and a STOP button that is always visible.
 - **Drive**: hold a pad button to move, release to stop. Head left / center / right below it.
   Three speed sliders; "link wheels" keeps both wheels equal — untick to trim a droid that drifts.
   "Advanced" holds the motor-header toggle (leave on `0x00`).
-- **Sounds**: one card per bank, one button per sound, laid out for the detected personality.
-  Dashed `?` buttons are untested extra slots. Right-click a button to give it a name (kept in
-  the browser, per personality).
-- **Macros**: click to run; the running one is highlighted. ✎ loads it into the editor, ✕ deletes.
-- **Macro editor**: a timeline with three lanes — wheels, head, sound. Add blocks from the
-  palette, drag them to their start time, drag the right edge to change the length, select one
-  to set speed, sound or return percentage. Overlapping blocks on one lane turn red and block
-  saving. ▶ test plays the macro while a playhead crosses the timeline.
-- On a narrow window the three sections are tabs; from 900 px wide they sit side by side.
-- When the server is not running, or runs without a droid, the panel greys out and says
-  which of the two it is; it recovers by itself.
+- **Sounds**: one button per sound, laid out for the detected personality. `?` buttons are
+  untested extra slots. Right-click a button to give it a name (kept per personality).
+- **Macros**: click to run; the running one is highlighted. Edit opens the timeline editor:
+  three lanes — wheels, head, sound — with blocks dragged to their start time and stretched to
+  their length; overlaps on one lane block saving; ▶ plays the macro while a playhead crosses
+  the timeline. ⌘Z undoes.
+- When the service is not running, or runs without a droid, the window says which of the two
+  it is; it recovers by itself.
 
-Keyboard in the panel: `W A S D` or arrows drive, `Q E` head, `C` center head, space stop.
+There is no web page any more: the HTTP API on 127.0.0.1:8377 is for `droidctl`, the hooks
+and Claude, and answers `/` with 404.
+
+Keyboard in Droid Controls: `W A S D` or arrows drive, `Q E` head, `C` center head, space stop, `1`–`9` the first nine sounds.
 
 Keyboard in the server's terminal: the same, plus `1`–`9` speed of all motors, `b` play sound,
 `n` / `p` next / previous track, `]` / `[` next / previous bank, `-` / `=` volume, `m` motor
@@ -124,8 +116,7 @@ asks for, and every command is a GET. So a request is answered 403 when its `Hos
 this Mac (`127.0.0.1`, `localhost`, `::1`), when it has an `Origin` other than the server's
 own, or when the browser marks it as not coming from the server's own page
 (`Sec-Fetch-Site` other than `same-origin` or `none`). curl, `droidctl` and the hooks send
-none of these headers and are answered as before; so is the control panel, which the
-server serves itself.
+none of these headers and are answered as before.
 
 | Call | Effect |
 |---|---|
@@ -168,8 +159,8 @@ wheel move (`rt` counts as one), one head action and one sound. Any manual move 
 **Timeline form.** The same actions, each with its own start time: `ACTION@START_MS` joined
 by commas, in any order, no `wait`. Text containing `@` is read this way. Wheel actions may not
 overlap each other, nor head actions (`hc` occupies 1.5 s); sounds need 300 ms between them.
-`rt@T` undoes the wheel moves that start before `T`, one after another from `T`. The panel's
-editor saves this form. Example: `sr:2000:150@0,snd:1:3@0,hl:500@500,rt@2100,hc@2100`.
+`rt@T` undoes the wheel moves that start before `T`, one after another from `T`. The Droid
+Controls editor saves this form. Example: `sr:2000:150@0,snd:1:3@0,hl:500@500,rt@2100,hc@2100`.
 
 Internally both forms become a list of timed actions; the runner starts and stops motors at
 times measured from the start of the macro, so delays do not add up.
@@ -187,7 +178,7 @@ Other verbs of the binary: `r2 scan [seconds]`, `r2 connect [bank] [track]`, `r2
 `core/r2/src/main.rs`). New with the Rust server: `GET /shutdown` stops the service (motors first) wherever it runs
 (`droidctl stop` uses it); `GET /sound/names` lists the names given to sounds and
 `GET /sound/name?chip=C&bank=B&track=T&name=N` sets one (empty `name` clears it) — kept in
-`sound-names.json` beside `macros.json`, per personality, and shared by the web panel and the
+`sound-names.json` beside `macros.json`, per personality, and shown by the
 app's Droid Controls window (`DroidWindow.swift`, `TimelineEditor.swift`; the sound table per
 personality is in `core/droid-core/src/droid/sounds.rs`, the timeline editor's rules —
 blocks, lanes, snapping, clashes, the length of a "return", the text it saves — in
@@ -271,7 +262,7 @@ Known from other projects but not implemented here: head LEDs (audio commands 69
 | 5 | Dok-Ondar's | 11 | Thruster accessory |
 
 How many tracks a bank holds depends on the personality; the per-personality table is in
-`panel/panel.html` (`PERSONALITIES`). The counts come from pyDroidDepot and were not all checked by ear.
+`core/droid-core/src/droid/sounds.rs`. The counts come from pyDroidDepot and were not all checked by ear.
 
 ### Personalities
 
@@ -365,8 +356,7 @@ key / "Claudito"  →  record (16 kHz)  →  Parakeet v3  →  text  →  droidc
   behind the same `AsrManager`); the setup's model step checks `modelsExist`, downloads a
   missing one on request with FluidAudio's progress handler, and switches only after it
   loaded. `ears file --model ID FILE` tries one from the command line. `app install` also
-  copies `panel.html` into `Contents/Resources` and gives the app an
-  `NSBluetoothAlwaysUsageDescription`; the droid service runs inside the app (the core's
+  gives the app an `NSBluetoothAlwaysUsageDescription`; the droid service runs inside the app (the core's
   `DroidHost`, wrapped by `DroidService.swift`), writes the same `server.log`, and is started
   from the menu or by `droidctl start` (a `SIGUSR1` to the app), so Bluetooth is granted to
   the app. The microphone is restarted with a new `AVAudioEngine` and a tap in the device's
@@ -404,7 +394,7 @@ macOS decides Bluetooth access by the app a process descends from, not by the bi
 
 The server only has to be *started* from a place with Bluetooth permission. Once it runs,
 everything else goes through the HTTP API, which has no such restriction. That is why the
-design is one long-running `r2 serve` holding the link, with the panel, the hooks and Claude
+design is one long-running `r2 serve` holding the link, with the app, the hooks and Claude
 as clients.
 
 ## 9. Findings log
@@ -431,7 +421,7 @@ as clients.
 ## 10. Open questions and ideas
 
 - Use the head events (now decoded, see section 6) → let macros wait for "centered" instead
-  of a fixed 1.5 s, and show the head position in the panel.
+  of a fixed 1.5 s, and show the head position in Droid Controls.
 - Decode the rest of the firmware-info message (a battery value might hide there).
 - Sweep the unknown audio commands with the Mac microphone as judge (record each sound,
   compare automatically) — also the first step towards "ears".

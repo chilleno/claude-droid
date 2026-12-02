@@ -66,7 +66,6 @@ import SwiftUI
     @ObservationIgnored var onStepsChanged: () -> Void = {}
     @ObservationIgnored var onTryMacro: () -> Void = {}
     @ObservationIgnored var onSaveMacro: () -> Void = {}
-    @ObservationIgnored var onOpenWebEditor: () -> Void = {}
 
     var connected: Bool { panel?.state == .connected }
 
@@ -336,7 +335,7 @@ struct SoundsTab: View {
                     }
                 }
             }
-            Text("Numbers = sounds listed for the personality the droid reports. “?” = untested extra slots, may be silent. Right-click a button to name it; names are kept per personality and shared with the web panel. The keys 1 to 9 play the first nine sounds (the small number in the corner).")
+            Text("Numbers = sounds listed for the personality the droid reports. “?” = untested extra slots, may be silent. Right-click a button to name it; names are kept per personality. The keys 1 to 9 play the first nine sounds (the small number in the corner).")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -633,7 +632,6 @@ final class DroidWindow: NSObject, NSWindowDelegate {
                 }
             }
         }
-        controls.onOpenWebEditor = { [unowned self] in service.openPanel() }
     }
 
     func show() {

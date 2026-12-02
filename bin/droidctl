@@ -3,7 +3,7 @@
 #
 # The server (`r2 serve`: the Rust core in core/, ready-built in bin/prebuilt/r2 — or the same
 # service inside the Droid Ears app) holds the Bluetooth link to the droid and serves an HTTP
-# API plus a web panel on 127.0.0.1. This script is the one entry
+# API on 127.0.0.1. This script is the one entry
 # point for Claude, for the plugin's hooks and for people. Run `droidctl help` for the commands.
 #
 # Everything it writes lives in one folder: $DROID_HOME, default ~/.claude-droid
@@ -145,7 +145,7 @@ cmd_start() {
     ensure_built || return $?
     mkdir -p "$HOME_DIR"
     : >"$LOG"
-    R2_DATA_DIR="$HOME_DIR" R2_PANEL="$ROOT/panel/panel.html" \
+    R2_DATA_DIR="$HOME_DIR" \
       nohup "$BIN" serve "$PORT" >>"$LOG" 2>&1 </dev/null &
     pid=$!
     echo "$pid" >"$PIDFILE"
@@ -435,8 +435,8 @@ wait_ears_ready() {
   return 1
 }
 
-# Build the app bundle at the given path, from the built ears: program, droidctl, the panel
-# page, the icon, Info.plist; then sign it. Sets APP_SIGNED to "own" when it was signed with
+# Build the app bundle at the given path, from the built ears: program, droidctl,
+# the icon, Info.plist; then sign it. Sets APP_SIGNED to "own" when it was signed with
 # this Mac's certificate.
 bundle_app() {
   local app="$1"
@@ -447,19 +447,15 @@ bundle_app() {
   cp "$EARS" "$c/MacOS/Droid Ears"
   [ -x "$EARS-translate" ] && cp "$EARS-translate" "$c/MacOS/ears-translate"
   cp "$ROOT/bin/droidctl" "$c/Resources/bin/droidctl"
-  # The control panel page rides along: the droid service is inside the app (the Rust
-  # core) and serves it from there.
-  cp "$ROOT/panel/panel.html" "$c/Resources/panel.html"
   # The droid program too: the bundled droidctl asks it for the reactions in "own" mode.
   if [ -x "$PREBUILT" ]; then mkdir -p "$c/Resources/bin/prebuilt" && cp "$PREBUILT" "$c/Resources/bin/prebuilt/r2"; fi
   # The plugin rides along too, as the folder Claude Code takes it from: the setup window
   # adds it to Claude Code with one button, without a terminal and without a download.
   # Only what the plugin needs to run — no sources.
   local plugin="$c/Resources/plugin"
-  mkdir -p "$plugin/bin" "$plugin/panel" \
+  mkdir -p "$plugin/bin" \
     && cp -R "$ROOT/.claude-plugin" "$ROOT/hooks" "$ROOT/skills" "$plugin/" \
     && cp "$ROOT/bin/droidctl" "$plugin/bin/droidctl" \
-    && cp "$ROOT/panel/panel.html" "$plugin/panel/panel.html" \
     && cp "$ROOT/LICENSE" "$ROOT/README.md" "$plugin/" \
     || { echo "FAILED: could not put the plugin into $app"; return 1; }
   if [ -x "$PREBUILT" ]; then mkdir -p "$plugin/bin/prebuilt" && cp "$PREBUILT" "$plugin/bin/prebuilt/r2"; fi
@@ -524,7 +520,7 @@ LINK_ID="local.claude-droid.link"
 bundle_link() {
   local app="$1" c="$1/Contents" plist="$1/Contents/Info.plist"
   bundle_app "$app" || return $?
-  mv "$c/MacOS/Droid Ears" "$c/MacOS/Droid Link" && rm -f "$c/MacOS/ears-translate" "$c/Resources/panel.html" || return 1
+  mv "$c/MacOS/Droid Ears" "$c/MacOS/Droid Link" && rm -f "$c/MacOS/ears-translate" || return 1
   local pb=/usr/libexec/PlistBuddy
   $pb -c "Set :CFBundleName Droid Link" -c "Set :CFBundleDisplayName Droid Link" -c "Set :CFBundleIdentifier $LINK_ID" \
       -c "Set :CFBundleExecutable Droid Link" -c "Delete :NSMicrophoneUsageDescription" -c "Delete :NSBluetoothAlwaysUsageDescription" \

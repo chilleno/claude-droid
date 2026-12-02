@@ -34,7 +34,7 @@ PLIST
     security unlock-keychain -p "$(cat "$SIGN_DIR/keychain-pass")" "$SIGN_DIR/droid-ears.keychain-db" 2>/dev/null \
       && codesign --force --keychain "$SIGN_DIR/droid-ears.keychain-db" --sign "Droid Ears Local Signing" "$app" >/dev/null 2>&1 \
       || { echo "cannot sign the test app" >&2; exit 1; }
-    open -g -n "$app" --env "R2_DATA_DIR=$data" --env "R2_PANEL=$ROOT/panel/panel.html" --args serve "$port" || exit 1
+    open -g -n "$app" --env "R2_DATA_DIR=$data" --args serve "$port" || exit 1
     for _ in $(seq 1 50); do
       curl -s -m 1 "http://127.0.0.1:$port/status" >/dev/null 2>&1 && { pgrep -f "R2 Test $port.app/Contents/MacOS/r2" | head -1; exit 0; }
       sleep 0.2

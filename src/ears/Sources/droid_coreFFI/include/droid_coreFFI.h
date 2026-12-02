@@ -351,7 +351,7 @@ RustBuffer uniffi_droid_core_fn_method_droidhost_set_volume(uint64_t ptr, uint8_
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DROIDHOST_START
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DROIDHOST_START
-RustBuffer uniffi_droid_core_fn_method_droidhost_start(uint64_t ptr, RustBuffer data_dir, RustBuffer panel_file, uint64_t listener, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_droid_core_fn_method_droidhost_start(uint64_t ptr, RustBuffer data_dir, uint64_t listener, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DROIDHOST_STATUS
