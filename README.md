@@ -33,10 +33,11 @@ tried.
 
 ## Just the app, no building
 
-**Droid Ears** — the dictation app, which also drives the droid — can be handed to people as
-a ready-built disk image, `Droid-Ears-VERSION.dmg`: open it, drag the app to Applications,
-open it. No terminal is needed at any point. It needs a Mac with Apple silicon and macOS 14
-or later, and neither Claude Code nor any developer tools.
+**[Download Droid Ears](https://github.com/chilleno/claude-droid/releases/latest)** — the
+dictation app, which also drives the droid. Take `Droid-Ears-VERSION.dmg` from the newest
+release, open it, drag the app to Applications, and open it. No terminal is needed at any
+point. It needs a Mac with Apple silicon and macOS 14 or later, and neither Claude Code nor
+any developer tools.
 
 **No droid is needed.** Dictation, the history and the settings work on their own; the droid
 is an extra. A setup window leads through the first run: the two permissions, the speech
@@ -44,12 +45,14 @@ model, the key and name, and — only for people who have Claude Code and a droi
 that adds this plugin to Claude Code. The plugin rides inside the app, so that button
 downloads nothing and replaces the two `claude plugin` commands below.
 
-There is no download page: whoever builds the image passes the file on. The app is not registered with Apple, so the first time macOS refuses to
-open it until you allow it under System Settings > Privacy & Security > Open Anyway; the
-note inside the image says how, and what the first run looks like
-([docs/INSTALL-APP.txt](docs/INSTALL-APP.txt)).
+**The first time, macOS refuses to open it**, because the app is not registered with Apple.
+Open System Settings › Privacy & Security, press *Open Anyway* next to Droid Ears, and
+confirm. This is needed once. The note inside the image says the same, and what the first
+run looks like ([docs/INSTALL-APP.txt](docs/INSTALL-APP.txt)).
 
-To make the image for a release: `droidctl app dmg` — it lands in `~/.droid-depot/dist/`.
+To make a release: `droidctl app dmg` (the image lands in `~/.droid-depot/dist/`), then
+`gh release create vVERSION ~/.droid-depot/dist/Droid-Ears-VERSION.dmg --title "Droid Ears
+VERSION"`. The download link above always opens the newest release.
 Make every release on the same Mac: the app is signed with that Mac's own certificate, and
 people keep the permissions they gave only while the certificate stays the same.
 
