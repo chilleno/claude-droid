@@ -76,6 +76,12 @@ UPDATING
 
   Replace the app in Applications with the new one. The permissions you gave stay.
 
+  Once only, when updating from version 0.9.x to 0.10 or later: the app got a new
+  identity with the project's new name (claude-droid), so macOS asks again for the
+  microphone, Accessibility and Bluetooth, and "Open Droid Ears at login" has to be
+  switched on again. Your settings and history stay. If you use Claude Code, press
+  "Update" next to each profile under Settings > General > Claude Code.
+
   Droid Ears can tell you when there is a new version: once a day it reads a few lines of
   text from the place this copy came from, and when they name a newer version the waveform
   menu gets a line that opens the download in your browser. It never downloads or installs
@@ -92,7 +98,7 @@ OPENING IT WHEN THE MAC STARTS
 REMOVING IT
 
   Delete Droid Ears from Applications. Its settings, history and macros are in the folder
-  ".droid-depot" in your home folder; the speech model is in
+  ".claude-droid" in your home folder; the speech model is in
   "Library/Application Support/FluidAudio" in your home folder. Delete those too if you
   want nothing left.
 

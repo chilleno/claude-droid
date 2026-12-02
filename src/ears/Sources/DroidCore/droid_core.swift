@@ -2609,7 +2609,7 @@ public func FfiConverterTypeReplacements_lift(_ handle: UInt64) throws -> Replac
 
 
 /**
- * The settings file, `~/.droid-depot/config`.
+ * The settings file, `~/.claude-droid/config`.
  */
 public protocol SettingsFileProtocol: AnyObject, Sendable {
     
@@ -2624,7 +2624,7 @@ public protocol SettingsFileProtocol: AnyObject, Sendable {
     
 }
 /**
- * The settings file, `~/.droid-depot/config`.
+ * The settings file, `~/.claude-droid/config`.
  */
 open class SettingsFile: SettingsFileProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -5883,6 +5883,17 @@ public func normalize(text: String) -> String  {
 })
 }
 /**
+ * The folder everything is kept in (`$DROID_HOME`, else `~/.claude-droid`), after moving the
+ * folder of the project's old name there the first time.
+ */
+public func prepareDataHome() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_prepare_data_home(uniffiCallStatus
+    )
+})
+}
+/**
  * The quietest moment between two positions of a recording: where to cut it in two.
  */
 public func quietestPoint(samples: [Float], from: UInt64, to: UInt64) -> UInt64  {
@@ -6029,6 +6040,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_normalize() != 29833) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_prepare_data_home() != 12140) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_quietest_point() != 512) {

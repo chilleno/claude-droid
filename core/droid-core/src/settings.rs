@@ -1,4 +1,4 @@
-//! The settings file, `~/.droid-depot/config`: one `key=value` per line. `droidctl` (Bash)
+//! The settings file, `~/.claude-droid/config`: one `key=value` per line. `droidctl` (Bash)
 //! reads and writes the same file, so the format stays exactly this simple.
 
 use std::collections::BTreeMap;
@@ -27,6 +27,24 @@ pub const SWITCHES: &[Switch] = &[
     Switch { key: "voice_speak", default_on: false, about: "the Mac reads Claude's answer aloud" },
     Switch { key: "updates", default_on: true, about: "Droid Ears looks once a day for a newer version" },
 ];
+
+/// The folder everything is kept in: `$DROID_HOME` when it is set, else `~/.claude-droid`.
+/// Before the project was renamed it was `~/.droid-depot`: a folder by that name is moved to
+/// the new one the first time anything asks, and a link is left in its place, so that a
+/// session or a program still using the old path keeps working. When the move cannot be
+/// made, the old folder is used as it is.
+pub fn data_home(home: &std::path::Path, chosen: Option<&str>) -> std::path::PathBuf {
+    if let Some(chosen) = chosen.filter(|c| !c.is_empty()) { return std::path::PathBuf::from(chosen) }
+    let new = home.join(".claude-droid");
+    let old = home.join(".droid-depot");
+    let old_is_folder = std::fs::symlink_metadata(&old).is_ok_and(|m| m.is_dir());
+    if old_is_folder && !new.exists() {
+        if std::fs::rename(&old, &new).is_err() { return old }
+        #[cfg(unix)]
+        let _ = std::os::unix::fs::symlink(&new, &old);
+    }
+    new
+}
 
 pub struct Settings {
     path: PathBuf,
@@ -82,6 +100,31 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_old_data_folder_is_moved_once_and_linked() {
+        let home = std::env::temp_dir().join(format!("droid-core-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".droid-depot")).unwrap();
+        std::fs::write(home.join(".droid-depot/config"), "ears_key=f19\n").unwrap();
+        // Chosen by the environment: nothing is moved.
+        assert_eq!(data_home(&home, Some("/elsewhere")), std::path::PathBuf::from("/elsewhere"));
+        assert!(home.join(".droid-depot").is_dir() && !home.join(".claude-droid").exists());
+        // The first look moves it and leaves a link; the settings are where they were.
+        let new = data_home(&home, None);
+        assert_eq!(new, home.join(".claude-droid"));
+        assert_eq!(std::fs::read_to_string(new.join("config")).unwrap(), "ears_key=f19\n");
+        assert!(std::fs::symlink_metadata(home.join(".droid-depot")).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(home.join(".droid-depot/config")).unwrap(), "ears_key=f19\n", "the old path still leads there");
+        // Later looks change nothing.
+        assert_eq!(data_home(&home, None), home.join(".claude-droid"));
+        assert_eq!(data_home(&home, Some("")), home.join(".claude-droid"));
+        // Neither folder there yet: the new name.
+        let fresh = home.join("fresh");
+        std::fs::create_dir_all(&fresh).unwrap();
+        assert_eq!(data_home(&fresh, None), fresh.join(".claude-droid"));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {

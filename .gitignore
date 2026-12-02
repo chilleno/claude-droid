@@ -1,4 +1,4 @@
-# Local test data: built server, macros, log (the installed plugin uses ~/.droid-depot)
+# Local test data: built server, macros, log (the installed plugin uses ~/.claude-droid)
 .droid-home/
 .DS_Store
 

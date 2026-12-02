@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>local.droid-ears</string>
+<key>CFBundleIdentifier</key><string>local.claude-droid.ears</string>
 <key>CFBundleName</key><string>ears</string>
 <key>NSMicrophoneUsageDescription</key><string>Listen for the droid's name and the instruction that follows it.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Spot the droid's name in what the microphone hears. Recognition runs on this Mac.</string>

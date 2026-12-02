@@ -34,7 +34,7 @@
   <text x="770" y="146" font-size="17" font-weight="700" fill="#1f2328" text-anchor="middle">Claude Code</text>
   <text x="770" y="172" font-size="13" fill="#57606a" text-anchor="middle">every session and profile</text>
   <rect x="660" y="190" width="220" height="32" rx="8" fill="#fdf0e1" stroke="#d97706" stroke-width="1.5"/>
-  <text x="770" y="211" font-size="13" font-weight="600" fill="#b45309" text-anchor="middle">droid-depot plugin (hooks)</text>
+  <text x="770" y="211" font-size="13" font-weight="600" fill="#b45309" text-anchor="middle">claude-droid plugin (hooks)</text>
 
   <!-- droid -->
   <rect x="620" y="276" width="300" height="104" rx="14" fill="#ffffff" stroke="#8a8f98" stroke-width="2" stroke-dasharray="6 5"/>

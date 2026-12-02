@@ -9,8 +9,8 @@ use std::io::Read;
 use std::path::PathBuf;
 
 fn home() -> PathBuf {
-    std::env::var("DROID_HOME").ok().filter(|v| !v.is_empty()).map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".droid-depot"))
+    droid_core::settings::data_home(std::path::Path::new(&std::env::var("HOME").unwrap_or_default()),
+                                    std::env::var("DROID_HOME").ok().as_deref())
 }
 fn port() -> u16 { std::env::var("DROID_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8377) }
 fn settings() -> Settings { Settings::new(home().join("config")) }

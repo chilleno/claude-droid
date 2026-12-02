@@ -52,7 +52,7 @@ pub fn quietest_point(samples: Vec<f32>, from: u64, to: u64) -> u64 {
 
 // ---- settings ----
 
-/// The settings file, `~/.droid-depot/config`.
+/// The settings file, `~/.claude-droid/config`.
 #[derive(uniffi::Object)]
 pub struct SettingsFile(crate::settings::Settings);
 
@@ -206,6 +206,14 @@ pub fn mac_reactions_take(file: String, now: f64) -> Vec<MacReactionItem> {
     let _ = std::fs::remove_file(&file);
     crate::hooks::mac_queue_read(&text, now).into_iter()
         .map(|e| MacReactionItem { event: e.event, sound: e.sound, notch: e.notch, session: label(e.session) }).collect()
+}
+
+/// The folder everything is kept in (`$DROID_HOME`, else `~/.claude-droid`), after moving the
+/// folder of the project's old name there the first time.
+#[uniffi::export]
+pub fn prepare_data_home() -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    crate::settings::data_home(std::path::Path::new(&home), std::env::var("DROID_HOME").ok().as_deref()).to_string_lossy().into_owned()
 }
 
 /// The reactions this Mac can play as a sound when no droid is connected.

@@ -7,11 +7,11 @@
 #   tests/droid/as-app.sh stop PORT
 #
 # The app reuses the identifier that was allowed Bluetooth during spike C
-# (local.droid-depot.spike-c), signed with the local Droid Ears certificate, so no new
+# (local.claude-droid.spike-c), signed with the local Droid Ears certificate, so no new
 # permission prompt appears. It lives in the build folder and is rebuilt on every start.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-HOME_DIR="${DROID_HOME:-$HOME/.droid-depot}"
+HOME_DIR="${DROID_HOME:-$HOME/.claude-droid}"
 SIGN_DIR="$HOME_DIR/signing"
 case "${1:-}" in
   start)
@@ -23,7 +23,7 @@ case "${1:-}" in
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>local.droid-depot.spike-c</string>
+<key>CFBundleIdentifier</key><string>local.claude-droid.spike-c</string>
 <key>CFBundleName</key><string>R2 Test</string>
 <key>CFBundleExecutable</key><string>r2</string>
 <key>CFBundlePackageType</key><string>APPL</string>

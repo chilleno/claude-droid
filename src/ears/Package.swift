@@ -5,10 +5,10 @@ import Foundation
 import PackageDescription
 
 // libdroid_core.a — the Rust core (../../core). `droidctl` builds it and says where it is
-// (DROID_CORE_LIB, a folder in ~/.droid-depot/build-core): build output stays out of this
+// (DROID_CORE_LIB, a folder in ~/.claude-droid/build-core): build output stays out of this
 // folder, which is copied whole on every plugin install.
 let coreLibrary = ProcessInfo.processInfo.environment["DROID_CORE_LIB"]
-    ?? NSHomeDirectory() + "/.droid-depot/build-core/lib"
+    ?? NSHomeDirectory() + "/.claude-droid/build-core/lib"
 
 let package = Package(
     name: "ears",

@@ -10,13 +10,18 @@
 #
 # V1 draws every view of the app into a picture (no window is shown) and compares each with
 # the one kept in tests/pictures. A difference is a failure until someone has looked at the
-# new pictures in ~/.droid-depot/pictures and kept them with --keep-pictures. The kept ones
+# new pictures in ~/.claude-droid/pictures and kept them with --keep-pictures. The kept ones
 # were drawn on one Mac and one macOS; another system may draw text a little differently.
 # --keys: starts a 3-second recording (the Mac's sound is muted meanwhile). Not mid-dictation.
 # --esc-idle: sends one Esc to whatever app is in front — it will close a dialog or stop
 # whatever that app stops on Esc. Run it only with a harmless window in front.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-HOME_DIR="${DROID_HOME:-$HOME/.droid-depot}"
+# The project was called droid-depot before: its folder is moved to the new name the first
+# time, and a link is left at the old place so that older sessions keep working.
+if [ -z "${DROID_HOME:-}" ] && [ -d "$HOME/.droid-depot" ] && [ ! -L "$HOME/.droid-depot" ] && [ ! -e "$HOME/.claude-droid" ]; then
+  mv "$HOME/.droid-depot" "$HOME/.claude-droid" 2>/dev/null && ln -s "$HOME/.claude-droid" "$HOME/.droid-depot"
+fi
+HOME_DIR="${DROID_HOME:-$HOME/.claude-droid}"
 APP="$HOME/Applications/Droid Ears.app"
 EARS="$HOME_DIR/bin/ears"
 BASE="$ROOT/tests/baseline"

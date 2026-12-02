@@ -36,7 +36,7 @@
 //
 // As an app: the same program inside "Droid Ears.app" (made by `droidctl app install`), started
 // with no arguments — from the Dock, Finder or `open`. It then reads its settings from
-// ~/.droid-depot/config, writes its log to ~/.droid-depot/ears.log, shows a Dock icon, and asks
+// ~/.claude-droid/config, writes its log to ~/.claude-droid/ears.log, shows a Dock icon, and asks
 // for the microphone and Accessibility under its own name.
 //
 // Speech-to-text is NVIDIA Parakeet TDT v3 run through FluidAudio (CoreML): on this Mac only,
@@ -59,7 +59,8 @@ var arguments = Array(CommandLine.arguments.dropFirst())
 let appMode = Bundle.main.bundlePath.hasSuffix(".app")
     && !arguments.contains { ["run", "file", "type", "check", "pictures", "box", "react", "translate"].contains($0) }
 /// Where the config, history and log live (shared with droidctl).
-let dataHome = ProcessInfo.processInfo.environment["DROID_HOME"] ?? NSHomeDirectory() + "/.droid-depot"
+// The folder of the project's old name (droid-depot) is moved to the new one the first time.
+let dataHome = prepareDataHome()
 /// App mode: open the first-run setup (asked for with --setup, or a permission is still missing).
 var setupWanted = false
 if appMode { arguments = appArguments() }

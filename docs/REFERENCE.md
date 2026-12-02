@@ -1,4 +1,4 @@
-# Droid Depot droid — technical reference
+# claude-droid — technical reference
 
 How the droid is controlled: the server, its HTTP API, the Bluetooth protocol, and what was
 found while reverse engineering one R-series droid. For installing and everyday use, see the
@@ -42,7 +42,7 @@ web panel ────┘        (127.0.0.1:8377)
 | `skills/droid/SKILL.md` | What Claude reads to operate the droid. |
 | `dev/mock.py` | Fake server for working on the panel without a droid. |
 
-Data lives outside the plugin, in `~/.droid-depot/` (override with `DROID_HOME`): the built
+Data lives outside the plugin, in `~/.claude-droid/` (override with `DROID_HOME`): the built
 binaries `bin/r2` and `bin/ears`, `macros.json`, `config`, `server.log`, `ears.log`,
 `voice-history.jsonl`, `replacements.txt`, and the ears' build folder `build-ears/`. The speech
 model is shared with other FluidAudio apps in `~/Library/Application Support/FluidAudio/Models`.
@@ -57,7 +57,7 @@ droidctl build
 Run the server in the foreground, with keyboard control in that terminal:
 
 ```bash
-R2_DATA_DIR=~/.droid-depot R2_PANEL=panel/panel.html ~/.droid-depot/bin/r2 serve
+R2_DATA_DIR=~/.claude-droid R2_PANEL=panel/panel.html ~/.claude-droid/bin/r2 serve
 ```
 
 Work on the panel without the droid:
@@ -307,7 +307,7 @@ key / "Claudito"  →  record (16 kHz)  →  Parakeet v3  →  text  →  droidc
 - **End of a voice recording**: `ears_pause` seconds of silence (default 3.5; counted down in
   the box). A recording started with the key ends when the key says so.
 - **Disk image**: `droidctl app dmg` builds the same bundle into a compressed image in
-  `~/.droid-depot/dist/` with a link to Applications and `docs/INSTALL-APP.txt` as its
+  `~/.claude-droid/dist/` with a link to Applications and `docs/INSTALL-APP.txt` as its
   read-me. It is signed with the local certificate and not notarized.
 - **Settings window** (`Settings.swift`): reads the settings file when it opens and when the
   file changes, and writes each change at once. The key, start by name, the silence and the
@@ -328,7 +328,7 @@ key / "Claudito"  →  record (16 kHz)  →  Parakeet v3  →  text  →  droidc
   if a day has passed. A newer version is offered as a link to open, never installed.
 - **Claude Code** (Settings > General): the program and the profiles, each with *Connect*,
   which runs `claude plugin marketplace add <the plugin folder inside the app>` and `claude
-  plugin install droid-depot@droid-depot` for that profile (with `CLAUDE_CONFIG_DIR` set,
+  plugin install claude-droid@claude-droid` for that profile (with `CLAUDE_CONFIG_DIR` set,
   unless it is `~/.claude`). `claude` is looked for along the PATH of the user's own login
   shell (an app opened from the Dock has only the system's folders), then in the usual
   places and the folders of Node version managers; `claude_program` in the settings file
@@ -344,7 +344,7 @@ key / "Claudito"  →  record (16 kHz)  →  Parakeet v3  →  text  →  droidc
   (14). `droidctl` re-marks the helper with the kit it was built with (`vtool`); the app
   keeps its mark, which also decides how the system draws it. Try it:
   `"Droid Ears" translate es en 'hola'`.
-- **When a question does not show at the top of the screen**: `~/.droid-depot/asks.log` has
+- **When a question does not show at the top of the screen**: `~/.claude-droid/asks.log` has
   one line per ask with how it ended. No line at all means the hook did not run: the
   session was opened before the plugin was added or updated (start a new one, or run
   `/reload-plugins` in it), or that profile does not have the plugin.
@@ -352,9 +352,9 @@ key / "Claudito"  →  record (16 kHz)  →  Parakeet v3  →  text  →  droidc
   `bin/check`. The example data is in `Pictures.swift`; a new view or a new state of one
   gets a line there.
 - **App**: `droidctl app install` wraps the same binary as `~/Applications/Droid Ears.app`
-  (bundle id `local.droid-depot.ears`, icon drawn by `src/ears/icon/make-icon.swift`, a copy of
+  (bundle id `local.claude-droid.ears`, icon drawn by `src/ears/icon/make-icon.swift`, a copy of
   `droidctl` in `Contents/Resources/bin` as the handler). Started without arguments from a
-  bundle, the binary reads `~/.droid-depot/config`, logs to `ears.log`, writes `ears.pid`,
+  bundle, the binary reads `~/.claude-droid/config`, logs to `ears.log`, writes `ears.pid`,
   shows a Dock icon and pastes by itself (the core's `Paste` effect; the bundled `droidctl` is only
   run when `ears_mode=own`). It opens the setup window (`SetupWindow`) when started with
   `--setup`, or while `setup_done=1` is missing from the config and the microphone or
@@ -374,7 +374,7 @@ key / "Claudito"  →  record (16 kHz)  →  Parakeet v3  →  text  →  droidc
   that ended the app (two crashes on 2026-11-21). macOS ties the
   microphone and Accessibility grants to the app's signature. An ad-hoc signature changes
   with every build, so `app install` signs with a self-signed code-signing certificate in a
-  keychain file of its own (`~/.droid-depot/signing`, made on first install with `openssl` +
+  keychain file of its own (`~/.claude-droid/signing`, made on first install with `openssl` +
   `security`); the app's requirement then is "this identifier, this certificate" and the
   grants survive rebuilds.
 - **Typing**: the text is put on the clipboard and pasted with ⌘V. Return is never

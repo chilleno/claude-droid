@@ -372,7 +372,7 @@ fn print_only_and_the_setup_window_show_the_text_without_pasting() {
     let mut setup = Sim::key();
     setup.m.set_capture(true);
     let job = setup.dictate(1.0);
-    setup.answer(job, "hello", Some("local.droid-depot.ears"));
+    setup.answer(job, "hello", Some("local.claude-droid.ears"));
     let effects = setup.take();
     assert!(has(&effects, &Effect::Captured { text: "hello".into() }) && pastes(&effects).is_empty());
     setup.wait(0.9);

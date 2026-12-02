@@ -226,4 +226,4 @@ sound buttons, and a timeline macro editor (drag blocks on wheels / head / sound
 - `droidctl api '/notifies'` — raw messages from the droid; `droidctl api '/raw?hex=…'` sends
   raw bytes. For protocol experiments only, and only when the user asks.
 - Protocol, HTTP API and findings: `${CLAUDE_PLUGIN_ROOT}/docs/REFERENCE.md`.
-- Saved macros, config and the server log live in `~/.droid-depot/`.
+- Saved macros, config and the server log live in `~/.claude-droid/`.

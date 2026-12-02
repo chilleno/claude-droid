@@ -200,8 +200,9 @@ struct SettingsView: View {
                                 ProgressView().controlSize(.small)
                             } else if profile.link == .installed {
                                 Text("✓ plugin connected").foregroundStyle(.secondary)
-                            } else if profile.link == .missing {
-                                Button(profile.problem.isEmpty ? "Connect" : "Try again") { model.onConnect(profile.id) }
+                            } else if profile.link == .missing || profile.link == .old {
+                                if profile.link == .old, profile.problem.isEmpty { Text("old version").foregroundStyle(.secondary) }
+                                Button(profile.problem.isEmpty ? (profile.link == .old ? "Update" : "Connect") : "Try again") { model.onConnect(profile.id) }
                                     .accessibilityLabel(Text("connect \(profile.name)"))
                             } else {
                                 Text("—").foregroundStyle(.secondary)
@@ -220,7 +221,7 @@ struct SettingsView: View {
                 LabeledContent("Another profile") {
                     Button("Add a folder…") { model.onAddProfile() }
                 }
-                Text("Connect adds the droid-depot plugin to that Claude Code profile, from inside this app: nothing is downloaded. Each profile needs it once; sessions opened afterwards use it. A profile is a folder Claude Code is started with (CLAUDE_CONFIG_DIR); the ones beside ~/.claude are found by themselves.")
+                Text("Connect adds the claude-droid plugin to that Claude Code profile, from inside this app: nothing is downloaded. Each profile needs it once; sessions opened afterwards use it. A profile is a folder Claude Code is started with (CLAUDE_CONFIG_DIR); the ones beside ~/.claude are found by themselves.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } header: { Text("Claude Code") }
     }
@@ -318,7 +319,7 @@ struct SettingsView: View {
                 }
             } header: { Text("When Claude finishes or needs you") } footer: {
                 Text(silent ? "Reactions are switched off as a whole (Droid › With Claude Code), so nothing here happens."
-                            : "This needs the droid-depot plugin in Claude Code (Setup…, step 6). With a droid connected, the droid makes the sound and the Mac stays quiet.")
+                            : "This needs the claude-droid plugin in Claude Code (Setup…, step 6). With a droid connected, the droid makes the sound and the Mac stays quiet.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section {

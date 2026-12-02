@@ -168,6 +168,8 @@ enum ClaudeCode {
         /// The `claude` program is not on this Mac (or not where it is looked for).
         case noClaude
         case missing
+        /// The plugin under its old name, droid-depot: it is swapped for the new one.
+        case old
         case installed
     }
 
@@ -303,11 +305,18 @@ enum ClaudeCode {
         profile == defaultProfile ? [:] : ["CLAUDE_CONFIG_DIR": profile]
     }
 
+    /// The plugin's name in Claude Code, and the name it had before the project was renamed.
+    static let pluginID = "claude-droid@claude-droid"
+    static let oldPluginID = "droid-depot@droid-depot"
+
     /// Does this profile have the plugin? Not for the main thread.
     static func look(program: String?, profile: String) -> Link {
         guard let program else { return .noClaude }
         let (out, code) = run(program, ["plugin", "list"], path: shellPath(), seconds: 30, extra: environment(profile))
-        return code == 0 && out.contains("droid-depot@droid-depot") ? .installed : .missing
+        guard code == 0 else { return .missing }
+        // Both may be there after a half-done swap: the old one still has to go.
+        if out.contains(oldPluginID) { return .old }
+        return out.contains(pluginID) ? .installed : .missing
     }
 
     /// Add the plugin to this profile, from the folder inside the app. Answers "" when it
@@ -315,11 +324,16 @@ enum ClaudeCode {
     static func connect(program: String?, profile: String, plugin: String) -> String {
         guard let program else { return "Claude Code was not found." }
         let path = shellPath(), extra = environment(profile)
+        // The plugin under its old name goes first: with both, every hook would run twice and
+        // every question would arrive twice.
+        let (_, oldGone) = run(program, ["plugin", "uninstall", oldPluginID], path: path, seconds: 60, extra: extra)
+        let (_, oldMarket) = run(program, ["plugin", "marketplace", "remove", "droid-depot"], path: path, seconds: 60, extra: extra)
+        print("claude \(profile): old plugin removed → \(oldGone), old marketplace removed → \(oldMarket)")
         let (added, addCode) = run(program, ["plugin", "marketplace", "add", plugin], path: path, seconds: 60, extra: extra)
         print("claude \(profile): marketplace add → \(addCode)")
         // A marketplace of that name from an earlier try is fine: the install below says
         // whether the plugin can be had from it.
-        let (installed, installCode) = run(program, ["plugin", "install", "droid-depot@droid-depot"], path: path, seconds: 120, extra: extra)
+        let (installed, installCode) = run(program, ["plugin", "install", pluginID], path: path, seconds: 120, extra: extra)
         print("claude \(profile): install → \(installCode)")
         if installCode == 0 || look(program: program, profile: profile) == .installed { return "" }
         return [tidy(addCode == 0 ? "" : added), tidy(installed)].filter { !$0.isEmpty }.joined(separator: "\n")

@@ -262,7 +262,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
             view.body = """
                 Dictation is ready without this step. It is for people who use Claude Code and have a Droid Depot droid: the droid then tells you when Claude finishes or needs you, and Claude can drive it and play its sounds.
 
-                The button adds the droid-depot plugin to Claude Code. It comes from inside this app; nothing is downloaded.
+                The button adds the claude-droid plugin to Claude Code. It comes from inside this app; nothing is downloaded.
                 """
             if ClaudeCode.bundledPlugin == nil {
                 view.status = "This build carries no plugin. Install Droid Ears from its disk image to use this step."
@@ -275,8 +275,9 @@ final class SetupWindow: NSObject, NSWindowDelegate {
                     view.status = "Claude Code was not found on this Mac, so there is nothing to do here. If it is installed somewhere unusual, point to it under Settings › General › Claude Code."
                 } else {
                     // One line for each profile: most people have one, some keep several.
-                    var lines = links.map { ($0.link == .installed ? "✓ " : "○ ") + $0.profile.name + ($0.link == .installed ? " — plugin connected" : " — not yet") }
-                    let missing = links.filter { $0.link == .missing }.count
+                    var lines = links.map { ($0.link == .installed ? "✓ " : "○ ") + $0.profile.name
+                        + ($0.link == .installed ? " — plugin connected" : $0.link == .old ? " — old version, to be updated" : " — not yet") }
+                    let missing = links.filter { $0.link == .missing || $0.link == .old }.count
                     if !linkError.isEmpty { lines.append("It could not be added:\n\(linkError)") }
                     if missing == 0 { lines.append("Sessions opened from now on use it.") }
                     view.status = lines.joined(separator: "\n")
@@ -336,7 +337,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
         DispatchQueue.global().async { [weak self] in
             let program = ClaudeCode.program(chosen: chosen)
             var after = links, problems: [String] = []
-            for (index, item) in links.enumerated() where item.link == .missing {
+            for (index, item) in links.enumerated() where item.link == .missing || item.link == .old {
                 let problem = ClaudeCode.connect(program: program, profile: item.profile.id, plugin: plugin)
                 if problem.isEmpty { after[index].link = .installed } else { problems.append("\(item.profile.name): \(problem)") }
             }

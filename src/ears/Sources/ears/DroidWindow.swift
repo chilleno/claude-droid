@@ -537,7 +537,7 @@ final class DroidWindow: NSObject, NSWindowDelegate {
     private let controls = DroidControls()
     let window: DroidKeysWindow
     /// Calls into the core wait for the droid service: off the main thread, and in order.
-    private let work = DispatchQueue(label: "local.droid-depot.controls")
+    private let work = DispatchQueue(label: "local.claude-droid.controls")
     /// Only while the droid service is not this app's own (off, or another program's): then
     /// nobody tells this window about changes, and it asks every two seconds.
     private var refreshTimer: Timer?

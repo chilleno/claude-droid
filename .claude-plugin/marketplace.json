@@ -1,14 +1,14 @@
 {
-  "name": "droid-depot",
-  "description": "Control a Disney Droid Depot droid from Claude Code.",
+  "name": "claude-droid",
+  "description": "claude-droid: a Mac toolkit for Claude Code.",
   "owner": {
     "name": "Antonio González"
   },
   "plugins": [
     {
-      "name": "droid-depot",
+      "name": "claude-droid",
       "source": "./",
-      "description": "Control a Disney Droid Depot droid from Claude Code: drive it, play its sounds, build macros, and let it tell you when Claude finishes or needs you."
+      "description": "Questions and permissions answered at the notch, notices when Claude finishes or needs you, dictation into Claude, and a Disney Droid Depot droid as an optional desk companion."
     }
   ]
 }

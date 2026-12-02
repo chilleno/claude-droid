@@ -6,7 +6,7 @@
 # API plus a web panel on 127.0.0.1. This script is the one entry
 # point for Claude, for the plugin's hooks and for people. Run `droidctl help` for the commands.
 #
-# Everything it writes lives in one folder: $DROID_HOME, default ~/.droid-depot
+# Everything it writes lives in one folder: $DROID_HOME, default ~/.claude-droid
 #   bin/r2        the built server        macros.json   saved macros
 #   server.log    output of the server    config        notifications / autostart / yesno / working switches
 #
@@ -16,7 +16,14 @@
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-HOME_DIR="${DROID_HOME:-$HOME/.droid-depot}"
+# The project was called droid-depot before: its folder is moved to the new name the first
+# time, and a link is left at the old place so that older sessions keep working.
+if [ -z "${DROID_HOME:-}" ] && [ -d "$HOME/.droid-depot" ] && [ ! -L "$HOME/.droid-depot" ] && [ ! -e "$HOME/.claude-droid" ]; then
+  mv "$HOME/.droid-depot" "$HOME/.claude-droid" 2>/dev/null && ln -s "$HOME/.claude-droid" "$HOME/.droid-depot"
+fi
+HOME_DIR="${DROID_HOME:-$HOME/.claude-droid}"
+# The move could not be made: the old folder as it is.
+if [ -z "${DROID_HOME:-}" ] && [ ! -e "$HOME_DIR" ] && [ -d "$HOME/.droid-depot" ]; then HOME_DIR="$HOME/.droid-depot"; fi
 PORT="${DROID_PORT:-8377}"
 BASE="http://127.0.0.1:$PORT"
 BIN="$HOME_DIR/bin/r2"
@@ -294,7 +301,7 @@ DEFAULT_NAMES="claudito"
 # The ears are a small Swift package (src/ears) built with the speech library FluidAudio.
 # ---------- the Rust core ----------
 # The core (core/droid-core) holds the decisions; the ears link it as a static library and
-# call it through Swift bindings generated here. Rust comes from ~/.droid-depot/rust
+# call it through Swift bindings generated here. Rust comes from ~/.claude-droid/rust
 # when it is there, else from PATH.
 
 find_cargo() {
@@ -384,7 +391,7 @@ ears_running() { [ -f "$EARS_PID" ] && ps -p "$(cat "$EARS_PID")" -o command= 2>
 # ---------- the ears as an app: Dock icon, its own microphone and Accessibility permission ----------
 
 APP="${DROID_APP:-$HOME/Applications/Droid Ears.app}"
-APP_ID="local.droid-depot.ears"
+APP_ID="local.claude-droid.ears"
 
 # A self-signed code-signing certificate in a keychain file of its own (the login keychain is
 # not touched). It never leaves this Mac and is good for nothing but signing this app.

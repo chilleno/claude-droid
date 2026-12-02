@@ -29,6 +29,13 @@ private let pictureScale = 2
     // that the picture does not depend on where the mouse is. (Moving it off every screen
     // is no way out: the text is then drawn for another kind of screen.)
     window.ignoresMouseEvents = true
+    // That was not enough: a menu button under the pointer was still drawn as hovered now and
+    // then. So the window goes to the side of the main screen that the pointer is not on.
+    if let screen = NSScreen.main {
+        let pointer = NSEvent.mouseLocation
+        let left = pointer.x > screen.frame.midX
+        window.setFrameOrigin(NSPoint(x: left ? screen.frame.minX : screen.frame.maxX - size.width, y: screen.frame.minY))
+    }
     window.contentView = host
     host.layoutSubtreeIfNeeded()
     // SwiftUI lays out lists and grids over a few turns of the run loop.
@@ -294,7 +301,7 @@ private struct NotchOnScreen: View {
         }) }),
         ("setup-6-claude-code", { setup(exampleSetup {
             $0.counter = "STEP 6 OF 7"; $0.heading = "Claude Code and a droid — optional"
-            $0.body = "Dictation is ready without this step. It is for people who use Claude Code and have a Droid Depot droid: the droid then tells you when Claude finishes or needs you, and Claude can drive it and play its sounds.\n\nThe button adds the droid-depot plugin to Claude Code. It comes from inside this app; nothing is downloaded."
+            $0.body = "Dictation is ready without this step. It is for people who use Claude Code and have a Droid Depot droid: the droid then tells you when Claude finishes or needs you, and Claude can drive it and play its sounds.\n\nThe button adds the claude-droid plugin to Claude Code. It comes from inside this app; nothing is downloaded."
             $0.status = "Claude Code is here; the plugin is not in it yet."; $0.action = "Add the plugin to Claude Code"; $0.nextTitle = "Skip"
         }) }),
         ("setup-7-try", { setup(exampleSetup {

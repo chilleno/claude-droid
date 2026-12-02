@@ -777,6 +777,12 @@ RustBuffer uniffi_droid_core_fn_func_muted_after(RustBuffer muted, RustBuffer ev
 RustBuffer uniffi_droid_core_fn_func_normalize(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_PREPARE_DATA_HOME
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_PREPARE_DATA_HOME
+RustBuffer uniffi_droid_core_fn_func_prepare_data_home(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_QUIETEST_POINT
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_QUIETEST_POINT
 uint64_t uniffi_droid_core_fn_func_quietest_point(RustBuffer samples, uint64_t from, uint64_t to, RustCallStatus *_Nonnull out_status
@@ -1148,6 +1154,12 @@ uint16_t uniffi_droid_core_checksum_func_muted_after(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_NORMALIZE
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_NORMALIZE
 uint16_t uniffi_droid_core_checksum_func_normalize(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_PREPARE_DATA_HOME
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_PREPARE_DATA_HOME
+uint16_t uniffi_droid_core_checksum_func_prepare_data_home(void
     
 );
 #endif

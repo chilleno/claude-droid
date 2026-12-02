@@ -7,7 +7,7 @@ import Foundation
 enum PullRequests {
     private static var known: [String: (number: String, at: Date)] = [:]
     private static var asking: Set<String> = []
-    private static let queue = DispatchQueue(label: "local.droid-depot.pull-requests")
+    private static let queue = DispatchQueue(label: "local.claude-droid.pull-requests")
 
     private static var gh: String? = {
         let places = ClaudeCode.shellPath().split(separator: ":").map { "\($0)/gh" } + ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]

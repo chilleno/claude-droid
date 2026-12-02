@@ -128,7 +128,7 @@ was started after the plugin was added or updated (or `/reload-plugins` in an op
 - on which screen: the MacBook's own screen with the real notch, the screen you are working
   on, or every screen;
 - the sound: droid-like beeps made by the app, the Mac's own alert sounds, or your own files
-  (one per moment in `~/.droid-depot/sounds`, named `done.wav`, `question.mp3` and so on),
+  (one per moment in `~/.claude-droid/sounds`, named `done.wav`, `question.mp3` and so on),
   the volume, and the output (speakers, headphones…).
 
 With a droid connected, the droid makes the sound and the Mac stays quiet.
@@ -158,7 +158,7 @@ claude plugin marketplace add chilleno/claude-droid
 ```
 
 ```bash
-claude plugin install droid-depot@droid-depot
+claude plugin install claude-droid@claude-droid
 ```
 
 ### Updates and login
@@ -257,12 +257,18 @@ droidctl help
 
 ## Good to know
 
-- **Your data** — settings, macros, the voice history, logs — is in `~/.droid-depot/`. It
+- **Coming from the old name, droid-depot?** Nothing is lost. Your data folder moves from
+  `~/.droid-depot` to `~/.claude-droid` by itself (a link stays at the old place), and
+  *Settings › General › Claude Code* shows each profile with the old plugin as "old version"
+  with an *Update* button, which swaps it for the new one. The app has a new identity, so
+  macOS asks once more for the microphone, Accessibility and Bluetooth, and *Open at login*
+  has to be switched on again.
+- **Your data** — settings, macros, the voice history, logs — is in `~/.claude-droid/`. It
   survives updates. Delete that folder to start fresh.
 - **Privacy.** Speech is recognised on the Mac and translated on the Mac. The app only goes
   online to download a speech model you picked, and for the update check when it has an
   address.
-- **When a question does not show at the notch,** `~/.droid-depot/asks.log` has one line per
+- **When a question does not show at the notch,** `~/.claude-droid/asks.log` has one line per
   question with what happened to it.
 - **Pausing what is playing** (instead of muting it) uses a small helper that comes with the
   VoiceInk app; without it, playback is left alone.
@@ -277,7 +283,7 @@ bin/droidctl app install
 
 builds the Rust core and the Swift app and installs **Droid Ears.app** in `~/Applications`.
 The first build downloads and compiles the speech library and takes a few minutes. The app is
-signed with a certificate made on your Mac and kept in `~/.droid-depot/signing`, so the
+signed with a certificate made on your Mac and kept in `~/.claude-droid/signing`, so the
 microphone and Accessibility permissions stay across rebuilds.
 
 ```bash

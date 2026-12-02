@@ -12,7 +12,7 @@
 //                              reaction from the event, the JSON on standard input and the
 //                              settings, and asks the droid server for it
 //   r2 event NAME | working TTL [force] | reply TEXT     single reactions, by the same rules
-//   r2 mute EVENT | unmute EVENT | config [KEY VALUE]    the switches in ~/.droid-depot/config
+//   r2 mute EVENT | unmute EVENT | config [KEY VALUE]    the switches in ~/.claude-droid/config
 //   r2 do <step>...            connect, run scripted steps in order, stop, disconnect
 //        fw:MS bk:MS sl:MS sr:MS   wheels: forward / backward / spin left / spin right
 //        hl:MS hr:MS               head left / right

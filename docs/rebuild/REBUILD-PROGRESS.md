@@ -322,4 +322,12 @@ real Esc to the app in front and has not been run since the baseline.
   branch and model in 0.03 s; the profile for a `CLAUDE_CONFIG_DIR` session; 121 core tests.
   **Not checked:** the pull request lookup (this branch has none), and how the line looks
   with long names on a real screen.
+- **2026-12-02 — renamed from droid-depot to claude-droid (0.10.0).** The plugin and its
+  marketplace are `claude-droid@claude-droid`, the data folder is `~/.claude-droid`, the
+  app's identity `local.claude-droid.ears`. The Disney toy keeps its name, "Droid Depot
+  droid". The old data folder is moved the first time anything asks (`settings::data_home`,
+  used by the core, `r2`, the app and `droidctl`), with a link left at the old path; the
+  app swaps an installed `droid-depot` plugin for the new one (*Update* in Settings, the
+  setup window's step), removing the old one first so that hooks do not run twice. The
+  notes above this entry keep the old names: they describe what was true at the time.
 
