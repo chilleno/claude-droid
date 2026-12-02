@@ -493,6 +493,7 @@ bundle_app() {
   <key>NSLocalNetworkUsageDescription</key><string>Droid Ears takes questions and notices from your other computers running Claude, when you switch that on.</string>
   <key>NSBonjourServices</key><array><string>_claudedroid._tcp</string></array>
   <key>NSMicrophoneUsageDescription</key><string>Droid Ears listens for the push-to-talk key and the droid's name, and turns what you say into text on this Mac.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Droid Ears types an answer you give at the notch into the iTerm2 session of the Claude Code that asked.</string>
 </dict>
 </plist>
 PLIST
@@ -525,6 +526,7 @@ bundle_link() {
   $pb -c "Set :CFBundleName Droid Link" -c "Set :CFBundleDisplayName Droid Link" -c "Set :CFBundleIdentifier $LINK_ID" \
       -c "Set :CFBundleExecutable Droid Link" -c "Delete :NSMicrophoneUsageDescription" -c "Delete :NSBluetoothAlwaysUsageDescription" \
       -c "Delete :DroidUpdateFeed" -c "Add :LSUIElement bool true" \
+      -c "Set :NSAppleEventsUsageDescription Droid Link types an answer given on your main Mac into the iTerm2 session of the Claude Code that asked." \
       -c "Set :NSLocalNetworkUsageDescription Droid Link sends the Claude questions and notices of this computer to the Mac you paired it with." \
       "$plist" >/dev/null || return 1
   # Changed after signing: signed again.
@@ -1024,6 +1026,9 @@ case "$command" in
   # A question or a permission of Claude's, to be answered in Droid Ears. What the core
   # program prints is the answer for Claude Code, so it goes straight through.
   ask) r2 ask "${1:-}" 2>/dev/null; exit 0 ;;
+  # This plugin's Claude Code channel: permissions shown in the terminal and at the notch at
+  # once. An MCP server on standard input and output, started by Claude Code.
+  channel) r2 channel 2>/dev/null; exit 0 ;;
   mute|unmute) cmd_mute "$command" "$@" ;;
   config) cmd_config "$@" ;;
   macro) cmd_macro "$@" ;;

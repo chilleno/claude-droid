@@ -6322,6 +6322,17 @@ public func asksPending(dir: String) -> [AskItem]  {
 })
 }
 /**
+ * Asks shown in a terminal too that were answered or cancelled there: removed. Their ids.
+ */
+public func asksSweep(dir: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_asks_sweep(
+        FfiConverterString.lower(dir),uniffiCallStatus
+    )
+})
+}
+/**
  * Name and version of the core, for the log line the app writes at start.
  */
 public func coreVersion() -> String  {
@@ -6617,6 +6628,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_asks_pending() != 49040) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_asks_sweep() != 32544) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_core_version() != 18751) {

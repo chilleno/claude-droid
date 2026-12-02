@@ -224,7 +224,7 @@ mod tests {
 
     fn sample_ask(id: &str) -> asks::Ask {
         asks::Ask { id: id.into(), kind: Kind::Permission, pid: 1, at: 0.0, place: "shop".into(), session: Default::default(),
-                    remote: false, questions: vec![], tool: "Bash".into(), detail: "ls".into() }
+                    remote: false, questions: vec![], tool: "Bash".into(), detail: "ls".into(), terminal: String::new(), tty: String::new(), transcript: String::new(), call: String::new() }
     }
 
     /// Pair a fresh sender with the receiver; answers the sender's identity.

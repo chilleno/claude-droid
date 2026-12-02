@@ -8,12 +8,12 @@ use droid_core::settings::Settings;
 use std::io::Read;
 use std::path::PathBuf;
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
     droid_core::settings::data_home(std::path::Path::new(&std::env::var("HOME").unwrap_or_default()),
                                     std::env::var("DROID_HOME").ok().as_deref())
 }
 fn port() -> u16 { std::env::var("DROID_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8377) }
-fn settings() -> Settings { Settings::new(home().join("config")) }
+pub(crate) fn settings() -> Settings { Settings::new(home().join("config")) }
 
 /// Which session a hook belongs to: from what Claude Code gave the hook, and the session's
 /// own record. Empty when there was no input (run by hand).
@@ -87,6 +87,7 @@ pub fn run(args: &[String]) -> bool {
             let actions = decide(&hook, &switches);
             let session = if actions.iter().any(|a| matches!(a, Action::Notify(_))) { session_of(input.as_ref()) } else { SessionInfo::default() };
             send(actions, &session);
+            settle_relayed(name, input.as_ref());
         }
         // r2 event NAME          play a reaction, unless reactions are off or it is muted
         "event" => send(switches.event(argument(1)), &SessionInfo::default()),
@@ -105,11 +106,36 @@ pub fn run(args: &[String]) -> bool {
         // r2 ask question|permission   (Claude Code's JSON on standard input; the answer for
         // Claude Code on standard output, or nothing: then the terminal asks as usual)
         "ask" => ask(argument(1)),
+        // r2 channel   this plugin's Claude Code channel (an MCP server on standard input/output)
+        "channel" => crate::channel::run(),
         "remote" => remote(&args[1..]),
         "config" => config(&args[1..]),
         _ => return false,
     }
     true
+}
+
+/// After a hook: an ask shown in the terminal too (relayed or typed) that the terminal
+/// settled goes from the notch. The tool ran or failed: that call's (a question: the
+/// question); a new prompt or the end of a turn: all of the session's.
+fn settle_relayed(name: &str, input: Option<&serde_json::Value>) {
+    use droid_core::relay;
+    let dir = home().join("asks");
+    if !matches!(name, "tool-end" | "error" | "prompt" | "done" | "session-end") || !relay::anything_shown_twice(&dir) { return }
+    let Some((claude, _)) = relay::claude_above(std::process::id(), relay::ps_lookup) else { return };
+    let (tool, detail) = match (name, input) {
+        ("tool-end" | "error", Some(input)) => {
+            let tool = input.get("tool_name").and_then(|t| t.as_str()).unwrap_or("").to_string();
+            if tool.is_empty() { (String::new(), String::new()) } else {
+                let detail = droid_core::asks::permission_detail(&tool, input.get("tool_input").unwrap_or(&serde_json::Value::Null), 600);
+                (tool, detail)
+            }
+        }
+        _ => (String::new(), String::new()),
+    };
+    for id in relay::settled(&dir, claude, &tool, &detail) {
+        note_ask(if tool == "AskUserQuestion" { "question" } else { "permission" }, &format!("settled in the terminal, taken from the notch ({id})"));
+    }
 }
 
 /// `r2 remote …`: pair with a Mac, list, forget, choose; and a receiver without the app.
@@ -190,7 +216,7 @@ fn remote(args: &[String]) {
 }
 
 /// True while Droid Ears or Droid Link runs: its pid file names a process that is there.
-fn app_runs() -> bool {
+pub(crate) fn app_runs() -> bool {
     ["ears.pid", "link.pid"].iter().any(|file| std::fs::read_to_string(home().join(file)).ok()
         .and_then(|text| text.trim().parse::<i32>().ok())
         .is_some_and(|pid| pid > 1 && unsafe { libc::kill(pid, 0) } == 0))
@@ -198,7 +224,7 @@ fn app_runs() -> bool {
 
 /// One line per ask in `asks.log`: when, what, and how it ended. When a question did not
 /// show up where it was expected, this says why. The file is started afresh when it grows.
-fn note_ask(kind: &str, outcome: &str) {
+pub(crate) fn note_ask(kind: &str, outcome: &str) {
     use std::io::Write;
     let file = home().join("asks.log");
     if std::fs::metadata(&file).is_ok_and(|m| m.len() > 64 * 1024) { let _ = std::fs::remove_file(&file); }
@@ -214,6 +240,7 @@ fn note_ask(kind: &str, outcome: &str) {
 /// it, the user is at the terminal anyway, or the user sends it there.
 fn ask(kind: &str) {
     use droid_core::asks::{self, Kind};
+    use droid_core::relay;
     let name = kind;
     let kind = match kind { "question" => Kind::Question, "permission" => Kind::Permission, _ => return };
     // on: while another app is in front (the app decides); always: every time; off: never.
@@ -230,9 +257,38 @@ fn ask(kind: &str) {
         return note_ask(name, &format!("nothing to show for the tool {}", input.get("tool_name").and_then(|t| t.as_str()).unwrap_or("?")));
     };
     item.session = session_of(Some(&input));
+    let dir = home().join("asks");
+    if let Some((claude, args)) = relay::claude_above(std::process::id(), relay::ps_lookup) {
+        // The Claude desktop app (and any program that drives Claude Code itself) shows the
+        // question in its own window; nothing can be typed there, and holding it would leave
+        // that window empty. It is shown there at once; the notch only announces it.
+        if relay::driven_by_an_app(std::env::var("TERM_PROGRAM").ok().as_deref(), &args) {
+            return note_ask(name, "left to the Claude app (it shows it at once)");
+        }
+        // A session started with this plugin's channel shows the permission in the terminal
+        // and hands it to the channel at the same time: the hook only leaves what it knows.
+        if kind == Kind::Permission && relay::channel_wanted(&args) && relay::channel_of(&dir, claude).is_some() {
+            relay::leave_hint(&dir, claude, &relay::Hint { tool: item.tool.clone(), detail: item.detail.clone(),
+                place: item.place.clone(), session: item.session.clone(), at: now });
+            return note_ask(name, "shown in the terminal and at the notch (channel)");
+        }
+        // A session in a terminal that answers can be typed into: the hook does not hold the
+        // ask. The terminal shows it at once and the notch too; an answer at the notch is
+        // typed into this session's terminal. Several-choice questions cannot be typed.
+        let terminal = droid_core::typing::terminal(std::env::var("TERM_PROGRAM").ok().as_deref(), std::env::var("LC_TERMINAL").ok().as_deref());
+        let typeable = item.questions.iter().all(|q| !q.multi);
+        if let (Some(terminal), Some(tty), true) = (terminal, droid_core::typing::tty_of(claude), typeable) {
+            if !app_runs() { return note_ask(name, "neither Droid Ears nor Droid Link is running") }
+            item.id = format!("typed-{claude}-{}", (now * 1000.0) as u64);
+            item.pid = claude;
+            item.terminal = terminal.to_string();
+            item.tty = tty;
+            if asks::post(&dir, &item).is_err() { return note_ask(name, "could not be written for the app") }
+            return note_ask(name, "shown in the terminal and at the notch (a notch answer is typed in)");
+        }
+    }
     // Droid Ears, or Droid Link (which hands it on to a Mac on the network), takes it.
     if !app_runs() { return note_ask(name, "neither Droid Ears nor Droid Link is running") }
-    let dir = home().join("asks");
     if asks::post(&dir, &item).is_err() { return note_ask(name, "could not be written for the app") }
     let pause = std::time::Duration::from_millis(100);
     // The app looks ten times a second. One that has not taken the ask within two seconds
@@ -243,11 +299,22 @@ fn ask(kind: &str) {
         std::thread::sleep(pause);
         waited += 1;
     }
-    // From here on there is no limit: the question stays until the user answers it, sends
-    // it to the terminal, or the app goes away.
+    // From here on it stays until the user answers it, sends it to the terminal, the app
+    // goes away, or — when a hand-over time is set — that long went by with nothing done at
+    // the notch: then the terminal asks.
+    let handover = settings().get_or("ask_handover", "60").parse::<u64>().ok().filter(|s| *s > 0);
+    let posted = std::time::SystemTime::now();
     let mut turns = 0u32;
     let reply = loop {
         if let Some(reply) = asks::reply(&dir, &id) { break reply }
+        if let Some(seconds) = handover {
+            // The app touches the ask's "seen" mark while the user works on it.
+            let touched = asks::touched(&dir, &id).map_or(posted, |t| t.max(posted));
+            if touched.elapsed().is_ok_and(|e| e.as_secs() >= seconds) {
+                asks::forget(&dir, &id);
+                return note_ask(name, &format!("handed to the terminal after {seconds} s at the notch"));
+            }
+        }
         turns += 1;
         if turns % 20 == 0 && !app_runs() { asks::forget(&dir, &id); return note_ask(name, "Droid Ears went away while it waited") }
         std::thread::sleep(pause);
@@ -275,6 +342,7 @@ fn config(args: &[String]) {
         on_off("mac_sounds");
         on_off("mac_notch");
         on_off("mac_ask");
+        println!("ask_handover={}   (seconds a question waits at the notch before the terminal asks; never: no limit)", settings.get_or("ask_handover", "60"));
         println!();
         on_off("remote_receive");
         println!("remote_name={}   (this computer's name for the others; none: the Mac's own name)", settings.get_or("remote_name", "none"));
@@ -313,6 +381,16 @@ fn config(args: &[String]) {
         // Besides on and off: also while Claude's own window is in front.
         let _ = settings.set(key, "always");
         println!("{key}=always");
+        return;
+    }
+    if key == "ask_handover" {
+        let wanted = argument(1);
+        if wanted != "never" && !wanted.parse::<u64>().is_ok_and(|s| s > 0) {
+            println!("usage: droidctl config ask_handover SECONDS|never");
+            std::process::exit(64);
+        }
+        let _ = settings.set(key, wanted);
+        println!("{key}={wanted}");
         return;
     }
     if key == "ears_mode" {

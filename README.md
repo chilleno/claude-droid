@@ -116,8 +116,15 @@ Several-choice questions get ticks and a *Done* button. *Speak an answer* record
 ears and shows your words as you speak; nothing is sent until you press *Send this answer*.
 For a permission you see what Claude wants to run, with *Allow* and *Deny*.
 
-There is no time limit. *Answer in the terminal* puts a question aside, and Claude then asks
-in its own window as usual.
+**In the terminal and at the notch at once — the first answer wins.** For a session in
+**iTerm2**, a question or permission shows in the terminal right away and at the notch too.
+Answer in the terminal, and the notch closes by itself; answer at the notch, and Droid Ears
+types your choice into that very session (found by its terminal, never by which window is in
+front). The first time, macOS asks whether Droid Ears may control iTerm2. A question with
+several choices, and sessions in other terminals, keep the old way: the notch holds it, the
+terminal waits until you answer or press *Answer in the terminal*, and after a minute it goes
+to the terminal by itself (*Notifications… › Not answered there*). Sessions of the Claude
+desktop app show the question in the app at once; the notch only announces it.
 
 **Which session is asking** is shown on every question and notice, so you know without
 looking: the session's title (the name in Claude's sidebar), then its folder, branch, model,

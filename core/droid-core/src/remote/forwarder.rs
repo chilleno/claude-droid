@@ -69,6 +69,7 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
     let queue = home.join("mac-sounds.queue");
     let mut taken: HashSet<String> = HashSet::new();
     let mut last_ping = Instant::now() - Duration::from_secs(3600);
+    let mut turn = 0u32;
     while !stop.load(Ordering::SeqCst) {
         let receiver = Peers::load(&home).receiver().cloned();
         status.lock().unwrap().receiver = receiver.as_ref().map(|p| p.name.clone());
@@ -96,13 +97,13 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
                                               || asks::exists(&dir, &id) && alive(ask.pid));
                     match outcome {
                         sender::Outcome::Reply(reply) => {
-                            let _ = asks::answer(&dir, &id, &reply);
+                            let _ = asks::deliver(&dir, &id, &reply);
                             status.lock().unwrap().reachable = Some(true);
                             say(&status, format!("{} answered the {what}", peer.name));
                         }
                         sender::Outcome::Fallback(reason) => {
                             // The hook then lets the terminal ask, at once.
-                            if asks::exists(&dir, &id) { let _ = asks::answer(&dir, &id, &Reply::Terminal); }
+                            if asks::exists(&dir, &id) { let _ = asks::deliver(&dir, &id, &Reply::Terminal); }
                             say(&status, format!("The {what} went to the terminal: {reason}"));
                         }
                     }
@@ -119,10 +120,14 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
         } else {
             // Not paired: questions are left to the terminal at once, notices dropped.
             for ask in asks::pending(&dir) {
-                if taken.insert(ask.id.clone()) { let _ = asks::answer(&dir, &ask.id, &Reply::Terminal); }
+                if taken.insert(ask.id.clone()) { let _ = asks::deliver(&dir, &ask.id, &Reply::Terminal); }
             }
             let _ = std::fs::remove_file(&queue);
         }
+        // Asks shown in the terminal too: answered or cancelled there, they go (a cancel runs
+        // no hook). Then the Mac that shows them is told, as for any ask that went.
+        turn += 1;
+        if turn % 5 == 0 { asks::sweep(&dir); }
         if taken.len() > 500 { taken.clear() }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -145,7 +150,7 @@ mod tests {
 
     fn question(id: &str) -> Ask {
         Ask { id: id.into(), kind: Kind::Permission, pid: std::process::id(), at: now(), place: "shop".into(), session: Default::default(),
-              remote: false, questions: vec![], tool: "Bash".into(), detail: "ls".into() }
+              remote: false, questions: vec![], tool: "Bash".into(), detail: "ls".into(), terminal: String::new(), tty: String::new(), transcript: String::new(), call: String::new() }
     }
 
     fn wait_until(what: impl Fn() -> bool, seconds: f64) -> bool {

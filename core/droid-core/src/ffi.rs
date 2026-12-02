@@ -166,12 +166,16 @@ pub fn ask_answer(dir: String, id: String, reply: AskReply) -> bool {
         AskReply::Allow => crate::asks::Reply::Allow,
         AskReply::Deny => crate::asks::Reply::Deny,
     };
-    crate::asks::answer(std::path::Path::new(&dir), &id, &reply).is_ok()
+    crate::asks::deliver(std::path::Path::new(&dir), &id, &reply).is_ok()
 }
 
 /// True while the ask's file is there (a question from another computer lasts that long).
 #[uniffi::export]
 pub fn ask_exists(dir: String, id: String) -> bool { crate::asks::exists(std::path::Path::new(&dir), &id) }
+
+/// Asks shown in a terminal too that were answered or cancelled there: removed. Their ids.
+#[uniffi::export]
+pub fn asks_sweep(dir: String) -> Vec<String> { crate::asks::sweep(std::path::Path::new(&dir)) }
 
 /// The ask is over (its hook is gone): remove its files.
 #[uniffi::export]

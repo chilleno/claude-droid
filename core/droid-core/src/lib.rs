@@ -11,8 +11,10 @@ pub mod history;
 pub mod hooks;
 pub mod session;
 pub mod remote;
+pub mod relay;
 pub mod settings;
 pub mod text;
+pub mod typing;
 pub mod updates;
 
 uniffi::setup_scaffolding!();

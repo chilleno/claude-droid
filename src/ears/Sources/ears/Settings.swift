@@ -75,6 +75,7 @@ struct RuleRow: Identifiable, Equatable {
     /// Where Claude's questions are answered: on (only while another app is in front),
     /// always, off.
     var macAsk = "on"
+    var askHandover = "60"
     /// The Mac's own sounds: which set (beeps, system, files), how loud (0 to 100), and
     /// through which output ("" is the Mac's current one).
     var macSoundSet = "beeps"
@@ -304,6 +305,9 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    /// How to start Claude Code so that permissions show in the terminal and at the notch.
+    private var channelCommand: String { "claude --dangerously-load-development-channels plugin:claude-droid@claude-droid" }
+
     private var notifications: some View {
         let silent = model.on["notifications"] == false
         return Form {
@@ -322,6 +326,26 @@ struct SettingsView: View {
                 if model.macAsk == "always" {
                     Text("Also while Claude's own window is in front: the question then shows at the top of the screen and not in Claude's window, until you answer it or press Answer in the terminal.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if model.macAsk != "off" {
+                    Picker("Other terminals: hand it over after", selection: saved(\.askHandover, "ask_handover") { $0 }) {
+                        Text("30 seconds").tag("30")
+                        Text("1 minute").tag("60")
+                        Text("2 minutes").tag("120")
+                        Text("5 minutes").tag("300")
+                        Text("Never").tag("never")
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Sessions in iTerm2 show questions and permissions in the terminal and here at once; the first answer counts, and an answer given here is typed into that session. In other terminals the question waits here until it is handed over. There, permissions can still show in both places when Claude Code is started with this plugin's channel (a preview feature of Claude Code; it warns when it starts):")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Text(channelCommand).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                            Button("Copy") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(channelCommand, forType: .string)
+                            }
+                        }
+                    }
                 }
                 Picker("On which screen", selection: saved(\.macScreen, "mac_screen") { $0 }) {
                     Text("The MacBook's own screen").tag("notch")
@@ -760,6 +784,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.senders = remotePeers().filter { !$0.receiver }
         model.myName = remoteComputerName()
         model.macAsk = ["always", "off"].contains(all["mac_ask"] ?? "") ? (all["mac_ask"] ?? "on") : "on"
+        model.askHandover = ["30", "60", "120", "300", "never"].contains(all["ask_handover"] ?? "") ? (all["ask_handover"] ?? "60") : "60"
         model.macSoundSet = ["system", "files"].contains(all["mac_sound_set"] ?? "") ? (all["mac_sound_set"] ?? "beeps") : "beeps"
         model.macVolume = max(0, min(100, Double(all["mac_volume"] ?? "") ?? 70))
         model.outputs = MacSound.outputs()

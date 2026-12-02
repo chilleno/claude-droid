@@ -28,6 +28,7 @@
 // Turn the droid ON and its remote OFF before connecting (the droid accepts one link).
 // Must run from a terminal that has macOS Bluetooth permission.
 
+mod channel;
 mod switches;
 
 use droid_core::droid::protocol::Motor;

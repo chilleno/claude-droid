@@ -230,6 +230,7 @@ private struct AskStage {
 /// The asks, one after another, at the top of the screen.
 final class Asks {
     private let dir: String
+    private var sweepTurn = 0
     private unowned let ears: Ears
     private let model = AskModel()
     /// One panel for each screen the asks are shown on; they all show the same ask.
@@ -279,6 +280,10 @@ final class Asks {
     /// Called a few times a second: take new asks, drop the ones nobody waits for any more.
     func poll() {
         guard FileManager.default.fileExists(atPath: dir) else { return }
+        // Shown in a terminal too and answered or cancelled there: gone from here (about
+        // once a second; a cancel runs no hook, so the session's record is looked at).
+        sweepTurn += 1
+        if sweepTurn % 4 == 0 { for id in asksSweep(dir: dir) { print("ASK: \(id) was settled in the terminal") } }
         let pending = asksPending(dir: dir)
         let new = pending.filter { item in !line.contains { $0.id == item.id } && !passed.contains(item.id) }
         let mode = new.isEmpty ? "on" : (settings.get(key: "mac_ask") ?? "on")
@@ -307,14 +312,16 @@ final class Asks {
             }
             print("ASK: \(item.kind == .permission ? "permission for \(item.tool)" : "question") from \(item.place.isEmpty ? "a session" : item.place) (\(line.count) waiting)")
         }
-        // An ask whose hook is gone (the session ended, or Claude gave up waiting) is over. One
-        // from another computer is over when its file goes (its connection ended).
-        for item in line where item.remote ? !askExists(dir: dir, id: item.id) : (kill(pid_t(item.pid), 0) != 0 && errno == ESRCH) {
+        // An ask whose file went (answered in the terminal, handed over to it, or its other
+        // computer's connection ended) or whose hook is gone (the session ended) is over.
+        for item in line where !askExists(dir: dir, id: item.id) || (!item.remote && kill(pid_t(item.pid), 0) != 0 && errno == ESRCH) {
             print("ASK: nobody waits for \(item.id) any more")
             askForget(dir: dir, id: item.id)
             line.removeAll { $0.id == item.id }
         }
         if passed.count > 200 { passed.removeAll() }
+        // While an answer is spoken, the hook's hand-over to the terminal waits.
+        if model.speaking { busy() }
         // A recording that ended with nothing understood: back to "Speak an answer".
         if model.speaking, let since = speakingSince, ears.phase == .idle, Date().timeIntervalSince(since) > 1.5 { stopSpeaking(recordingOver: true) }
         show()
@@ -356,8 +363,14 @@ final class Asks {
         }
     }
 
+    /// The user works on the ask shown: the hook's hand-over time to the terminal starts again.
+    private func busy() {
+        if let item = model.item, !item.remote { askMarkSeen(dir: dir, id: item.id) }
+    }
+
     private func pick(_ label: String) {
         guard let question = model.question else { return }
+        busy()
         if question.multi {
             if model.picked.contains(label) { model.picked.remove(label) } else { model.picked.insert(label) }
         } else {
@@ -369,6 +382,7 @@ final class Asks {
     private func answered(_ question: AskQuestion, _ answer: String) {
         guard let item = model.item else { return }
         answers[question.question] = answer
+        busy()
         stopSpeaking()
         model.picked = []; model.heard = ""
         if model.index + 1 < item.questions.count { model.index += 1; show() } else { finish(.answers(answers: answers)) }

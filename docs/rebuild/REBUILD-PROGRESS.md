@@ -340,3 +340,30 @@ real Esc to the app in front and has not been run since the baseline.
   the menu item that opened it; the app's Droid Controls window does everything the page
   did. The HTTP API stays as it was, `/sound/names` included; `/` now answers 404. The
   saved Swift answers (check D3) never covered `/`, so that check is unchanged.
+- **2026-12-02 — questions and permissions in the terminal too (0.12.0).** While a hook
+  waits, Claude Code shows nothing in the terminal, and no hook setting changes that. So:
+  a question at the notch now goes to the terminal by itself after a while (`ask_handover`,
+  default 60 s; picking or speaking an answer starts it again). Permissions can be in both
+  places at once through a Claude Code channel (research preview): the plugin declares an
+  MCP server, `droidctl channel` (`r2 channel`), with permission relay; a session started
+  with `--dangerously-load-development-channels plugin:claude-droid@claude-droid` sends each
+  permission request to it while its own dialog stays open, and the first answer counts. The
+  permission hook then only leaves what it knows (session, detail) for the channel. Nothing
+  tells the channel about an answer in the terminal, so the hooks that follow (tool ran,
+  failed, new prompt, turn ended) take the relayed ask away (`droid_core::relay`).
+  **Checked:** the channel against a scripted MCP client (handshake, a verdict back, a
+  withdrawn ask, an ask no app took), the hand-over at 3 s, the core tests. **Not checked:**
+  a real Claude Code session started with the channel.
+- **2026-12-02 — the first answer wins, in iTerm2 (0.12.0).** A hook that holds a question
+  leaves the terminal empty, so for a session in iTerm2 the hook no longer holds it: the ask
+  is posted (`typed-CLAUDE-…`, kept alive by the Claude Code process) and the terminal shows
+  it at once. An answer at the notch is typed into that session through iTerm2's AppleScript,
+  found by the session's terminal device (`typing.rs`: the option's number, the text row for
+  own words, Enter on Submit for several questions; 1 or Esc for a permission). An answer in
+  the terminal takes it from the notch: the hooks that follow, and — since a cancel runs no
+  hook — the session's record, which gets the tool call's result (`asks::sweep`, also
+  checked before typing). Several-choice questions and other terminals keep the held way
+  with the hand-over; questions of the Claude desktop app are left to the app.
+  **Checked:** in iTerm2 by the user — shown in both places, a notch answer typed in;
+  a cancel in the terminal left the question at the notch, which `sweep` now handles
+  (unit-tested). **Not checked live:** the sweep, Droid Link typing on another Mac.

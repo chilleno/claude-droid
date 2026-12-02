@@ -63,6 +63,18 @@ pub struct Ask {
     pub tool: String,
     #[serde(default)]
     pub detail: String,
+    /// Shown in the terminal too: the terminal ("iterm") and its device, into which an answer
+    /// given at the notch is typed. Empty: the hook holds the ask and waits for the answer.
+    #[serde(default)]
+    pub terminal: String,
+    #[serde(default)]
+    pub tty: String,
+    /// The session's record and the tool call's id: when the record holds the call's result,
+    /// it was answered (or cancelled) in the terminal, and the ask is over.
+    #[serde(default)]
+    pub transcript: String,
+    #[serde(default)]
+    pub call: String,
 }
 
 /// What the user decided.
@@ -108,7 +120,8 @@ pub fn from_hook(kind: Kind, input: &Value, id: &str, pid: u32, now: f64) -> Opt
     let tool = text(input, "tool_name");
     let tool_input = input.get("tool_input").cloned().unwrap_or(Value::Null);
     let mut ask = Ask { id: id.to_string(), kind, pid, at: now, place: place(input), session: Default::default(), remote: false,
-                        questions: vec![], tool: String::new(), detail: String::new() };
+                        questions: vec![], tool: String::new(), detail: String::new(), terminal: String::new(), tty: String::new(),
+                        transcript: text(input, "transcript_path"), call: text(input, "tool_use_id") };
     match kind {
         Kind::Question => {
             if tool != "AskUserQuestion" { return None }
@@ -187,11 +200,60 @@ pub fn mark_seen(dir: &Path, id: &str) {
     if safe(id) { let _ = std::fs::write(file(dir, id, "seen"), ""); }
 }
 pub fn seen(dir: &Path, id: &str) -> bool { file(dir, id, "seen").exists() }
+/// When the app last marked it seen (it marks it again while the user works on it).
+pub fn touched(dir: &Path, id: &str) -> Option<std::time::SystemTime> {
+    std::fs::metadata(file(dir, id, "seen")).ok()?.modified().ok()
+}
 
 /// The app: what the user decided.
 pub fn answer(dir: &Path, id: &str, reply: &Reply) -> std::io::Result<()> {
     if !safe(id) { return Err(std::io::Error::other("bad id")) }
     write_whole(&file(dir, id, "reply.json"), &serde_json::to_string(reply).map_err(std::io::Error::other)?)
+}
+
+/// One ask, as it was posted.
+pub fn load(dir: &Path, id: &str) -> Option<Ask> {
+    if !safe(id) { return None }
+    serde_json::from_str(&std::fs::read_to_string(file(dir, id, "ask.json")).ok()?).ok()
+}
+
+/// Did the session's record get this ask's tool call's result — answered or cancelled in
+/// the terminal? Read from the end of the record, where a fresh result is.
+pub fn over_in_record(ask: &Ask) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    if ask.call.is_empty() || ask.transcript.is_empty() { return false }
+    let Ok(mut file) = std::fs::File::open(&ask.transcript) else { return false };
+    let size = file.metadata().map_or(0, |m| m.len());
+    let _ = file.seek(SeekFrom::Start(size.saturating_sub(512 * 1024)));
+    let mut tail = Vec::new();
+    let _ = file.read_to_end(&mut tail);
+    let needle = format!("\"tool_use_id\":\"{}\"", ask.call);
+    String::from_utf8_lossy(&tail).contains(&needle)
+}
+
+/// The asks shown in a terminal too that the terminal settled — answered or cancelled
+/// there — go. (A cancel runs no hook, so the record is looked at.) Returns their ids.
+pub fn sweep(dir: &Path) -> Vec<String> {
+    let mut gone = vec![];
+    for ask in pending(dir).into_iter().filter(|ask| !ask.terminal.is_empty() && !ask.remote) {
+        if over_in_record(&ask) { forget(dir, &ask.id); gone.push(ask.id) }
+    }
+    gone
+}
+
+/// The app (or Droid Link): what the user decided goes where it is waited for. An ask held
+/// by its hook gets the reply file; one shown in the terminal too gets the answer typed into
+/// that terminal (in the background), and is over. One from another computer always gets the
+/// reply file: it goes back there, and is typed there.
+pub fn deliver(dir: &Path, id: &str, reply: &Reply) -> std::io::Result<()> {
+    let Some(ask) = load(dir, id).filter(|ask| !ask.terminal.is_empty() && !ask.remote) else { return answer(dir, id, reply) };
+    forget(dir, id);
+    // Settled in the terminal meanwhile: typing now would land in the prompt line.
+    if over_in_record(&ask) { return Ok(()) }
+    if let Some(keys) = crate::typing::keys(&ask, reply) {
+        std::thread::spawn(move || { crate::typing::send(&ask.terminal, &ask.tty, &keys); });
+    }
+    Ok(())
 }
 
 /// The hook: the reply, once there is one.
@@ -206,6 +268,33 @@ pub fn exists(dir: &Path, id: &str) -> bool { safe(id) && file(dir, id, "ask.jso
 pub fn forget(dir: &Path, id: &str) {
     if !safe(id) { return }
     for kind in ["ask.json", "seen", "reply.json", "new"] { let _ = std::fs::remove_file(file(dir, id, kind)); }
+}
+
+#[cfg(test)]
+mod sweep_tests {
+    use super::*;
+
+    #[test]
+    fn a_call_with_a_result_in_the_record_is_over() {
+        let dir = std::env::temp_dir().join(format!("sweep-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let record = dir.join("session.jsonl");
+        std::fs::write(&record, "{\"type\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_A\"}]}\n").unwrap();
+        let mut ask = from_hook(Kind::Question, &json!({"tool_name": "AskUserQuestion", "transcript_path": record.to_string_lossy(),
+            "tool_use_id": "toolu_A", "tool_input": {"questions": [{"question": "Q?", "options": [{"label": "a"}]}]}}), "typed-1-1", 1, 0.0).unwrap();
+        ask.terminal = "iterm".into();
+        post(&dir, &ask).unwrap();
+        assert!(sweep(&dir).is_empty(), "asked, not answered");
+        std::fs::write(&record, format!("{}{}", std::fs::read_to_string(&record).unwrap(),
+            "{\"type\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_A\",\"content\":\"rejected\"}]}\n")).unwrap();
+        assert_eq!(sweep(&dir), vec!["typed-1-1"]);
+        assert!(!exists(&dir, "typed-1-1"));
+        // Nothing is typed for an ask the terminal settled.
+        post(&dir, &ask).unwrap();
+        deliver(&dir, "typed-1-1", &Reply::Answers([("Q?".to_string(), "a".to_string())].into())).unwrap();
+        assert!(!exists(&dir, "typed-1-1"));
+    }
 }
 
 #[cfg(test)]

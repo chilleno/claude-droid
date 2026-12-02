@@ -801,6 +801,11 @@ void uniffi_droid_core_fn_func_ask_mark_seen(RustBuffer dir, RustBuffer id, Rust
 RustBuffer uniffi_droid_core_fn_func_asks_pending(RustBuffer dir, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASKS_SWEEP
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASKS_SWEEP
+RustBuffer uniffi_droid_core_fn_func_asks_sweep(RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_CORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_CORE_VERSION
 RustBuffer uniffi_droid_core_fn_func_core_version(RustCallStatus *_Nonnull out_status
@@ -1211,6 +1216,12 @@ uint16_t uniffi_droid_core_checksum_func_ask_mark_seen(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASKS_PENDING
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASKS_PENDING
 uint16_t uniffi_droid_core_checksum_func_asks_pending(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASKS_SWEEP
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASKS_SWEEP
+uint16_t uniffi_droid_core_checksum_func_asks_sweep(void
     
 );
 #endif
