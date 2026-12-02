@@ -367,3 +367,34 @@ real Esc to the app in front and has not been run since the baseline.
   **Checked:** in iTerm2 by the user — shown in both places, a notch answer typed in;
   a cancel in the terminal left the question at the notch, which `sweep` now handles
   (unit-tested). **Not checked live:** the sweep, Droid Link typing on another Mac.
+- **2026-12-02 — a game controller drives the droid.** A Controller tab in Droid Controls
+  (⌘3) lists the connected controllers (Apple's GameController framework: one path for
+  PlayStation, Xbox, Switch Pro and MFi) and drives with the chosen one, remembered as
+  `droid_controller`; an absent one means none, never another. `DroidGamepad.swift` reads
+  it ten times a second and uses the drive pad's calls: `drive` repeated while the stick is
+  pushed, with the wheel speeds from the stick (both forward or back with a difference
+  between the wheels for a curve, a spin past the side), `halt` for STOP, the controller
+  gone or deselected, or the stick let go. After STOP nothing moves until both sticks are
+  centred. The sliders' speeds are put back when the controller stops. Wheels and head move
+  one at a time (the core has one motion), so the right stick waits while the left drives.
+  Background controller events are on: it works with another app in front, while the
+  window is open. The user then tried the standard buttons with a real controller and
+  confirmed: driving, head, STOP, release, disconnect and None all work.
+  Then, on the user's request, **every control can be given its job**: a list of all the
+  controller's sticks, buttons, triggers and D-pad directions (by the controller's own names),
+  each with a picker — sticks drive, turn the head or nothing; buttons STOP, center, volume,
+  sounds 1 to 9 or nothing — saved as `droid_controller_map` (`ls=drive,b=stop,…`). Giving
+  a stick the other stick's job swaps them; taking away the last STOP is refused (a file
+  without one gets STOP on the right face button). A line lights up while its control is
+  pressed.
+  The user found the list hard to read, so the tab now **draws a controller** (body, grips,
+  every control where a real one has it, in the controller's own SF Symbols; pressed
+  controls light up, the sticks' jobs written under them; a click opens the control's job
+  list) and lists the **jobs**, each with its controls as chips (× takes it away) and
+  **Set**: the next button pressed — or stick pushed, for drive and head — gets the job.
+  While Set waits (10 s at most) the controller does nothing else and nothing moves; after
+  it, nothing moves until the sticks are back in the middle. Pointing at a job lights its
+  controls in the drawing. **Checked:** build, all checks, pictures (drawing, a held
+  trigger, a pointed job, waiting for a button). **Not checked with a real controller:**
+  Set, the drawing's clicks and pop-up lists, the symbols macOS gives each controller,
+  triggers and stick clicks as buttons, and the swap.

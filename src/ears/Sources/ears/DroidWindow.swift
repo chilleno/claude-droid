@@ -10,7 +10,7 @@ import SwiftUI
 /// report what was pressed.
 @Observable final class DroidControls {
     var panel: DroidPanel?
-    /// The right-hand side: 0 Sounds, 1 Macros. The drive pad is always there.
+    /// The right-hand side: 0 Sounds, 1 Macros, 2 Controller. The drive pad is always there.
     var tab = 0
     // The macro being built in the timeline editor. The editor's rules are the core's.
     @ObservationIgnored let editor = MacroEditor()
@@ -46,6 +46,34 @@ import SwiftUI
     var renameText = ""
     var message = ""
     var messageIsError = false
+    /// The game controllers connected now, by name (see `DroidGamepad`).
+    var pads: [String] = []
+    /// The controller chosen to drive, by name; empty for none.
+    var pad = ""
+    /// The chosen controller is connected and drives while this window is open.
+    var padLive = false
+    /// What the controller is doing, in words.
+    var padDoing = ""
+    /// Every control of the controller, by its own names.
+    var padLegend: [PadKey] = DroidGamepad.legend(nil)
+    /// What each control does; chosen in the Controller tab.
+    var padMap = PadMap.standard
+    /// The controls held down (a stick: pushed) right now.
+    var padDown: Set<PadInput> = []
+    /// While the controller drives, the speeds it sets are its own: the sliders keep theirs.
+    @ObservationIgnored var padDriving = false
+    @ObservationIgnored var onChoosePad: (String) -> Void = { _ in }
+    @ObservationIgnored var onMapPad: (PadInput, PadJob) -> Void = { _, _ in }
+    @ObservationIgnored var onResetPad: () -> Void = {}
+    /// The job waiting for a control to be pressed on the controller, if any.
+    var padListening: PadJob?
+    /// The job pointed at, in the list or on the picture: its controls light up.
+    var padFocus: PadJob?
+    /// The control the pointer is on, in the picture.
+    var padHover: PadInput?
+    /// The control whose job list is open, in the picture.
+    var padEditing: PadInput?
+    @ObservationIgnored var onListen: (PadJob?) -> Void = { _ in }
 
     @ObservationIgnored var onHold: (String) -> Void = { _ in }
     @ObservationIgnored var onRelease: () -> Void = {}
@@ -411,6 +439,235 @@ struct MacrosTab: View {
     }
 }
 
+/// Which game controller drives the droid, and what its buttons do.
+struct ControllerTab: View {
+    var controls: DroidControls
+
+    var body: some View {
+        // The chosen one stays in the list while it is away, so the choice is not lost.
+        let names = controls.pads + (controls.pad.isEmpty || controls.pads.contains(controls.pad) ? [] : [controls.pad])
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Game controller").font(.headline)
+            Picker("Drive with", selection: Binding(get: { controls.pad }, set: { controls.onChoosePad($0) })) {
+                Text("None").tag("")
+                ForEach(names, id: \.self) { name in
+                    Text(controls.pads.contains(name) ? name : "\(name) (not connected)").tag(name)
+                }
+            }
+            .frame(maxWidth: 380)
+            if controls.padLive {
+                Label(controls.padDoing.isEmpty ? "ready" : controls.padDoing, systemImage: "gamecontroller.fill")
+                    .foregroundStyle(Theme.connected)
+            } else if controls.pads.isEmpty {
+                Text("No controller connected. Pair it in System Settings › Bluetooth, or plug it in with a cable: PlayStation, Xbox, Switch Pro and other controllers macOS knows all work.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if !controls.pad.isEmpty {
+                Text("“\(controls.pad)” is not connected. It drives again as soon as it is.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                Text("Choose a controller to drive with it. Only the chosen one drives.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Divider()
+            HStack {
+                Text("What each control does").font(.headline)
+                Spacer()
+                Button("Standard buttons") { controls.onResetPad() }
+                    .controlSize(.small)
+                    .disabled(controls.padMap == .standard)
+                    .help("Give every control its job from the start again")
+            }
+            PadPicture(controls: controls)
+                .frame(maxWidth: .infinity)
+            Text(hoverLine).font(.callout).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+            if !controls.padLegend.contains(where: { controls.padMap[$0.input] == .stop }) {
+                Text("This controller has no button set to STOP. Press Set beside STOP, then a button.")
+                    .font(.callout).foregroundStyle(Theme.danger)
+            }
+            if let job = controls.padListening {
+                Label(job.isStickJob ? "Push a stick on the controller for “\(job.title)”…" : "Press a button on the controller for “\(job.title)”…",
+                      systemImage: "hand.point.up.left.fill")
+                    .font(Theme.rowTitle).foregroundStyle(Theme.accent)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(PadJob.listed, id: \.self) { job in PadJobRow(controls: controls, job: job) }
+            }
+            .frame(maxWidth: 480)
+            Text("Set, then press a button (or push a stick) on the controller: it gets that job. Or click a control in the picture and choose. A control does one job; one button always stays STOP; one stick drives and one turns the head. The controller drives while this window is open, also with another app in front. Let go of the driving stick and the droid stops; after STOP, nothing moves until both sticks are back in the middle. Turning the controller off, or choosing None, stops the droid at once. Wheels and head move one at a time.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// What the control under the pointer does.
+    private var hoverLine: String {
+        guard let input = controls.padHover else { return "Point at a control to see what it does; click it to change it." }
+        let name = controls.padLegend.first { $0.input == input }?.name ?? input.generic
+        return "\(name): \(controls.padMap[input].title)"
+    }
+}
+
+/// A drawing of a controller with every control on it, where the real one has them. Each
+/// control shows its own symbol, lights up while pressed, and opens its job list on a click.
+struct PadPicture: View {
+    var controls: DroidControls
+
+    static let size = CGSize(width: 500, height: 250)
+    /// Where each control sits, and how big it is, in the drawing.
+    static let places: [PadInput: (x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat)] = [
+        .l2: (110, 20, 74, 20), .r2: (390, 20, 74, 20),
+        .l1: (110, 48, 84, 18), .r1: (390, 48, 84, 18),
+        .up: (115, 90, 26, 26), .down: (115, 142, 26, 26), .left: (89, 116, 26, 26), .right: (141, 116, 26, 26),
+        .y: (385, 88, 28, 28), .a: (385, 144, 28, 28), .x: (357, 116, 28, 28), .b: (413, 116, 28, 28),
+        .options: (215, 84, 32, 18), .menu: (285, 84, 32, 18),
+        .leftStick: (190, 168, 60, 60), .rightStick: (310, 168, 60, 60),
+        .l3: (190, 168, 26, 26), .r3: (310, 168, 26, 26),
+    ]
+
+    var body: some View {
+        ZStack {
+            // The body and its two grips.
+            Group {
+                RoundedRectangle(cornerRadius: 64).frame(width: 410, height: 140).position(x: 250, y: 115)
+                Ellipse().frame(width: 120, height: 160).rotationEffect(.degrees(22)).position(x: 112, y: 172)
+                Ellipse().frame(width: 120, height: 160).rotationEffect(.degrees(-22)).position(x: 388, y: 172)
+            }
+            .foregroundStyle(Color(white: 0.16))
+            ForEach(controls.padLegend, id: \.self) { key in
+                if let place = PadPicture.places[key.input] {
+                    PadControl(controls: controls, key: key, width: place.w, height: place.h)
+                        .position(x: place.x, y: place.y)
+                }
+            }
+            // What the sticks do, under them: the jobs that matter most.
+            ForEach(PadInput.sticks, id: \.self) { stick in
+                if let place = PadPicture.places[stick], controls.padLegend.contains(where: { $0.input == stick }) {
+                    Text(controls.padMap[stick].title).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize()
+                        .position(x: place.x, y: place.y + 44)
+                }
+            }
+        }
+        .frame(width: PadPicture.size.width, height: PadPicture.size.height)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("controller picture"))
+    }
+}
+
+/// One control in the controller picture.
+struct PadControl: View {
+    var controls: DroidControls
+    let key: PadKey
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        let input = key.input
+        let job = controls.padMap[input]
+        let held = controls.padDown.contains(input)
+        let focused = controls.padFocus != nil && controls.padFocus == job
+        let waiting = controls.padListening.map { $0.isStickJob == input.isStick } ?? false
+        let tint: Color = held ? Theme.accent
+            : focused ? Theme.accent.opacity(0.55)
+            : job == .stop ? Theme.danger.opacity(0.75)
+            : job == .none ? Color(white: 0.24) : Color(white: 0.36)
+        let shape: AnyShape = input.isStick || [.a, .b, .x, .y, .l3, .r3].contains(input) ? AnyShape(Circle())
+            : [.up, .down, .left, .right].contains(input) ? AnyShape(RoundedRectangle(cornerRadius: 5)) : AnyShape(Capsule())
+        ZStack {
+            if input.isStick {
+                // The stick's ring; its click is the knob drawn on top of it.
+                Circle().strokeBorder(tint, lineWidth: 14)
+            } else {
+                shape.fill(tint)
+                Group {
+                    if let symbol = key.symbol { Image(systemName: symbol) } else { Text(input.short) }
+                }
+                .font(.system(size: min(width, height) * 0.5, weight: .bold))
+                .foregroundStyle(held || focused ? Theme.onAccent : Color.white)
+            }
+            if waiting {
+                shape.stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
+            }
+        }
+        .frame(width: width, height: height)
+        .contentShape(shape)
+        .onTapGesture { controls.padEditing = input }
+        .onHover { inside in
+            if inside { controls.padHover = input; controls.padFocus = job }
+            else if controls.padHover == input { controls.padHover = nil; controls.padFocus = nil }
+        }
+        .popover(isPresented: Binding(get: { controls.padEditing == input }, set: { if !$0, controls.padEditing == input { controls.padEditing = nil } })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(key.name).font(.headline).padding(.bottom, 4)
+                ForEach(input.isStick ? PadJob.stickJobs : PadJob.buttonJobs, id: \.self) { choice in
+                    Button { controls.onMapPad(input, choice); controls.padEditing = nil } label: {
+                        HStack {
+                            Image(systemName: "checkmark").opacity(choice == job ? 1 : 0)
+                            Text(choice.title)
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, 2)
+                }
+            }
+            .padding(12)
+            .frame(width: 220)
+        }
+        .help("\(key.name): \(job.title)")
+        .accessibilityElement()
+        .accessibilityLabel(Text("\(key.name): \(job.title)"))
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// One job, the controls that do it, and Set: press a control on the controller to give it
+/// this job.
+struct PadJobRow: View {
+    var controls: DroidControls
+    let job: PadJob
+
+    var body: some View {
+        let keys = controls.padMap.inputs(for: job).compactMap { input in controls.padLegend.first { $0.input == input } }
+        let waiting = controls.padListening == job
+        HStack(spacing: 10) {
+            Text(job.title).font(Theme.rowTitle)
+                .foregroundStyle(job == .stop ? Theme.danger : Color.primary)
+                .frame(width: 140, alignment: .leading)
+            HStack(spacing: 4) {
+                if keys.isEmpty { Text("—").foregroundStyle(.secondary) }
+                ForEach(keys, id: \.self) { key in
+                    HStack(spacing: 3) {
+                        if let symbol = key.symbol { Image(systemName: symbol) } else { Text(key.input.short).font(Theme.hint) }
+                        Button { controls.onMapPad(key.input, .none) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                            .buttonStyle(.plain).foregroundStyle(.secondary)
+                            .accessibilityLabel(Text("take \(job.title) away from \(key.name)"))
+                    }
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(controls.padDown.contains(key.input) ? Theme.accent.opacity(0.6) : Theme.raised))
+                    .help(key.name)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(waiting ? "Cancel" : "Set") { controls.onListen(waiting ? nil : job) }
+                .controlSize(.small)
+                .buttonStyle(.bordered)
+                .tint(waiting ? Theme.accent : nil)
+                .disabled(!controls.padLive)
+                .help(controls.padLive ? "Then press the control on the controller" : "Choose a connected controller first")
+                .accessibilityLabel(Text(waiting ? "cancel setting \(job.title)" : "set \(job.title)"))
+        }
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: 6).fill(controls.padFocus == job ? Theme.accent.opacity(0.15) : Color.clear))
+        .onHover { inside in
+            if inside { controls.padFocus = job } else if controls.padFocus == job { controls.padFocus = nil }
+        }
+    }
+}
+
 /// A big tab, like a mode button on a controller.
 struct ModeButton: View {
     let title: String
@@ -461,6 +718,10 @@ struct DroidView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if controls.padLive {
+                    Label(controls.pad, systemImage: "gamecontroller.fill")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 if let running = controls.panel?.macroName {
                     Text("▶ \(running)").font(.caption).foregroundStyle(Theme.accent)
                 }
@@ -477,6 +738,7 @@ struct DroidView: View {
                     HStack(spacing: 8) {
                         ModeButton(title: "Sounds", shortcut: "⌘1", index: 0, controls: controls)
                         ModeButton(title: "Macros", shortcut: "⌘2", index: 1, controls: controls)
+                        ModeButton(title: "Controller", shortcut: "⌘3", index: 2, controls: controls)
                         Spacer()
                     }
                     .padding(.horizontal, 16)
@@ -484,6 +746,7 @@ struct DroidView: View {
                     ScrollView {
                         Group {
                             if controls.tab == 1 { MacrosTab(controls: controls) }
+                            else if controls.tab == 2 { ControllerTab(controls: controls) }
                             else if controls.connected { SoundsTab(controls: controls) }
                             else if controls.panel == nil { ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 300) }
                             else { NoDroidView(controls: controls, words: words) }
@@ -543,6 +806,8 @@ final class DroidWindow: NSObject, NSWindowDelegate {
     /// One look at the state at a time; a change that arrives meanwhile means one more look.
     private var refreshing = false, refreshWanted = false
     private var holdTimer: Timer?
+    /// The game controller chosen in the Controller tab, if any, drives too.
+    private var gamepad: DroidGamepad!
 
     init(service: DroidService) {
         self.service = service
@@ -632,11 +897,15 @@ final class DroidWindow: NSObject, NSWindowDelegate {
                 }
             }
         }
+        gamepad = DroidGamepad(controls: controls, host: service.host, work: work)
+        gamepad.refresh = { [unowned self] in refresh() }
+        gamepad.tell = { [unowned self] text, bad in say(text, bad: bad) }
     }
 
     func show() {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        gamepad.windowOpened()
         refresh()
     }
 
@@ -684,13 +953,18 @@ final class DroidWindow: NSObject, NSWindowDelegate {
     private func show(_ panel: DroidPanel) {
         controls.panel = panel
         poll(window.isVisible && !panel.here)
-        // A slider being dragged keeps the value under the finger.
+        // A slider being dragged keeps the value under the finger; while the controller
+        // drives, the speeds are the controller's and the sliders keep their own.
+        if !controls.padDriving { showSpeeds(panel) }
+        if controls.editing != "volume", panel.volume >= 0 { controls.volume = Double(panel.volume) }
+        if panel.state != .connected, controls.held != nil { release() }
+    }
+
+    private func showSpeeds(_ panel: DroidPanel) {
         if controls.editing != "left" { controls.left = Double(panel.left) }
         if controls.editing != "right" { controls.right = Double(panel.right) }
         if controls.editing != "head" { controls.head = Double(panel.head) }
         if panel.left != panel.right { controls.linkWheels = false }
-        if controls.editing != "volume", panel.volume >= 0 { controls.volume = Double(panel.volume) }
-        if panel.state != .connected, controls.held != nil { release() }
     }
 
     private func say(_ text: String, bad: Bool = false) {
@@ -751,9 +1025,9 @@ final class DroidWindow: NSObject, NSWindowDelegate {
         // Letting go of the key that drives always stops the droid — whatever else is held
         // down by then, and wherever the cursor has gone meanwhile.
         if event.type == .keyUp, let direction, controls.held == direction { release(); return true }
-        // ⌘1 ⌘2: Sounds, Macros.
+        // ⌘1 ⌘2 ⌘3: Sounds, Macros, Controller.
         if event.type == .keyDown, event.modifierFlags.intersection([.command, .control, .option]) == .command,
-           let number = Int(event.charactersIgnoringModifiers ?? ""), (1...2).contains(number) {
+           let number = Int(event.charactersIgnoringModifiers ?? ""), (1...3).contains(number) {
             controls.tab = number - 1
             return true
         }
@@ -841,6 +1115,7 @@ final class DroidWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         if controls.held != nil { release() }
+        gamepad.windowClosed()
         refreshTimer?.invalidate(); refreshTimer = nil
     }
 }

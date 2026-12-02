@@ -348,6 +348,42 @@ private struct NotchOnScreen: View {
             return droid(controls)
         }),
         ("droid-macros", { droid(exampleControls(.connected, tab: 1)) }),
+        ("droid-controller", {
+            let controls = exampleControls(.connected, tab: 2)
+            controls.message = ""
+            controls.pads = ["DualSense Wireless Controller", "Xbox Wireless Controller"]
+            controls.pad = "DualSense Wireless Controller"
+            controls.padLive = true
+            controls.padDoing = "driving forward"
+            controls.padDown = [.leftStick]
+            return droid(controls)
+        }),
+        ("droid-controller-buttons", {
+            let controls = exampleControls(.connected, tab: 2)
+            controls.pads = ["Pro Controller"]
+            controls.pad = "Pro Controller"
+            controls.padLive = true
+            controls.padDoing = "ready"
+            controls.padMap = PadMap.standard.giving(.drive, to: .rightStick).map.giving(.stop, to: .r2).map
+            controls.padDown = [.r2]
+            controls.padFocus = .center
+            controls.padHover = .y
+            return draw(ControllerTab(controls: controls).padding(16).background(Theme.panel), width: 620, height: 880, dark: true)
+        }),
+        ("droid-controller-waiting", {
+            let controls = exampleControls(.connected, tab: 2)
+            controls.pads = ["Xbox Wireless Controller"]
+            controls.pad = "Xbox Wireless Controller"
+            controls.padLive = true
+            controls.padDoing = "ready"
+            controls.padListening = .stop
+            return draw(ControllerTab(controls: controls).padding(16).background(Theme.panel), width: 620, height: 880, dark: true)
+        }),
+        ("droid-controller-none", {
+            let controls = exampleControls(.connected, tab: 2)
+            controls.message = ""
+            return droid(controls)
+        }),
         ("timeline-editor", { draw(
             MacroTimelineEditor(controls: exampleControls(.connected, tab: 1, timeline: "hl:500@0,snd:0:0@0,hr:500@500,hc@1000,sl:800@1200"))
                 .padding(16).background(Theme.panel),

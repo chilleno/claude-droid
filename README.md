@@ -240,6 +240,19 @@ needs you. Quitting the app frees the droid for its remote.
   macros with a timeline editor: blocks on three lanes (wheels, head, sound), dragged to when
   they start and stretched to how long they last, played on the droid with a line sweeping
   across. ⌘Z undoes.
+- **A game controller.** Any controller macOS knows — PlayStation (DualSense, DualShock 4),
+  Xbox, Switch Pro, MFi — paired in System Settings › Bluetooth or plugged in. Choose it in
+  the **Controller** tab of Droid controls (⌘3); only the chosen one drives, and the choice is
+  remembered (`droid_controller` in the settings file). The tab draws a controller with
+  every stick, button, trigger and D-pad direction, in the controller's own symbols; pressed
+  controls light up. Next to each job (drive, head, STOP, center, volume, sounds 1 to 9) is
+  **Set**: press it, then the button (or push the stick) on the controller that should do
+  it. Or click a control in the drawing and pick its job. A stick drives (further = faster,
+  let go = stop) or turns the head. One button always stays STOP. The standard set: left stick drives, right stick turns the head, right face
+  button (B, ○) is STOP, top button (Y, △) or a right-stick click centers the head, bottom
+  and left face buttons and the D-pad play sounds 1 to 6, shoulders change the volume; your
+  own is kept as `droid_controller_map`. It drives while the window is open, also with
+  another app in front; turning the controller off or choosing None stops the droid at once.
 
 ### Reactions
 
