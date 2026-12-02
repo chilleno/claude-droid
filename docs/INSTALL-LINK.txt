@@ -12,11 +12,20 @@ INSTALL
 
   1. Drag "Droid Link" onto the "Applications" folder in this window.
   2. Open Droid Link from Applications. The first time macOS refuses, because the app is
-     not registered with Apple: open System Settings > Privacy & Security, press
-     "Open Anyway" next to Droid Link, and confirm. Once only.
+     not registered with Apple (the usual setting "App Store and known developers" is
+     fine):
+       - Press "Done" in the warning. It only closes it; nothing else happens yet.
+       - Open System Settings > Privacy & Security, scroll down to the message about
+         Droid Link and press "Open Anyway". The button appears only after a try to open
+         the app, and stays for about an hour.
+       - Confirm, open Droid Link again and press "Open". Once only.
+     No "Open Anyway" button? Then this line in Terminal lets this one app through:
+       xattr -dr com.apple.quarantine "/Applications/Droid Link.app"
+     On a Mac managed by a company neither may work: its rules decide.
   3. macOS asks whether Droid Link may find devices on your local network: allow it.
 
-  Droid Link lives in the menu bar (a small radio-wave icon), not in the Dock.
+  Droid Link opens no window at start and has no Dock icon: it lives in the menu bar, a
+  small radio-wave icon at the top right. Click it for its window.
 
 
 PAIRING WITH YOUR MAC

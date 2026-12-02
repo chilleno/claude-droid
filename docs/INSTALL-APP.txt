@@ -22,13 +22,22 @@ INSTALL
   2. Open Droid Ears from Applications.
 
   The first time, macOS says it cannot check the app, and does not open it. This app is
-  not registered with Apple. To allow it:
+  not registered with Apple. To allow it (the usual setting "App Store and known
+  developers" is fine):
 
+     - Press "Done" in the warning. It only closes it; nothing else happens yet.
      - Open System Settings > Privacy & Security.
-     - Scroll down to the message about Droid Ears and press "Open Anyway".
-     - Confirm, and open Droid Ears again.
+     - Scroll down to the message about Droid Ears and press "Open Anyway". The button
+       appears only after a try to open the app, and stays for about an hour.
+     - Confirm, open Droid Ears again and press "Open".
 
-  You do this once. (On older macOS: right-click the app, choose Open, then Open.)
+  You do this once.
+
+  No "Open Anyway" button? Then this line in Terminal lets this one app through:
+
+     xattr -dr com.apple.quarantine "/Applications/Droid Ears.app"
+
+  On a Mac managed by a company neither may work: its rules decide.
 
 
 FIRST RUN
