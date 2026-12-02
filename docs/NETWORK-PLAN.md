@@ -1,6 +1,8 @@
 # Plan: Claude's questions and notices from other computers on the home network
 
-Status: plan only, nothing built. Written 2026-12-02 against version 0.10.0.
+Status: **built in 0.11.0** (see "As built" at the end). Written 2026-12-02 against
+version 0.10.0; the plan was then changed so that the computers running Claude get a small
+app of their own, Droid Link, instead of connecting from the hooks.
 
 ## Goal
 
@@ -142,3 +144,32 @@ sends everything back to the terminal; a new dependency; libdbus on Linux.
 - Is Linux needed now?
 - Keys in a 0600 file (same on Linux) or in the Keychain?
 - When the sending Mac runs Droid Ears too, should it also notify there?
+
+## As built (0.11.0)
+
+The plan changed in one place: **the hooks do not connect to the network.** They hand
+questions and notices to "the app on this computer" through the local folder exactly as
+before; on a computer without Droid Ears that app is **Droid Link**, which forwards them
+(`remote/forwarder.rs`). So all networking lives in one app, which macOS asks once for the
+Local Network permission under its own name.
+
+- **Droid Link** is the same program as Droid Ears, bundled as `Droid Link.app`
+  (`local.claude-droid.link`, menu bar only, no microphone or Bluetooth texts):
+  `droidctl link install` / `droidctl link dmg`. Its window: status, pairing with a Mac found
+  through Bonjour (`_claudedroid._tcp`) or typed, Claude Code profiles with Connect, open at
+  login. It refuses to run beside Droid Ears on the same computer.
+- **Droid Ears**: *Notifications › Other computers* — receive on/off (`remote_receive`),
+  *Show a code*, the paired computers with notices/questions ticks and Forget. It announces
+  itself on the network while receiving. Questions from another computer always show, are
+  labelled with its name, and last while their connection does.
+- **Core**: `remote/` — `wire`, `keys` (net.key, peers.json, pairing code), `channel` (Noise
+  XXpsk3 for pairing, IK for talking), `receiver`, `sender`, `forwarder`. 15 tests, among
+  them a full round trip from a hook's folder to the receiving Mac and back.
+- **Answers to the open questions** (the user's): remote questions show even with Claude's
+  window in front; one chosen Mac; Macs only for now; keys in 0600 files.
+- **Checked** on one Mac with both apps (Droid Link with its own data folder): found the Mac
+  by Bonjour, paired with a code typed into its window, a permission from the "other
+  computer" appeared at the notch labelled with its name, *Allow* reached its hook (which
+  printed the decision), a notice played. **Not checked:** two real Macs — the Local Network
+  prompt, sleep and wake, Wi-Fi isolation.
+

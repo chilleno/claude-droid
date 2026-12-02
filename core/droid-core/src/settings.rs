@@ -23,6 +23,7 @@ pub const SWITCHES: &[Switch] = &[
     Switch { key: "mac_sounds", default_on: true, about: "with no droid connected, this Mac plays a sound for the reactions chosen in Settings" },
     Switch { key: "mac_notch", default_on: true, about: "a small droid looks out of the top of the screen for the reactions chosen in Settings" },
     Switch { key: "mac_ask", default_on: true, about: "Claude's questions and permissions can be answered at the top of the screen while another app is in front" },
+    Switch { key: "remote_receive", default_on: false, about: "this Mac takes questions and notices from paired computers on the network" },
     Switch { key: "voice_banner", default_on: true, about: "Claude's answer to a spoken instruction as a Mac notification" },
     Switch { key: "voice_speak", default_on: false, about: "the Mac reads Claude's answer aloud" },
     Switch { key: "updates", default_on: true, about: "Droid Ears looks once a day for a newer version" },

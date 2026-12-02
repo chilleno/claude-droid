@@ -1,0 +1,46 @@
+DROID LINK
+==========
+
+Droid Link is for the computers where Claude Code runs but where you are not sitting.
+It sends their questions, permission requests and notices to the Mac where you answer,
+the one running Droid Ears, and brings your answers back.
+
+No dictation, no droid, no microphone: only the local network.
+
+
+INSTALL
+
+  1. Drag "Droid Link" onto the "Applications" folder in this window.
+  2. Open Droid Link from Applications. The first time macOS refuses, because the app is
+     not registered with Apple: open System Settings > Privacy & Security, press
+     "Open Anyway" next to Droid Link, and confirm. Once only.
+  3. macOS asks whether Droid Link may find devices on your local network: allow it.
+
+  Droid Link lives in the menu bar (a small radio-wave icon), not in the Dock.
+
+
+PAIRING WITH YOUR MAC
+
+  On the Mac where you answer (Droid Ears):
+    Settings > Notifications > Other computers > "Receive from other computers",
+    then "Show a code".
+
+  Here, in Droid Link's window:
+    choose that Mac, type the six digits, press Pair.
+
+  Pairing happens once. Afterwards everything between the two is encrypted, and nothing
+  from a computer that was not paired is taken.
+
+
+CLAUDE CODE ON THIS COMPUTER
+
+  Droid Link's window lists Claude Code's profiles here. Press "Connect" next to each:
+  it adds the claude-droid plugin. Claude Code sessions started afterwards send their
+  questions on while Droid Link runs. When your Mac cannot be reached, Claude simply
+  asks here, in its own window, as usual.
+
+
+ON THIS COMPUTER TOO?
+
+  If Droid Ears runs on this computer, it answers the questions itself and Droid Link
+  steps aside. Use Droid Link on the computers without Droid Ears.

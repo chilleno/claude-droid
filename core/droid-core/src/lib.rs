@@ -10,6 +10,7 @@ pub mod ffi;
 pub mod history;
 pub mod hooks;
 pub mod session;
+pub mod remote;
 pub mod settings;
 pub mod text;
 pub mod updates;

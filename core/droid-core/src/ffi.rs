@@ -119,6 +119,8 @@ pub struct AskItem {
     pub detail: String,
     /// Which session asks.
     pub session: SessionLabel,
+    /// It comes from another computer: it lasts while its file is there.
+    pub remote: bool,
 }
 
 /// What the user decided.
@@ -147,6 +149,7 @@ pub fn asks_pending(dir: String) -> Vec<AskItem> {
         tool: ask.tool,
         detail: ask.detail,
         session: label(ask.session),
+        remote: ask.remote,
     }).collect()
 }
 
@@ -165,6 +168,10 @@ pub fn ask_answer(dir: String, id: String, reply: AskReply) -> bool {
     };
     crate::asks::answer(std::path::Path::new(&dir), &id, &reply).is_ok()
 }
+
+/// True while the ask's file is there (a question from another computer lasts that long).
+#[uniffi::export]
+pub fn ask_exists(dir: String, id: String) -> bool { crate::asks::exists(std::path::Path::new(&dir), &id) }
 
 /// The ask is over (its hook is gone): remove its files.
 #[uniffi::export]
@@ -206,6 +213,139 @@ pub fn mac_reactions_take(file: String, now: f64) -> Vec<MacReactionItem> {
     let _ = std::fs::remove_file(&file);
     crate::hooks::mac_queue_read(&text, now).into_iter()
         .map(|e| MacReactionItem { event: e.event, sound: e.sound, notch: e.notch, session: label(e.session) }).collect()
+}
+
+// ---- other computers on the network ----
+
+/// A computer paired with this one.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct RemotePeer {
+    pub name: String,
+    /// A short form of its key, to tell two computers of the same name apart: "3fa9-c1e2".
+    pub fingerprint: String,
+    /// This computer sends to it (it is the Mac that answers); otherwise it sends here.
+    pub receiver: bool,
+    /// Where it was reached ("mini.local:8378"); only for a receiver.
+    pub address: String,
+    /// What is taken from it: notices, questions and permissions.
+    pub notices: bool,
+    pub asks: bool,
+}
+
+/// What Droid Link shows.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct RemoteStatus {
+    pub receiver: Option<String>,
+    pub reachable: Option<bool>,
+    pub last: String,
+}
+
+/// Pairing's outcome: the other Mac's name, or what went wrong.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct RemotePairing {
+    pub ok: bool,
+    pub text: String,
+}
+
+fn remote_home() -> std::path::PathBuf { std::path::PathBuf::from(prepare_data_home()) }
+
+/// The computers paired with this one.
+#[uniffi::export]
+pub fn remote_peers() -> Vec<RemotePeer> {
+    crate::remote::keys::Peers::load(&remote_home()).list.into_iter().map(|p| RemotePeer {
+        fingerprint: crate::remote::keys::unhex(&p.key).map(|k| crate::remote::keys::fingerprint(&k)).unwrap_or_default(),
+        address: if p.address.is_empty() { String::new() } else { format!("{}:{}", p.address, p.port) },
+        name: p.name, receiver: p.receiver, notices: p.notices, asks: p.asks,
+    }).collect()
+}
+
+/// What is taken from a paired computer.
+#[uniffi::export]
+pub fn remote_peer_set(fingerprint: String, notices: bool, asks: bool) -> bool {
+    let mut peers = crate::remote::keys::Peers::load(&remote_home());
+    let mut found = false;
+    for p in &mut peers.list {
+        if crate::remote::keys::unhex(&p.key).map(|k| crate::remote::keys::fingerprint(&k)).as_deref() == Some(fingerprint.as_str()) {
+            p.notices = notices; p.asks = asks; found = true;
+        }
+    }
+    found && peers.save().is_ok()
+}
+
+/// Forget a paired computer.
+#[uniffi::export]
+pub fn remote_forget(fingerprint: String) -> bool {
+    let mut peers = crate::remote::keys::Peers::load(&remote_home());
+    peers.forget(&fingerprint) && peers.save().is_ok()
+}
+
+/// This computer's name for the others: `remote_name`, else the Mac's own name.
+#[uniffi::export]
+pub fn remote_computer_name() -> String {
+    let settings = crate::settings::Settings::new(remote_home().join("config"));
+    crate::remote::sender::computer_name(settings.get("remote_name").as_deref())
+}
+
+/// This computer's key, short: shown on both screens while pairing.
+#[uniffi::export]
+pub fn remote_fingerprint() -> String {
+    crate::remote::keys::Identity::load_or_create(&remote_home()).map(|i| i.fingerprint()).unwrap_or_default()
+}
+
+/// Pair with the Mac at `address` ("mini.local", "192.168.1.20:8378") using the code it shows.
+/// Not for the main thread: it waits for the other Mac.
+#[uniffi::export]
+pub fn remote_pair(address: String, code: String) -> RemotePairing {
+    match crate::remote::sender::pair(&remote_home(), &address, &code, &remote_computer_name()) {
+        Ok(name) => RemotePairing { ok: true, text: name },
+        Err(e) => RemotePairing { ok: false, text: e.to_string() },
+    }
+}
+
+/// The network side of an app: Droid Ears receives, Droid Link forwards.
+#[derive(uniffi::Object)]
+pub struct RemoteNode {
+    receiver: Mutex<Option<crate::remote::receiver::Receiver>>,
+    forwarder: Mutex<Option<crate::remote::forwarder::Forwarder>>,
+}
+
+#[uniffi::export]
+impl RemoteNode {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> { Arc::new(Self { receiver: Mutex::new(None), forwarder: Mutex::new(None) }) }
+
+    /// Start taking questions and notices from paired computers. Answers "" or what went wrong.
+    pub fn start_receiving(&self, port: u16) -> String {
+        let mut receiver = self.receiver.lock().unwrap();
+        if receiver.is_some() { return String::new() }
+        let home = remote_home();
+        let me = match crate::remote::keys::Identity::load_or_create(&home) { Ok(me) => me, Err(e) => return e.to_string() };
+        match crate::remote::receiver::Receiver::start(&home, me, &remote_computer_name(), port) {
+            Ok(started) => { *receiver = Some(started); String::new() }
+            Err(e) => e.to_string(),
+        }
+    }
+    pub fn stop_receiving(&self) { if let Some(r) = self.receiver.lock().unwrap().take() { r.stop() } }
+    /// The port it listens on; 0 while not receiving.
+    pub fn port(&self) -> u16 { self.receiver.lock().unwrap().as_ref().map_or(0, |r| r.address.port()) }
+    /// A new pairing code, usable once for two minutes; "" while not receiving.
+    pub fn open_pairing(&self) -> String {
+        self.receiver.lock().unwrap().as_ref().and_then(|r| r.open_pairing().ok()).unwrap_or_default()
+    }
+    pub fn close_pairing(&self) { if let Some(r) = self.receiver.lock().unwrap().as_ref() { r.close_pairing() } }
+    /// What happened since the last look ("Paired with Mac mini.").
+    pub fn news(&self) -> Vec<String> { self.receiver.lock().unwrap().as_ref().map(|r| r.news()).unwrap_or_default() }
+
+    /// Start handing this computer's questions and notices to the paired Mac (Droid Link).
+    pub fn start_forwarding(&self) {
+        let mut forwarder = self.forwarder.lock().unwrap();
+        if forwarder.is_none() { *forwarder = Some(crate::remote::forwarder::Forwarder::start(&remote_home(), &remote_computer_name())) }
+    }
+    pub fn stop_forwarding(&self) { if let Some(f) = self.forwarder.lock().unwrap().take() { f.stop() } }
+    pub fn status(&self) -> RemoteStatus {
+        let s = self.forwarder.lock().unwrap().as_ref().map(|f| f.status()).unwrap_or_default();
+        RemoteStatus { receiver: s.receiver, reachable: s.reachable, last: s.last }
+    }
 }
 
 /// The folder everything is kept in (`$DROID_HOME`, else `~/.claude-droid`), after moving the

@@ -330,4 +330,8 @@ real Esc to the app in front and has not been run since the baseline.
   app swaps an installed `droid-depot` plugin for the new one (*Update* in Settings, the
   setup window's step), removing the old one first so that hooks do not run twice. The
   notes above this entry keep the old names: they describe what was true at the time.
+- **2026-12-02 — other computers: Droid Link (0.11.0).** Questions, permissions and notices
+  from computers running Claude, answered on the main Mac. Built after `docs/NETWORK-PLAN.md`,
+  changed so that a small app, Droid Link, forwards for the hooks instead of the hooks
+  connecting themselves. Details and what was checked: the plan's "As built".
 

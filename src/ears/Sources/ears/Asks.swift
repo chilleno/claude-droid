@@ -285,8 +285,10 @@ final class Asks {
         for item in new {
             // Asked while Claude's own window, a terminal or an editor is in front: answered
             // there, as always. ("always" as the setting shows every ask here.)
+            // From another computer: always shown here (a Claude window in front here belongs
+            // to another session).
             let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
-            if mode == "off" || (mode != "always" && isClaudeApp(bundle: front)) {
+            if !item.remote, mode == "off" || (mode != "always" && isClaudeApp(bundle: front)) {
                 passed.insert(item.id)
                 _ = askAnswer(dir: dir, id: item.id, reply: .terminal)
                 print("ASK: \(item.kind == .permission ? "permission" : "question") left to the terminal — \(mode == "off" ? "switched off" : "\(front) is in front")")
@@ -305,8 +307,9 @@ final class Asks {
             }
             print("ASK: \(item.kind == .permission ? "permission for \(item.tool)" : "question") from \(item.place.isEmpty ? "a session" : item.place) (\(line.count) waiting)")
         }
-        // An ask whose hook is gone (the session ended, or Claude gave up waiting) is over.
-        for item in line where kill(pid_t(item.pid), 0) != 0 && errno == ESRCH {
+        // An ask whose hook is gone (the session ended, or Claude gave up waiting) is over. One
+        // from another computer is over when its file goes (its connection ended).
+        for item in line where item.remote ? !askExists(dir: dir, id: item.id) : (kill(pid_t(item.pid), 0) != 0 && errno == ESRCH) {
             print("ASK: nobody waits for \(item.id) any more")
             askForget(dir: dir, id: item.id)
             line.removeAll { $0.id == item.id }
@@ -333,7 +336,8 @@ final class Asks {
         if model.item?.id != first.id {
             model.item = first
             model.index = 0; model.picked = []; model.heard = ""; answers = [:]
-            model.pr = PullRequests.number(cwd: first.session.cwd, branch: first.session.branch) { [weak self] found in
+            // The pull request is looked up in the session's folder: not here for another computer.
+            model.pr = first.remote ? "" : PullRequests.number(cwd: first.session.cwd, branch: first.session.branch) { [weak self] found in
                 if self?.model.item?.id == first.id { self?.model.pr = found; self?.show() }
             } ?? ""
             stopSpeaking()

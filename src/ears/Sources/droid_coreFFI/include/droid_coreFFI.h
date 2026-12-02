@@ -665,6 +665,67 @@ RustBuffer uniffi_droid_core_fn_method_macroeditor_timeline(uint64_t ptr, RustCa
 RustBuffer uniffi_droid_core_fn_method_macroeditor_undo(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_REMOTENODE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_REMOTENODE
+uint64_t uniffi_droid_core_fn_clone_remotenode(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FREE_REMOTENODE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FREE_REMOTENODE
+void uniffi_droid_core_fn_free_remotenode(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CONSTRUCTOR_REMOTENODE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CONSTRUCTOR_REMOTENODE_NEW
+uint64_t uniffi_droid_core_fn_constructor_remotenode_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_CLOSE_PAIRING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_CLOSE_PAIRING
+void uniffi_droid_core_fn_method_remotenode_close_pairing(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_NEWS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_NEWS
+RustBuffer uniffi_droid_core_fn_method_remotenode_news(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_OPEN_PAIRING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_OPEN_PAIRING
+RustBuffer uniffi_droid_core_fn_method_remotenode_open_pairing(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_PORT
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_PORT
+uint16_t uniffi_droid_core_fn_method_remotenode_port(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_START_FORWARDING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_START_FORWARDING
+void uniffi_droid_core_fn_method_remotenode_start_forwarding(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_START_RECEIVING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_START_RECEIVING
+RustBuffer uniffi_droid_core_fn_method_remotenode_start_receiving(uint64_t ptr, uint16_t port, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_STATUS
+RustBuffer uniffi_droid_core_fn_method_remotenode_status(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_STOP_FORWARDING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_STOP_FORWARDING
+void uniffi_droid_core_fn_method_remotenode_stop_forwarding(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_STOP_RECEIVING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_REMOTENODE_STOP_RECEIVING
+void uniffi_droid_core_fn_method_remotenode_stop_receiving(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_REPLACEMENTS
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_REPLACEMENTS
 uint64_t uniffi_droid_core_fn_clone_replacements(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -718,6 +779,11 @@ int8_t uniffi_droid_core_fn_method_settingsfile_set(uint64_t ptr, RustBuffer key
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_ANSWER
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_ANSWER
 int8_t uniffi_droid_core_fn_func_ask_answer(RustBuffer dir, RustBuffer id, RustBuffer reply, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_EXISTS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_EXISTS
+int8_t uniffi_droid_core_fn_func_ask_exists(RustBuffer dir, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_ASK_FORGET
@@ -791,6 +857,39 @@ uint64_t uniffi_droid_core_fn_func_quietest_point(RustBuffer samples, uint64_t f
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REACTION_EVENTS
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REACTION_EVENTS
 RustBuffer uniffi_droid_core_fn_func_reaction_events(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_COMPUTER_NAME
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_COMPUTER_NAME
+RustBuffer uniffi_droid_core_fn_func_remote_computer_name(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_FINGERPRINT
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_FINGERPRINT
+RustBuffer uniffi_droid_core_fn_func_remote_fingerprint(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_FORGET
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_FORGET
+int8_t uniffi_droid_core_fn_func_remote_forget(RustBuffer fingerprint, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_PAIR
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_PAIR
+RustBuffer uniffi_droid_core_fn_func_remote_pair(RustBuffer address, RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_PEER_SET
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_PEER_SET
+int8_t uniffi_droid_core_fn_func_remote_peer_set(RustBuffer fingerprint, int8_t notices, int8_t asks, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_PEERS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_REMOTE_PEERS
+RustBuffer uniffi_droid_core_fn_func_remote_peers(RustCallStatus *_Nonnull out_status
     
 );
 #endif
@@ -1091,6 +1190,12 @@ uint16_t uniffi_droid_core_checksum_func_ask_answer(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASK_EXISTS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASK_EXISTS
+uint16_t uniffi_droid_core_checksum_func_ask_exists(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASK_FORGET
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_ASK_FORGET
 uint16_t uniffi_droid_core_checksum_func_ask_forget(void
@@ -1172,6 +1277,42 @@ uint16_t uniffi_droid_core_checksum_func_quietest_point(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REACTION_EVENTS
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REACTION_EVENTS
 uint16_t uniffi_droid_core_checksum_func_reaction_events(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_COMPUTER_NAME
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_COMPUTER_NAME
+uint16_t uniffi_droid_core_checksum_func_remote_computer_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_FINGERPRINT
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_FINGERPRINT
+uint16_t uniffi_droid_core_checksum_func_remote_fingerprint(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_FORGET
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_FORGET
+uint16_t uniffi_droid_core_checksum_func_remote_forget(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_PAIR
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_PAIR
+uint16_t uniffi_droid_core_checksum_func_remote_pair(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_PEER_SET
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_PEER_SET
+uint16_t uniffi_droid_core_checksum_func_remote_peer_set(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_PEERS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_PEERS
+uint16_t uniffi_droid_core_checksum_func_remote_peers(void
     
 );
 #endif
@@ -1607,6 +1748,60 @@ uint16_t uniffi_droid_core_checksum_method_macroeditor_undo(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_CLOSE_PAIRING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_CLOSE_PAIRING
+uint16_t uniffi_droid_core_checksum_method_remotenode_close_pairing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_NEWS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_NEWS
+uint16_t uniffi_droid_core_checksum_method_remotenode_news(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_OPEN_PAIRING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_OPEN_PAIRING
+uint16_t uniffi_droid_core_checksum_method_remotenode_open_pairing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_PORT
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_PORT
+uint16_t uniffi_droid_core_checksum_method_remotenode_port(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_START_FORWARDING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_START_FORWARDING
+uint16_t uniffi_droid_core_checksum_method_remotenode_start_forwarding(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_START_RECEIVING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_START_RECEIVING
+uint16_t uniffi_droid_core_checksum_method_remotenode_start_receiving(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_STATUS
+uint16_t uniffi_droid_core_checksum_method_remotenode_status(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_STOP_FORWARDING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_STOP_FORWARDING
+uint16_t uniffi_droid_core_checksum_method_remotenode_stop_forwarding(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_STOP_RECEIVING
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REMOTENODE_STOP_RECEIVING
+uint16_t uniffi_droid_core_checksum_method_remotenode_stop_receiving(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REPLACEMENTS_APPLY
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_REPLACEMENTS_APPLY
 uint16_t uniffi_droid_core_checksum_method_replacements_apply(void
@@ -1652,6 +1847,12 @@ uint16_t uniffi_droid_core_checksum_constructor_historyfile_open(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_CONSTRUCTOR_MACROEDITOR_NEW
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_CONSTRUCTOR_MACROEDITOR_NEW
 uint16_t uniffi_droid_core_checksum_constructor_macroeditor_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_CONSTRUCTOR_REMOTENODE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_CONSTRUCTOR_REMOTENODE_NEW
+uint16_t uniffi_droid_core_checksum_constructor_remotenode_new(void
     
 );
 #endif

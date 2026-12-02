@@ -65,6 +65,13 @@ struct RuleRow: Identifiable, Equatable {
     var profiles: [ProfileRow] = []
     /// Which screen the droid looks out on: notch, active or all.
     var macScreen = "notch"
+    /// Other computers (Droid Link): receiving on, the open pairing code, the paired ones.
+    var receiving = false
+    var receiveProblem = ""
+    var pairingCode = ""
+    var pairingNote = ""
+    var senders: [RemotePeer] = []
+    var myName = ""
     /// Where Claude's questions are answered: on (only while another app is in front),
     /// always, off.
     var macAsk = "on"
@@ -98,6 +105,10 @@ struct RuleRow: Identifiable, Equatable {
     @ObservationIgnored var onMacEvent: (String, Bool) -> Void = { _, _ in }
     @ObservationIgnored var onTryMac: (String) -> Void = { _ in }
     @ObservationIgnored var onOpenSounds: () -> Void = {}
+    @ObservationIgnored var onReceiving: (Bool) -> Void = { _ in }
+    @ObservationIgnored var onPairing: () -> Void = {}
+    @ObservationIgnored var onSender: (RemotePeer) -> Void = { _ in }
+    @ObservationIgnored var onForgetSender: (RemotePeer) -> Void = { _ in }
     @ObservationIgnored var onSaveRules: () -> Void = {}
     @ObservationIgnored var onRevertRules: () -> Void = {}
 }
@@ -371,9 +382,49 @@ struct SettingsView: View {
                 Text("The ▶ beside each reaction plays it with these choices.")
                     .font(.callout).foregroundStyle(.secondary)
             }
+            otherComputers
         }
         .formStyle(.grouped)
         .disabled(false)
+    }
+
+    /// Questions and notices from other computers running Claude, through Droid Link.
+    @ViewBuilder private var otherComputers: some View {
+        Section {
+            Toggle("Receive from other computers", isOn: Binding(get: { model.receiving }, set: { model.onReceiving($0) }))
+            if !model.receiveProblem.isEmpty {
+                Text(model.receiveProblem).font(.callout).foregroundStyle(Theme.danger)
+            }
+            if model.receiving {
+                ForEach(model.senders, id: \.fingerprint) { peer in
+                    LabeledContent(peer.name) {
+                        HStack(spacing: 10) {
+                            Toggle("notices", isOn: Binding(get: { peer.notices }, set: { var p = peer; p.notices = $0; model.onSender(p) }))
+                                .toggleStyle(.checkbox)
+                            Toggle("questions", isOn: Binding(get: { peer.asks }, set: { var p = peer; p.asks = $0; model.onSender(p) }))
+                                .toggleStyle(.checkbox)
+                            Button { model.onForgetSender(peer) } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.borderless).help("forget this computer: it can no longer send here")
+                                .accessibilityLabel(Text("forget \(peer.name)"))
+                        }
+                    }
+                }
+                LabeledContent(model.pairingCode.isEmpty ? "Add a computer" : "Pairing code") {
+                    if model.pairingCode.isEmpty {
+                        Button("Show a code…") { model.onPairing() }
+                    } else {
+                        Text(model.pairingCode.prefix(3) + " " + model.pairingCode.suffix(3))
+                            .font(.system(.title2, design: .monospaced).weight(.semibold)).textSelection(.enabled)
+                    }
+                }
+                if !model.pairingNote.isEmpty {
+                    Text(model.pairingNote).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } header: { Text("Other computers") } footer: {
+            Text("Computers running Claude with Droid Link send their questions and notices to this Mac, \(model.myName). Each is paired once with a code; nothing from a computer that was not paired is taken, and everything between them is encrypted.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var droid: some View {
@@ -550,6 +601,35 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.onTryMac = { [unowned self] event in
             ears.macReactions.demo(event, sound: model.on["mac_sounds"] ?? true, notch: model.on["mac_notch"] ?? true)
         }
+        model.onReceiving = { [unowned self] on in
+            model.receiveProblem = ears.remote.set(on)
+            _ = file.set(key: "remote_receive", value: on && model.receiveProblem.isEmpty ? "on" : "off")
+            model.receiving = ears.remote.isOn
+            if !on { model.pairingCode = ""; model.pairingNote = "" }
+        }
+        model.onPairing = { [unowned self] in
+            model.pairingCode = ears.remote.openPairing()
+            model.pairingNote = "On the other computer, open Droid Link, choose \(remoteComputerName()) and type this code. It works once, for two minutes. This Mac's key: \(remoteFingerprint())."
+            let code = model.pairingCode
+            DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
+                guard let self, self.model.pairingCode == code else { return }
+                self.model.pairingCode = ""; self.model.pairingNote = "The code ran out. Show a new one to pair."
+            }
+        }
+        ears.remote.onNews = { [weak self] line in
+            guard let self else { return }
+            self.model.pairingCode = ""
+            self.model.pairingNote = line
+            self.model.senders = remotePeers().filter { !$0.receiver }
+        }
+        model.onSender = { [unowned self] peer in
+            _ = remotePeerSet(fingerprint: peer.fingerprint, notices: peer.notices, asks: peer.asks)
+            model.senders = remotePeers().filter { !$0.receiver }
+        }
+        model.onForgetSender = { [unowned self] peer in
+            _ = remoteForget(fingerprint: peer.fingerprint)
+            model.senders = remotePeers().filter { !$0.receiver }
+        }
         model.onOpenSounds = { [unowned self] in
             try? FileManager.default.createDirectory(atPath: MacSound.folder, withIntermediateDirectories: true)
             NSWorkspace.shared.open(URL(fileURLWithPath: MacSound.folder))
@@ -676,6 +756,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.macEvents = macSoundEvents()
         model.macOn = Set(macEventsOn(setting: all["mac_events"]))
         model.macScreen = ["active", "all"].contains(all["mac_screen"] ?? "") ? (all["mac_screen"] ?? "notch") : "notch"
+        model.receiving = ears.remote.isOn
+        model.senders = remotePeers().filter { !$0.receiver }
+        model.myName = remoteComputerName()
         model.macAsk = ["always", "off"].contains(all["mac_ask"] ?? "") ? (all["mac_ask"] ?? "on") : "on"
         model.macSoundSet = ["system", "files"].contains(all["mac_sound_set"] ?? "") ? (all["mac_sound_set"] ?? "beeps") : "beeps"
         model.macVolume = max(0, min(100, Double(all["mac_volume"] ?? "") ?? 70))

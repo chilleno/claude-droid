@@ -54,6 +54,10 @@ pub struct Ask {
     /// Which session asks: title, folder, branch, model, profile.
     #[serde(default)]
     pub session: crate::session::SessionInfo,
+    /// It comes from another computer: it lasts as long as that computer's connection (its
+    /// file is removed when the connection ends), not as long as a process here.
+    #[serde(default)]
+    pub remote: bool,
     /// A permission: the tool, and what it would do, in a few lines.
     #[serde(default)]
     pub tool: String,
@@ -103,7 +107,7 @@ pub fn permission_detail(tool: &str, input: &Value, limit: usize) -> String {
 pub fn from_hook(kind: Kind, input: &Value, id: &str, pid: u32, now: f64) -> Option<Ask> {
     let tool = text(input, "tool_name");
     let tool_input = input.get("tool_input").cloned().unwrap_or(Value::Null);
-    let mut ask = Ask { id: id.to_string(), kind, pid, at: now, place: place(input), session: Default::default(),
+    let mut ask = Ask { id: id.to_string(), kind, pid, at: now, place: place(input), session: Default::default(), remote: false,
                         questions: vec![], tool: String::new(), detail: String::new() };
     match kind {
         Kind::Question => {
@@ -194,6 +198,9 @@ pub fn answer(dir: &Path, id: &str, reply: &Reply) -> std::io::Result<()> {
 pub fn reply(dir: &Path, id: &str) -> Option<Reply> {
     serde_json::from_str(&std::fs::read_to_string(file(dir, id, "reply.json")).ok()?).ok()
 }
+
+/// True while the ask is there at all (its file not yet removed).
+pub fn exists(dir: &Path, id: &str) -> bool { safe(id) && file(dir, id, "ask.json").exists() }
 
 /// Either side: this ask is over; its files go.
 pub fn forget(dir: &Path, id: &str) {

@@ -45,6 +45,8 @@ final class Ears {
     }()
     /// Claude's questions and permissions, answered at the top of the screen.
     lazy var asks = Asks(dataHome: dataHome, ears: self)
+    /// Questions and notices from other computers (Droid Link), when switched on.
+    lazy var remote = RemoteReceiving()
     var started = false
     var onLevel: ((Double) -> Void)?
     /// While an answer is being spoken into the question panel: the loudness goes there
@@ -168,6 +170,7 @@ final class Ears {
         }
         historyWindow = window
         if appMode { updates = Updates(ears: self); updates?.start() }
+        if appMode, SettingsFile(path: dataHome + "/config").get(key: "remote_receive") == "on" { remote.set(true) }
         menuBar = MenuBar(history: history, window: window, ears: self)
         installMainMenu(ears: menuBar)
         if appMode, setup?.isVisible != true {

@@ -170,7 +170,7 @@ private let exampleSession = SessionLabel(title: "Checkout page", cwd: "/Users/m
     let model = AskModel()
     model.item = permission
         ? AskItem(id: "p", kind: .permission, pid: 0, place: "shop", questions: [], tool: "Bash", detail: "npm run build && rsync -a dist/ deploy@example.org:/var/www/shop/",
-                  session: exampleSession)
+                  session: exampleSession, remote: false)
         : AskItem(id: "q", kind: .question, pid: 0, place: "shop", questions: [
             AskQuestion(question: "Which framework should the new checkout page use?", header: "Framework", options: [
                 AskChoice(label: "React (Recommended)", description: "What the rest of the shop is written in."),
@@ -178,7 +178,7 @@ private let exampleSession = SessionLabel(title: "Checkout page", cwd: "/Users/m
                 AskChoice(label: "Plain HTML", description: "No build step; fewer moving parts.")], multi: false),
             AskQuestion(question: "Which checks should run before every deploy?", header: "Checks", options: [
                 AskChoice(label: "Lint", description: ""), AskChoice(label: "Tests", description: ""),
-                AskChoice(label: "Build", description: "")], multi: true)], tool: "", detail: "", session: exampleSession)
+                AskChoice(label: "Build", description: "")], multi: true)], tool: "", detail: "", session: exampleSession, remote: false)
     change(model)
     return model
 }
@@ -220,7 +220,7 @@ private struct NotchOnScreen: View {
         draw(DroidView(controls: controls, words: words), width: 860, height: 600, dark: true)
     }
     func setup(_ model: SetupModel) -> NSBitmapImageRep? { draw(SetupView(model: model), width: 560, height: 480, dark: false) }
-    func settings(_ tab: Int, height: CGFloat? = nil) -> NSBitmapImageRep? {
+    func settings(_ tab: Int, height: CGFloat? = nil, receiving: Bool = false) -> NSBitmapImageRep? {
         let model = SettingsModel()
         model.tab = tab
         model.version = "1.0.0"; model.feed = "https://example.org/droid-ears/latest.txt"
@@ -235,6 +235,14 @@ private struct NotchOnScreen: View {
                           ProfileRow(id: "b", name: "~/.claude-work", removable: false, link: .missing),
                           ProfileRow(id: "c", name: "~/Projects/shop/.claude-profile", removable: true, link: .missing)]
         model.macAsk = "always"
+        model.myName = "MacBook Pro"
+        if receiving {
+            model.receiving = true
+            model.senders = [RemotePeer(name: "Mac mini", fingerprint: "3fa9-c1e2", receiver: false, address: "", notices: true, asks: true),
+                             RemotePeer(name: "Studio", fingerprint: "77b0-19de", receiver: false, address: "", notices: true, asks: false)]
+            model.pairingCode = "482913"
+            model.pairingNote = "On the other computer, open Droid Link, choose MacBook Pro and type this code. It works once, for two minutes."
+        }
         model.macEvents = macSoundEvents()
         model.macOn = Set(macEventsOn(setting: nil))
         model.outputs = [SoundOutput(id: "speakers", name: "MacBook Pro Speakers"), SoundOutput(id: "phones", name: "Headphones")]
@@ -313,6 +321,16 @@ private struct NotchOnScreen: View {
         ("settings-dictation", { settings(1) }),
         ("settings-droid", { settings(2) }),
         ("settings-notifications", { settings(4, height: 900) }),
+        ("settings-other-computers", { settings(4, height: 1500, receiving: true) }),
+        ("link-window", {
+            let model = LinkModel()
+            model.receiver = "MacBook Pro"; model.reachable = true; model.last = "MacBook Pro answered the permission for Bash"
+            model.found = [FoundMac(id: "MacBook Pro", name: "MacBook Pro", address: "macbook.local:8378")]
+            model.chosen = "MacBook Pro"; model.myName = "Mac mini"; model.fingerprint = "3fa9-c1e2"
+            model.claudeProgram = "/usr/local/bin/claude"
+            model.profiles = [ProfileRow(id: "a", name: "~/.claude", removable: false, link: .installed)]
+            return draw(LinkView(model: model), width: 560, height: 700, dark: false)
+        }),
         ("settings-replacements", { settings(3) }),
         ("history", { history("") }),
         ("history-search", { history("droid") }),

@@ -25,6 +25,9 @@ pub struct SessionInfo {
     /// The profile, when it is not the default one: "personal" for `~/.claude-personal`.
     #[serde(default)]
     pub profile: String,
+    /// The computer the session runs on, when it is not this one ("Mac mini").
+    #[serde(default)]
+    pub computer: String,
 }
 
 impl SessionInfo {
@@ -33,10 +36,11 @@ impl SessionInfo {
         Path::new(&self.cwd).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
     }
 
-    /// One short line that tells sessions apart: "shop · feature/login · Opus 5.5 · personal".
-    /// The title is not in it: it is shown on a line of its own.
+    /// One short line that tells sessions apart: "shop · feature/login · Opus 5.5 · personal",
+    /// with the computer first when it is another one. The title is not in it: it is shown
+    /// on a line of its own.
     pub fn line(&self) -> String {
-        [self.folder(), self.branch.clone(), self.model.clone(), self.profile.clone()]
+        [self.computer.clone(), self.folder(), self.branch.clone(), self.model.clone(), self.profile.clone()]
             .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
     }
 }
@@ -122,7 +126,7 @@ pub fn from_hook(input: &Value, config_dir: Option<&str>, home: &str) -> Session
         found
     }).unwrap_or_default();
     if branch.is_empty() { branch = git_branch(&cwd) }
-    SessionInfo { title, cwd, branch, model, profile: profile_name(config_dir, home) }
+    SessionInfo { title, cwd, branch, model, profile: profile_name(config_dir, home), computer: String::new() }
 }
 
 #[cfg(test)]
@@ -170,7 +174,9 @@ mod tests {
         let info = from_hook(&serde_json::json!({"cwd": "/nowhere/at/all/shop"}), Some("/Users/me/.claude-work"), "/Users/me");
         assert_eq!((info.folder().as_str(), info.profile.as_str(), info.title.as_str()), ("shop", "work", ""));
         assert_eq!(info.line(), "shop · work");
-        let full = SessionInfo { title: "t".into(), cwd: "/a/shop".into(), branch: "main".into(), model: "Opus 5.5".into(), profile: String::new() };
+        let full = SessionInfo { title: "t".into(), cwd: "/a/shop".into(), branch: "main".into(), model: "Opus 5.5".into(), profile: String::new(), computer: String::new() };
         assert_eq!(full.line(), "shop · main · Opus 5.5");
+        let remote = SessionInfo { computer: "Mac mini".into(), ..full };
+        assert_eq!(remote.line(), "Mac mini · shop · main · Opus 5.5");
     }
 }

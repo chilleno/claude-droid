@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn the_queue_carries_the_session_and_keeps_only_fresh_lines() {
-        let session = crate::session::SessionInfo { title: "Checkout".into(), cwd: "/a/shop".into(), branch: "main".into(), model: "Opus 5.5".into(), profile: String::new() };
+        let session = crate::session::SessionInfo { title: "Checkout".into(), cwd: "/a/shop".into(), branch: "main".into(), model: "Opus 5.5".into(), profile: String::new(), computer: String::new() };
         let fresh = MacQueued { at: 100.0, event: "question".into(), sound: true, notch: true, session: session.clone() };
         let old = MacQueued { at: 10.0, event: "done".into(), sound: true, notch: false, session: Default::default() };
         let odd = MacQueued { at: 100.0, event: "rm -rf".into(), sound: true, notch: true, session: Default::default() };

@@ -494,6 +494,8 @@ bundle_app() {
   <key>NSHighResolutionCapable</key><true/>
   <key>DroidUpdateFeed</key><string>$feed</string>
   <key>NSBluetoothAlwaysUsageDescription</key><string>Droid Ears connects to your Droid Depot droid over Bluetooth to drive it, play its sounds and let it react.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Droid Ears takes questions and notices from your other computers running Claude, when you switch that on.</string>
+  <key>NSBonjourServices</key><array><string>_claudedroid._tcp</string></array>
   <key>NSMicrophoneUsageDescription</key><string>Droid Ears listens for the push-to-talk key and the droid's name, and turns what you say into text on this Mac.</string>
 </dict>
 </plist>
@@ -512,6 +514,58 @@ PLIST
     [ -e "$helper" ] && codesign --force --sign - "$helper" >/dev/null 2>&1
     codesign --force --sign - "$app" >/dev/null 2>&1 || { echo "FAILED: could not sign $app"; return 1; }
   fi
+}
+
+# Droid Link: the same program, bundled as a small app of its own for computers running
+# Claude. Its own name, identity and permission texts; no microphone, no Bluetooth, no
+# dictation — only the local network.
+LINK_APP="${DROID_LINK_APP:-$HOME/Applications/Droid Link.app}"
+LINK_ID="local.claude-droid.link"
+bundle_link() {
+  local app="$1" c="$1/Contents" plist="$1/Contents/Info.plist"
+  bundle_app "$app" || return $?
+  mv "$c/MacOS/Droid Ears" "$c/MacOS/Droid Link" && rm -f "$c/MacOS/ears-translate" "$c/Resources/panel.html" || return 1
+  local pb=/usr/libexec/PlistBuddy
+  $pb -c "Set :CFBundleName Droid Link" -c "Set :CFBundleDisplayName Droid Link" -c "Set :CFBundleIdentifier $LINK_ID" \
+      -c "Set :CFBundleExecutable Droid Link" -c "Delete :NSMicrophoneUsageDescription" -c "Delete :NSBluetoothAlwaysUsageDescription" \
+      -c "Delete :DroidUpdateFeed" -c "Add :LSUIElement bool true" \
+      -c "Set :NSLocalNetworkUsageDescription Droid Link sends the Claude questions and notices of this computer to the Mac you paired it with." \
+      "$plist" >/dev/null || return 1
+  # Changed after signing: signed again.
+  if ensure_signing_keychain && security unlock-keychain -p "$(cat "$SIGN_DIR/keychain-pass")" "$SIGN_KEYCHAIN" 2>/dev/null \
+     && codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$app" >/dev/null 2>&1; then APP_SIGNED=own
+  else codesign --force --sign - "$app" >/dev/null 2>&1 || { echo "FAILED: could not sign $app"; return 1; }; fi
+}
+
+cmd_link() {
+  local version
+  version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
+  case "${1:-status}" in
+    install)
+      ensure_ears_built || return $?
+      pkill -f "Droid Link.app/Contents/MacOS/Droid Link" 2>/dev/null
+      bundle_link "$LINK_APP" || return $?
+      echo "INSTALLED: $LINK_APP (version ${version:-?})" ;;
+    dmg)
+      ensure_ears_built || return $?
+      [ -x "$PREBUILT" ] || { echo "FAILED: no ready-built droid server (run: droidctl prebuild)"; return 1; }
+      local stage="$HOME_DIR/build-dmg-link" out="$HOME_DIR/dist"
+      rm -rf "$stage"; mkdir -p "$stage" "$out" || return 1
+      bundle_link "$stage/Droid Link.app" || return $?
+      ln -s /Applications "$stage/Applications"
+      cp "$ROOT/docs/INSTALL-LINK.txt" "$stage/Read me first.txt"
+      local image="$out/Droid-Link-$version.dmg"
+      rm -f "$image"
+      if ! hdiutil create -volname "Droid Link $version" -srcfolder "$stage" -ov -format UDZO "$image" >"$HOME_DIR/build-dmg.log" 2>&1; then
+        echo "FAILED: could not make the disk image — see $HOME_DIR/build-dmg.log"; return 1
+      fi
+      rm -rf "$stage"
+      echo "DMG: $image ($(du -h "$image" | cut -f1 | tr -d ' '), version $version, Apple silicon, macOS 14 or later)" ;;
+    open) open "$LINK_APP" ;;
+    uninstall) pkill -f "Droid Link.app/Contents/MacOS/Droid Link" 2>/dev/null; rm -rf "$LINK_APP"; echo "REMOVED: $LINK_APP" ;;
+    status) [ -d "$LINK_APP" ] && echo "installed: $LINK_APP" || echo "not installed (droidctl link install)" ;;
+    *) echo "usage: droidctl link install|open|uninstall|status|dmg"; return 64 ;;
+  esac
 }
 
 cmd_app() {
@@ -941,6 +995,9 @@ droidctl — control a Droid Depot droid
   droidctl ears pause SECONDS   silence that ends a recording started by voice (default 2.5)
   droidctl ears other MODE      window not recognised as Claude: paste (default) or off
   droidctl app install          make "Droid Ears.app" in ~/Applications: Dock icon, own permissions
+  droidctl link install         make "Droid Link.app": the small app for computers running Claude,
+                                which sends their questions and notices to your Mac (link dmg: download)
+  droidctl remote list | use NAME | forget NAME | whoami    the paired computers
   droidctl app open             open it (ears start does this once the app is installed)
   droidctl app uninstall        remove the app (settings and history stay)
   droidctl ears media MODE      sound while you speak: mute (default) | pause | off
@@ -966,6 +1023,8 @@ case "$command" in
     find_cargo || { echo "NEED_RUST: prebuild needs Rust"; exit 5; }
     build && mkdir -p "$(dirname "$PREBUILT")" && cp "$BIN" "$PREBUILT" && echo "ready-built server: $PREBUILT ($("$PREBUILT" version))" ;;
   hook) cmd_hook "$@" ;;
+  # Questions and notices to a Mac on the network: pair, list, choose, forget.
+  remote) r2 remote "$@"; exit $? ;;
   # A question or a permission of Claude's, to be answered in Droid Ears. What the core
   # program prints is the answer for Claude Code, so it goes straight through.
   ask) r2 ask "${1:-}" 2>/dev/null; exit 0 ;;
@@ -974,6 +1033,7 @@ case "$command" in
   macro) cmd_macro "$@" ;;
   ears) cmd_ears "$@" ;;
   app) cmd_app "$@" ;;
+  link) cmd_link "$@" ;;
   heard) [ $# -eq 1 ] || { echo "usage: droidctl heard 'TEXT'"; exit 64; }
          cmd_heard "$1" ;;
   sound) [ $# -eq 2 ] || { echo "usage: droidctl sound BANK TRACK"; exit 64; }

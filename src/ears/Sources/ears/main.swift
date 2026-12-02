@@ -63,6 +63,8 @@ let appMode = Bundle.main.bundlePath.hasSuffix(".app")
 let dataHome = prepareDataHome()
 /// App mode: open the first-run setup (asked for with --setup, or a permission is still missing).
 var setupWanted = false
+// Bundled as Droid Link: the small app for computers running Claude (DroidLink.swift).
+if appMode, Bundle.main.bundleIdentifier == linkBundleID { runDroidLink() }
 if appMode { arguments = appArguments() }
 setvbuf(stdout, nil, _IONBF, 0)
 

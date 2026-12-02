@@ -23,3 +23,7 @@ fastrand = "2"
 btleplug = "0.13"
 futures = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "io-util", "macros", "sync", "signal"] }
+# Questions and notices from other computers: the Noise protocol (X25519, ChaChaPoly, BLAKE2s),
+# pure Rust; BLAKE2s also turns a pairing code into the key that proves it.
+snow = "0.9"
+blake2 = "0.10"

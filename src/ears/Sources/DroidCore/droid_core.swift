@@ -2473,6 +2473,252 @@ public func FfiConverterTypeMacroEditor_lift(_ handle: UInt64) throws -> MacroEd
 
 
 /**
+ * The network side of an app: Droid Ears receives, Droid Link forwards.
+ */
+public protocol RemoteNodeProtocol: AnyObject, Sendable {
+    
+    func closePairing() 
+    
+    /**
+     * What happened since the last look ("Paired with Mac mini.").
+     */
+    func news()  -> [String]
+    
+    /**
+     * A new pairing code, usable once for two minutes; "" while not receiving.
+     */
+    func openPairing()  -> String
+    
+    /**
+     * The port it listens on; 0 while not receiving.
+     */
+    func port()  -> UInt16
+    
+    /**
+     * Start handing this computer's questions and notices to the paired Mac (Droid Link).
+     */
+    func startForwarding() 
+    
+    /**
+     * Start taking questions and notices from paired computers. Answers "" or what went wrong.
+     */
+    func startReceiving(port: UInt16)  -> String
+    
+    func status()  -> RemoteStatus
+    
+    func stopForwarding() 
+    
+    func stopReceiving() 
+    
+}
+/**
+ * The network side of an app: Droid Ears receives, Droid Link forwards.
+ */
+open class RemoteNode: RemoteNodeProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_droid_core_fn_clone_remotenode(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_constructor_remotenode_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_droid_core_fn_free_remotenode(handle, $0) }
+    }
+
+    
+
+    
+open func closePairing()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_remotenode_close_pairing(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * What happened since the last look ("Paired with Mac mini.").
+     */
+open func news() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_remotenode_news(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A new pairing code, usable once for two minutes; "" while not receiving.
+     */
+open func openPairing() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_remotenode_open_pairing(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The port it listens on; 0 while not receiving.
+     */
+open func port() -> UInt16  {
+    return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_remotenode_port(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Start handing this computer's questions and notices to the paired Mac (Droid Link).
+     */
+open func startForwarding()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_remotenode_start_forwarding(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Start taking questions and notices from paired computers. Answers "" or what went wrong.
+     */
+open func startReceiving(port: UInt16) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_remotenode_start_receiving(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(port),uniffiCallStatus
+    )
+})
+}
+    
+open func status() -> RemoteStatus  {
+    return try!  FfiConverterTypeRemoteStatus_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_remotenode_status(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func stopForwarding()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_remotenode_stop_forwarding(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func stopReceiving()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_remotenode_stop_receiving(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRemoteNode: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = RemoteNode
+
+    public static func lift(_ handle: UInt64) throws -> RemoteNode {
+        return RemoteNode(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: RemoteNode) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RemoteNode {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: RemoteNode, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRemoteNode_lift(_ handle: UInt64) throws -> RemoteNode {
+    return try FfiConverterTypeRemoteNode.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRemoteNode_lower(_ value: RemoteNode) -> UInt64 {
+    return FfiConverterTypeRemoteNode.lower(value)
+}
+
+
+
+
+
+
+/**
  * The user's "wrong => right" replacements.
  */
 public protocol ReplacementsProtocol: AnyObject, Sendable {
@@ -2847,6 +3093,10 @@ public struct AskItem: Equatable, Hashable {
      * Which session asks.
      */
     public var session: SessionLabel
+    /**
+     * It comes from another computer: it lasts while its file is there.
+     */
+    public var remote: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2862,7 +3112,10 @@ public struct AskItem: Equatable, Hashable {
          */tool: String, detail: String, 
         /**
          * Which session asks.
-         */session: SessionLabel) {
+         */session: SessionLabel, 
+        /**
+         * It comes from another computer: it lasts while its file is there.
+         */remote: Bool) {
         self.id = id
         self.kind = kind
         self.pid = pid
@@ -2871,6 +3124,7 @@ public struct AskItem: Equatable, Hashable {
         self.tool = tool
         self.detail = detail
         self.session = session
+        self.remote = remote
     }
 
     
@@ -2896,7 +3150,8 @@ public struct FfiConverterTypeAskItem: FfiConverterRustBuffer {
                 questions: FfiConverterSequenceTypeAskQuestion.read(from: &buf), 
                 tool: FfiConverterString.read(from: &buf), 
                 detail: FfiConverterString.read(from: &buf), 
-                session: FfiConverterTypeSessionLabel.read(from: &buf)
+                session: FfiConverterTypeSessionLabel.read(from: &buf), 
+                remote: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -2909,6 +3164,7 @@ public struct FfiConverterTypeAskItem: FfiConverterRustBuffer {
         FfiConverterString.write(value.tool, into: &buf)
         FfiConverterString.write(value.detail, into: &buf)
         FfiConverterTypeSessionLabel.write(value.session, into: &buf)
+        FfiConverterBool.write(value.remote, into: &buf)
     }
 }
 
@@ -3983,6 +4239,221 @@ public func FfiConverterTypeMacroTimeline_lift(_ buf: RustBuffer) throws -> Macr
 #endif
 @Sendable public func FfiConverterTypeMacroTimeline_lower(_ value: MacroTimeline) -> RustBuffer {
     return FfiConverterTypeMacroTimeline.lower(value)
+}
+
+
+/**
+ * Pairing's outcome: the other Mac's name, or what went wrong.
+ */
+public struct RemotePairing: Equatable, Hashable {
+    public var ok: Bool
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ok: Bool, text: String) {
+        self.ok = ok
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RemotePairing: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRemotePairing: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RemotePairing {
+        return
+            try RemotePairing(
+                ok: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RemotePairing, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.ok, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRemotePairing_lift(_ buf: RustBuffer) throws -> RemotePairing {
+    return try FfiConverterTypeRemotePairing.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRemotePairing_lower(_ value: RemotePairing) -> RustBuffer {
+    return FfiConverterTypeRemotePairing.lower(value)
+}
+
+
+/**
+ * A computer paired with this one.
+ */
+public struct RemotePeer: Equatable, Hashable {
+    public var name: String
+    /**
+     * A short form of its key, to tell two computers of the same name apart: "3fa9-c1e2".
+     */
+    public var fingerprint: String
+    /**
+     * This computer sends to it (it is the Mac that answers); otherwise it sends here.
+     */
+    public var receiver: Bool
+    /**
+     * Where it was reached ("mini.local:8378"); only for a receiver.
+     */
+    public var address: String
+    /**
+     * What is taken from it: notices, questions and permissions.
+     */
+    public var notices: Bool
+    public var asks: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, 
+        /**
+         * A short form of its key, to tell two computers of the same name apart: "3fa9-c1e2".
+         */fingerprint: String, 
+        /**
+         * This computer sends to it (it is the Mac that answers); otherwise it sends here.
+         */receiver: Bool, 
+        /**
+         * Where it was reached ("mini.local:8378"); only for a receiver.
+         */address: String, 
+        /**
+         * What is taken from it: notices, questions and permissions.
+         */notices: Bool, asks: Bool) {
+        self.name = name
+        self.fingerprint = fingerprint
+        self.receiver = receiver
+        self.address = address
+        self.notices = notices
+        self.asks = asks
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RemotePeer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRemotePeer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RemotePeer {
+        return
+            try RemotePeer(
+                name: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterString.read(from: &buf), 
+                receiver: FfiConverterBool.read(from: &buf), 
+                address: FfiConverterString.read(from: &buf), 
+                notices: FfiConverterBool.read(from: &buf), 
+                asks: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RemotePeer, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.fingerprint, into: &buf)
+        FfiConverterBool.write(value.receiver, into: &buf)
+        FfiConverterString.write(value.address, into: &buf)
+        FfiConverterBool.write(value.notices, into: &buf)
+        FfiConverterBool.write(value.asks, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRemotePeer_lift(_ buf: RustBuffer) throws -> RemotePeer {
+    return try FfiConverterTypeRemotePeer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRemotePeer_lower(_ value: RemotePeer) -> RustBuffer {
+    return FfiConverterTypeRemotePeer.lower(value)
+}
+
+
+/**
+ * What Droid Link shows.
+ */
+public struct RemoteStatus: Equatable, Hashable {
+    public var receiver: String?
+    public var reachable: Bool?
+    public var last: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(receiver: String?, reachable: Bool?, last: String) {
+        self.receiver = receiver
+        self.reachable = reachable
+        self.last = last
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RemoteStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRemoteStatus: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RemoteStatus {
+        return
+            try RemoteStatus(
+                receiver: FfiConverterOptionString.read(from: &buf), 
+                reachable: FfiConverterOptionBool.read(from: &buf), 
+                last: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RemoteStatus, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.receiver, into: &buf)
+        FfiConverterOptionBool.write(value.reachable, into: &buf)
+        FfiConverterString.write(value.last, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRemoteStatus_lift(_ buf: RustBuffer) throws -> RemoteStatus {
+    return try FfiConverterTypeRemoteStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRemoteStatus_lower(_ value: RemoteStatus) -> RustBuffer {
+    return FfiConverterTypeRemoteStatus.lower(value)
 }
 
 
@@ -5299,6 +5770,30 @@ fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionBool: FfiConverterRustBuffer {
+    typealias SwiftType = Bool?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterBool.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterBool.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -5597,6 +6092,31 @@ fileprivate struct FfiConverterSequenceTypeMacroChoice: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeRemotePeer: FfiConverterRustBuffer {
+    typealias SwiftType = [RemotePeer]
+
+    public static func write(_ value: [RemotePeer], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRemotePeer.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RemotePeer] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RemotePeer]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRemotePeer.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeReplacementRule: FfiConverterRustBuffer {
     typealias SwiftType = [ReplacementRule]
 
@@ -5754,6 +6274,18 @@ public func askAnswer(dir: String, id: String, reply: AskReply) -> Bool  {
         FfiConverterString.lower(dir),
         FfiConverterString.lower(id),
         FfiConverterTypeAskReply_lower(reply),uniffiCallStatus
+    )
+})
+}
+/**
+ * True while the ask's file is there (a question from another computer lasts that long).
+ */
+public func askExists(dir: String, id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_ask_exists(
+        FfiConverterString.lower(dir),
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 })
 }
@@ -5917,6 +6449,73 @@ public func reactionEvents() -> [String]  {
 })
 }
 /**
+ * This computer's name for the others: `remote_name`, else the Mac's own name.
+ */
+public func remoteComputerName() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_computer_name(uniffiCallStatus
+    )
+})
+}
+/**
+ * This computer's key, short: shown on both screens while pairing.
+ */
+public func remoteFingerprint() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_fingerprint(uniffiCallStatus
+    )
+})
+}
+/**
+ * Forget a paired computer.
+ */
+public func remoteForget(fingerprint: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_forget(
+        FfiConverterString.lower(fingerprint),uniffiCallStatus
+    )
+})
+}
+/**
+ * Pair with the Mac at `address` ("mini.local", "192.168.1.20:8378") using the code it shows.
+ * Not for the main thread: it waits for the other Mac.
+ */
+public func remotePair(address: String, code: String) -> RemotePairing  {
+    return try!  FfiConverterTypeRemotePairing_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_pair(
+        FfiConverterString.lower(address),
+        FfiConverterString.lower(code),uniffiCallStatus
+    )
+})
+}
+/**
+ * What is taken from a paired computer.
+ */
+public func remotePeerSet(fingerprint: String, notices: Bool, asks: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_peer_set(
+        FfiConverterString.lower(fingerprint),
+        FfiConverterBool.lower(notices),
+        FfiConverterBool.lower(asks),uniffiCallStatus
+    )
+})
+}
+/**
+ * The computers paired with this one.
+ */
+public func remotePeers() -> [RemotePeer]  {
+    return try!  FfiConverterSequenceTypeRemotePeer.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_peers(uniffiCallStatus
+    )
+})
+}
+/**
  * Every on / off setting `droidctl config` knows.
  */
 public func settingSwitches() -> [SettingSwitch]  {
@@ -6009,6 +6608,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_droid_core_checksum_func_ask_answer() != 61026) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_droid_core_checksum_func_ask_exists() != 10776) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_droid_core_checksum_func_ask_forget() != 21416) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6049,6 +6651,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_reaction_events() != 18682) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_remote_computer_name() != 27844) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_remote_fingerprint() != 19263) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_remote_forget() != 39379) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_remote_pair() != 56991) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_remote_peer_set() != 19383) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_remote_peers() != 29889) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_setting_switches() != 27233) {
@@ -6267,6 +6887,33 @@ private let initializationResult: InitializationResult = {
     if (uniffi_droid_core_checksum_method_macroeditor_undo() != 60306) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_droid_core_checksum_method_remotenode_close_pairing() != 8982) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_remotenode_news() != 20954) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_remotenode_open_pairing() != 5135) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_remotenode_port() != 55390) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_remotenode_start_forwarding() != 56007) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_remotenode_start_receiving() != 37331) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_remotenode_status() != 30332) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_remotenode_stop_forwarding() != 64829) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_remotenode_stop_receiving() != 39452) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_droid_core_checksum_method_replacements_apply() != 48011) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6289,6 +6936,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_constructor_macroeditor_new() != 59798) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_constructor_remotenode_new() != 54166) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_constructor_replacements_load() != 60798) {

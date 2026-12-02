@@ -38,6 +38,9 @@ Apple silicon, macOS 14 or later.
   round), with the Mac's own translator.
 - **Voice history.** Every dictation is kept and searchable. Copy it, paste it again, or
   delete it.
+- **Other computers too.** Computers running Claude elsewhere in the house get **Droid Link**,
+  a small menu bar app that sends their questions and notices to your main Mac and brings the
+  answers back. [More below](#other-computers-droid-link).
 - **Every Claude Code setup.** The app finds Claude Code wherever it is installed, and every
   profile you keep (`CLAUDE_CONFIG_DIR`), and adds the plugin to each with one click.
 - **Optional: a Droid Depot droid.** It beeps and looks around while Claude works, and plays a
@@ -116,6 +119,28 @@ profile and — when `gh` is installed and signed in — the pull request of its
 Under *Notifications…* choose when this happens: **always**, **only while another app is in
 front** (Claude's own window asks as usual), or **never**. It needs a Claude Code session that
 was started after the plugin was added or updated (or `/reload-plugins` in an open one).
+
+### Other computers: Droid Link
+
+Your main Mac runs Droid Ears. Any other computer whose Claude sessions you want to attend
+from it gets **Droid Link** instead: a small menu bar app, with no dictation, no droid and
+no microphone, only the local network.
+
+1. On your main Mac: *Notifications… › Other computers › Receive from other computers*,
+   then *Show a code*.
+2. On the other computer: [download Droid Link](https://github.com/chilleno/claude-droid/releases/latest)
+   (`Droid-Link-VERSION.dmg`), open it, choose your Mac (it is found on the network by
+   itself), type the six digits, press *Pair*. In the same window, *Connect* adds the plugin
+   to that computer's Claude Code.
+
+From then on, while Droid Link runs there, that computer's questions and permissions grow out
+of the notch on your main Mac, labelled with the computer's name, and its notices play there.
+When your Mac cannot be reached, Claude simply asks on the other computer, as usual.
+
+Pairing happens once, with a code that works one time for two minutes. After that every
+connection is encrypted and both sides prove who they are (the Noise protocol); nothing from
+a computer that was not paired is taken. On your main Mac each paired computer has its own
+ticks for notices and for questions, and can be forgotten at any time.
 
 ### Notifications
 
