@@ -117,6 +117,8 @@ pub struct AskItem {
     /// A permission: the tool, and what it would do.
     pub tool: String,
     pub detail: String,
+    /// Which session asks.
+    pub session: SessionLabel,
 }
 
 /// What the user decided.
@@ -144,6 +146,7 @@ pub fn asks_pending(dir: String) -> Vec<AskItem> {
         }).collect(),
         tool: ask.tool,
         detail: ask.detail,
+        session: label(ask.session),
     }).collect()
 }
 
@@ -170,6 +173,40 @@ pub fn ask_forget(dir: String, id: String) { crate::asks::forget(std::path::Path
 /// True for the apps where Claude is answered anyway: Claude itself, terminals, editors.
 #[uniffi::export]
 pub fn is_claude_app(bundle: String) -> bool { crate::ears::machine::CLAUDE_APPS.contains(&bundle.as_str()) }
+
+/// Which Claude Code session something comes from.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SessionLabel {
+    /// Its title in Claude's sidebar; empty when it has none yet.
+    pub title: String,
+    /// The folder, in full.
+    pub cwd: String,
+    /// "shop · feature/login · Opus 5.5 · personal"
+    pub line: String,
+    pub branch: String,
+}
+
+fn label(info: crate::session::SessionInfo) -> SessionLabel {
+    SessionLabel { line: info.line(), title: info.title, cwd: info.cwd, branch: info.branch }
+}
+
+/// One reaction the hook left for the Mac: its sound and/or the droid at the notch.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct MacReactionItem {
+    pub event: String,
+    pub sound: bool,
+    pub notch: bool,
+    pub session: SessionLabel,
+}
+
+/// Take what the hooks left in the queue file (the file is emptied), the fresh ones only.
+#[uniffi::export]
+pub fn mac_reactions_take(file: String, now: f64) -> Vec<MacReactionItem> {
+    let Ok(text) = std::fs::read_to_string(&file) else { return vec![] };
+    let _ = std::fs::remove_file(&file);
+    crate::hooks::mac_queue_read(&text, now).into_iter()
+        .map(|e| MacReactionItem { event: e.event, sound: e.sound, notch: e.notch, session: label(e.session) }).collect()
+}
 
 /// The reactions this Mac can play as a sound when no droid is connected.
 #[uniffi::export]

@@ -18,6 +18,8 @@ import SwiftUI
     var index = 0
     /// How many more asks wait behind this one.
     var waiting = 0
+    /// The pull request of the asking session's branch, once it is known ("#42").
+    var pr = ""
     /// The choices ticked so far, when several may be picked.
     var picked: Set<String> = []
     /// A recording for a spoken answer is running.
@@ -73,7 +75,14 @@ struct AskView: View {
                 HStack(spacing: 12) {
                     LittleDroid(mood: 1)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(title(item)).font(Theme.rowTitle).foregroundStyle(Theme.notchText).lineLimit(1)
+                        // Which session asks: its title next to what it wants, and on the
+                        // line below its folder, branch, model, profile and pull request.
+                        HStack(spacing: 6) {
+                            Text(title(item)).font(Theme.rowTitle).foregroundStyle(Theme.notchText).lineLimit(1).layoutPriority(1)
+                            if !item.session.title.isEmpty {
+                                Text("· " + item.session.title).font(Theme.rowTitle).foregroundStyle(Theme.notchText.opacity(0.75)).lineLimit(1)
+                            }
+                        }
                         Text(subtitle(item)).font(Theme.tiny).foregroundStyle(Theme.notchText.opacity(0.6)).lineLimit(1)
                     }
                     Spacer(minLength: 8)
@@ -113,13 +122,23 @@ struct AskView: View {
 
     private func subtitle(_ item: AskItem) -> String {
         var parts: [String] = []
-        if !item.place.isEmpty { parts.append("in \(item.place)") }
-        if item.kind == .question, item.questions.count > 1 { parts.append("question \(model.index + 1) of \(item.questions.count)") }
-        if let header = model.question?.header, !header.isEmpty { parts.append(header) }
+        if !item.session.line.isEmpty { parts.append(item.session.line) } else if !item.place.isEmpty { parts.append("in \(item.place)") }
+        if !model.pr.isEmpty { parts.append(model.pr) }
         return parts.isEmpty ? " " : parts.joined(separator: " · ")
     }
 
+    /// Above the question: which of several it is, and its short header.
+    private func counter(_ item: AskItem) -> String {
+        var parts: [String] = []
+        if item.questions.count > 1 { parts.append("Question \(model.index + 1) of \(item.questions.count)") }
+        if let header = model.question?.header, !header.isEmpty { parts.append(header) }
+        return parts.joined(separator: " · ")
+    }
+
     @ViewBuilder private func ask(_ question: AskQuestion) -> some View {
+        if let item = model.item, !counter(item).isEmpty {
+            Text(counter(item).uppercased()).font(Theme.tiny).foregroundStyle(Theme.boxAccent).padding(.bottom, -6)
+        }
         Text(question.question)
             .font(Theme.words).foregroundStyle(Theme.notchText)
             .fixedSize(horizontal: false, vertical: true)
@@ -314,6 +333,9 @@ final class Asks {
         if model.item?.id != first.id {
             model.item = first
             model.index = 0; model.picked = []; model.heard = ""; answers = [:]
+            model.pr = PullRequests.number(cwd: first.session.cwd, branch: first.session.branch) { [weak self] found in
+                if self?.model.item?.id == first.id { self?.model.pr = found; self?.show() }
+            } ?? ""
             stopSpeaking()
         }
         model.waiting = line.count - 1

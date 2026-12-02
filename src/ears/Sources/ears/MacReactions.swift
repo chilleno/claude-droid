@@ -142,6 +142,11 @@ enum TopOfScreen {
     var mood = 0
     /// How far down the screen's own notch (or the menu bar) reaches.
     var inset: CGFloat = 32
+    /// Which session: its title, the line "folder · branch · model · profile", and the
+    /// number of its pull request when there is one.
+    var session = ""
+    var where_ = ""
+    var pr = ""
 }
 
 /// The small droid of this app's own icon: a white dome with one blue eye, and a band under
@@ -172,16 +177,22 @@ struct LittleDroid: View {
 /// The droid and what it says, on the black shape that comes out of the notch. The growing
 /// is the window's (NotchWindow); this is what it uncovers.
 struct NotchView: View {
-    static let width: CGFloat = 330
+    static let width: CGFloat = 380
     var model: NotchModel
 
     var body: some View {
         HStack(spacing: 12) {
             LittleDroid(mood: model.mood)
             VStack(alignment: .leading, spacing: 1) {
-                Text(model.title).font(Theme.rowTitle).foregroundStyle(Theme.notchText).lineLimit(1)
-                if !model.detail.isEmpty {
-                    Text(model.detail).font(Theme.tiny).foregroundStyle(Theme.notchText.opacity(0.6)).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(model.title).font(Theme.rowTitle).foregroundStyle(Theme.notchText).lineLimit(1)
+                    if !model.session.isEmpty {
+                        Text("· " + model.session).font(Theme.rowTitle).foregroundStyle(Theme.notchText.opacity(0.75)).lineLimit(1)
+                    }
+                }
+                let line = [model.where_, model.pr].filter { !$0.isEmpty }.joined(separator: " · ")
+                if !line.isEmpty || !model.detail.isEmpty {
+                    Text(line.isEmpty ? model.detail : line).font(Theme.tiny).foregroundStyle(Theme.notchText.opacity(0.6)).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -228,13 +239,20 @@ final class NotchPanel {
         }
     }
 
-    /// Let the droid look out on this screen for this reaction, for a few seconds.
-    func show(_ event: String, on screen: NSScreen) {
+    /// Let the droid look out on this screen for this reaction, for a few seconds. With a
+    /// session, the second line says which one: its title, then folder, branch, model.
+    func show(_ event: String, session: SessionLabel? = nil, on screen: NSScreen) {
         let words = NotchPanel.words(event)
         model.title = words.title; model.detail = words.detail; model.mood = words.mood
+        model.session = session?.title ?? ""
+        model.where_ = session?.line ?? ""
+        model.pr = ""
+        if let session, let pr = PullRequests.number(cwd: session.cwd, branch: session.branch, then: { [weak self] found in
+            if self?.model.where_ == session.line { self?.model.pr = found }
+        }) { model.pr = pr }
         let notch = TopOfScreen.notch(screen)
         model.inset = notch.tall
-        window.open(on: screen, size: NSSize(width: NotchView.width, height: notch.tall + 52))
+        window.open(on: screen, size: NSSize(width: NotchView.width, height: notch.tall + (model.where_.isEmpty && model.session.isEmpty ? 52 : 70)))
         hiding?.cancel()
         let hide = DispatchWorkItem { [weak self] in self?.window.close() }
         hiding = hide
@@ -262,37 +280,23 @@ final class MacReactions {
         settings = SettingsFile(path: dataHome + "/config")
     }
 
-    /// The droid looks out on the screens chosen in Settings.
-    private func look(_ event: String) {
+    /// The droid looks out on the screens chosen in Settings, saying which session it is.
+    private func look(_ event: String, _ session: SessionLabel? = nil) {
         for screen in TopOfScreen.wanted(settings.get(key: "mac_screen")) {
             let number = TopOfScreen.number(screen)
             if panels[number] == nil { panels[number] = NotchPanel() }
-            panels[number]?.show(event, on: screen)
+            panels[number]?.show(event, session: session, on: screen)
         }
-    }
-
-    /// What is in the file and still fresh; the file is emptied by reading it.
-    static func take(from file: String, now: Double) -> [(event: String, sound: Bool, notch: Bool)] {
-        guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { return [] }
-        try? FileManager.default.removeItem(atPath: file)
-        var out: [(String, Bool, Bool)] = []
-        for line in text.split(separator: "\n") {
-            let parts = line.split(separator: " ")
-            guard parts.count == 4, let at = Double(parts[0]), now - at < 5, now - at > -5,
-                  parts[1].allSatisfy({ $0.isLetter || $0 == "-" }) else { continue }
-            out.append((String(parts[1]), parts[2] == "sound", parts[3] == "notch"))
-        }
-        return out
     }
 
     /// Called a few times a second. Looking costs one question to the file system.
     func poll() {
         guard FileManager.default.fileExists(atPath: file) else { return }
-        let fresh = MacReactions.take(from: file, now: Date().timeIntervalSince1970)
+        let fresh = macReactionsTake(file: file, now: Date().timeIntervalSince1970)
         // Several at once: the last one speaks for all of them.
         for item in fresh { print("MAC: \(item.event)\(item.sound ? " sound" : "")\(item.notch ? " notch" : "")") }
         if let sound = fresh.last(where: { $0.sound }) { self.sound(sound.event) }
-        if let look = fresh.last(where: { $0.notch }), mayLook() { self.look(look.event) }
+        if let look = fresh.last(where: { $0.notch }), mayLook() { self.look(look.event, look.session) }
     }
 
     private func sound(_ event: String) {

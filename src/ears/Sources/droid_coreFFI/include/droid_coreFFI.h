@@ -756,6 +756,11 @@ RustBuffer uniffi_droid_core_fn_func_mac_events_after(RustBuffer setting, RustBu
 RustBuffer uniffi_droid_core_fn_func_mac_events_on(RustBuffer setting, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_REACTIONS_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_REACTIONS_TAKE
+RustBuffer uniffi_droid_core_fn_func_mac_reactions_take(RustBuffer file, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_SOUND_EVENTS
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_MAC_SOUND_EVENTS
 RustBuffer uniffi_droid_core_fn_func_mac_sound_events(RustCallStatus *_Nonnull out_status
@@ -1119,6 +1124,12 @@ uint16_t uniffi_droid_core_checksum_func_mac_events_after(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_MAC_EVENTS_ON
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_MAC_EVENTS_ON
 uint16_t uniffi_droid_core_checksum_func_mac_events_on(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_MAC_REACTIONS_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_MAC_REACTIONS_TAKE
+uint16_t uniffi_droid_core_checksum_func_mac_reactions_take(void
     
 );
 #endif

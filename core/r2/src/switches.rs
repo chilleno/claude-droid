@@ -2,7 +2,8 @@
 //! They read the settings file and talk to whichever droid server answers on the port.
 
 use droid_core::droid::service::ask_running_server;
-use droid_core::hooks::{decide, muted_after, reached_a_droid, Action, Hook, MacReaction, MacSounds, Switches, EVENTS};
+use droid_core::hooks::{decide, mac_queue_line, muted_after, reached_a_droid, Action, Hook, MacQueued, MacReaction, MacSounds, Switches, EVENTS};
+use droid_core::session::SessionInfo;
 use droid_core::settings::Settings;
 use std::io::Read;
 use std::path::PathBuf;
@@ -14,37 +15,46 @@ fn home() -> PathBuf {
 fn port() -> u16 { std::env::var("DROID_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8377) }
 fn settings() -> Settings { Settings::new(home().join("config")) }
 
+/// Which session a hook belongs to: from what Claude Code gave the hook, and the session's
+/// own record. Empty when there was no input (run by hand).
+fn session_of(input: Option<&serde_json::Value>) -> SessionInfo {
+    let home_folder = std::env::var("HOME").unwrap_or_default();
+    input.map(|input| droid_core::session::from_hook(input, std::env::var("CLAUDE_CONFIG_DIR").ok().as_deref(), &home_folder))
+        .unwrap_or_default()
+}
+
 /// Hand a reaction to Droid Ears: it plays a sound of its own on this Mac (when no droid
-/// took the reaction) and lets a small droid look out of the top of the screen. One line,
-/// "seconds-since-1970 event sound|- notch|-", in a file the app looks at; the app ignores
-/// lines that are no longer fresh, so nothing happens late. A file that has grown big has
-/// no app reading it and is started afresh.
-fn tell_the_mac(event: &str, what: MacReaction) {
+/// took the reaction) and lets a small droid look out of the top of the screen, saying which
+/// session it is. One line per reaction in a file the app looks at (`mac_queue_line`); the
+/// app ignores lines that are no longer fresh, so nothing happens late. A file that has
+/// grown big has no app reading it and is started afresh.
+fn tell_the_mac(event: &str, what: MacReaction, session: &SessionInfo) {
     if !what.sound && !what.notch { return }
     use std::io::Write;
     let file = home().join("mac-sounds.queue");
-    if std::fs::metadata(&file).is_ok_and(|m| m.len() > 4096) { let _ = std::fs::remove_file(&file); }
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    if std::fs::metadata(&file).is_ok_and(|m| m.len() > 64 * 1024) { let _ = std::fs::remove_file(&file); }
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let entry = MacQueued { at, event: event.to_string(), sound: what.sound, notch: what.notch, session: session.clone() };
     if let Ok(mut queue) = std::fs::OpenOptions::new().create(true).append(true).open(&file) {
-        let _ = writeln!(queue, "{now:.3} {event} {} {}", if what.sound { "sound" } else { "-" }, if what.notch { "notch" } else { "-" });
+        let _ = writeln!(queue, "{}", mac_queue_line(&entry));
     }
 }
 
 /// Send what was decided. Prints START when a server should be started (the caller does it).
 /// A reaction that reaches no droid goes to the Mac instead, when the Mac plays that one.
-fn send(actions: Vec<Action>) {
+fn send(actions: Vec<Action>, session: &SessionInfo) {
     let mac = MacSounds::read(&settings());
     for action in actions {
         match action {
             Action::Notify(event) => {
                 let answer = ask_running_server(port(), &format!("/notify?event={event}"));
-                tell_the_mac(&event, mac.reaction(&event, reached_a_droid(answer.as_deref())));
+                tell_the_mac(&event, mac.reaction(&event, reached_a_droid(answer.as_deref())), session);
             }
             Action::Working { ttl, force } => {
                 ask_running_server(port(), &format!("/working?on=1&ttl={ttl}{}", if force { "&force=1" } else { "" }));
                 // The answer to "working" does not say whether a droid is there; the status does.
                 if mac.wants("working") && !reached_a_droid(ask_running_server(port(), "/status").as_deref()) {
-                    tell_the_mac("working", mac.reaction("working", false));
+                    tell_the_mac("working", mac.reaction("working", false), session);
                 }
             }
             Action::StartServer => println!("START"),
@@ -71,14 +81,17 @@ pub fn run(args: &[String]) -> bool {
                 voice_run: std::env::var("DROID_VOICE").is_ok_and(|v| !v.is_empty()),
                 server_up, blocked: home().join("bluetooth-blocked").exists(),
             };
-            send(decide(&hook, &switches));
+            // Only what reaches the Mac needs to know the session; reading it costs a little.
+            let actions = decide(&hook, &switches);
+            let session = if actions.iter().any(|a| matches!(a, Action::Notify(_))) { session_of(input.as_ref()) } else { SessionInfo::default() };
+            send(actions, &session);
         }
         // r2 event NAME          play a reaction, unless reactions are off or it is muted
-        "event" => send(switches.event(argument(1))),
+        "event" => send(switches.event(argument(1)), &SessionInfo::default()),
         // r2 working TTL [force] keep the working animation going
-        "working" => send(switches.keep_working(argument(1).parse().unwrap_or(45), argument(2) == "force")),
+        "working" => send(switches.keep_working(argument(1).parse().unwrap_or(45), argument(2) == "force"), &SessionInfo::default()),
         // r2 reply TEXT          the yes / no / done reaction for a finished reply
-        "reply" => send(switches.reply(argument(1))),
+        "reply" => send(switches.reply(argument(1)), &SessionInfo::default()),
         "mute" | "unmute" => {
             let Some(list) = muted_after(&switches.muted, argument(1), argument(0) == "mute") else {
                 println!("usage: droidctl {} EVENT    (events: {})", argument(0), EVENTS.join(" "));
@@ -134,9 +147,10 @@ fn ask(kind: &str) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
     let pid = std::process::id();
     let id = format!("{}-{pid}", (now * 1000.0) as u64);
-    let Some(item) = asks::from_hook(kind, &input, &id, pid, now) else {
+    let Some(mut item) = asks::from_hook(kind, &input, &id, pid, now) else {
         return note_ask(name, &format!("nothing to show for the tool {}", input.get("tool_name").and_then(|t| t.as_str()).unwrap_or("?")));
     };
+    item.session = session_of(Some(&input));
     let dir = home().join("asks");
     if asks::post(&dir, &item).is_err() { return note_ask(name, "could not be written for the app") }
     let pause = std::time::Duration::from_millis(100);

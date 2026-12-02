@@ -2843,6 +2843,10 @@ public struct AskItem: Equatable, Hashable {
      */
     public var tool: String
     public var detail: String
+    /**
+     * Which session asks.
+     */
+    public var session: SessionLabel
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2855,7 +2859,10 @@ public struct AskItem: Equatable, Hashable {
          */place: String, questions: [AskQuestion], 
         /**
          * A permission: the tool, and what it would do.
-         */tool: String, detail: String) {
+         */tool: String, detail: String, 
+        /**
+         * Which session asks.
+         */session: SessionLabel) {
         self.id = id
         self.kind = kind
         self.pid = pid
@@ -2863,6 +2870,7 @@ public struct AskItem: Equatable, Hashable {
         self.questions = questions
         self.tool = tool
         self.detail = detail
+        self.session = session
     }
 
     
@@ -2887,7 +2895,8 @@ public struct FfiConverterTypeAskItem: FfiConverterRustBuffer {
                 place: FfiConverterString.read(from: &buf), 
                 questions: FfiConverterSequenceTypeAskQuestion.read(from: &buf), 
                 tool: FfiConverterString.read(from: &buf), 
-                detail: FfiConverterString.read(from: &buf)
+                detail: FfiConverterString.read(from: &buf), 
+                session: FfiConverterTypeSessionLabel.read(from: &buf)
         )
     }
 
@@ -2899,6 +2908,7 @@ public struct FfiConverterTypeAskItem: FfiConverterRustBuffer {
         FfiConverterSequenceTypeAskQuestion.write(value.questions, into: &buf)
         FfiConverterString.write(value.tool, into: &buf)
         FfiConverterString.write(value.detail, into: &buf)
+        FfiConverterTypeSessionLabel.write(value.session, into: &buf)
     }
 }
 
@@ -3595,6 +3605,71 @@ public func FfiConverterTypeHeard_lift(_ buf: RustBuffer) throws -> Heard {
 
 
 /**
+ * One reaction the hook left for the Mac: its sound and/or the droid at the notch.
+ */
+public struct MacReactionItem: Equatable, Hashable {
+    public var event: String
+    public var sound: Bool
+    public var notch: Bool
+    public var session: SessionLabel
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(event: String, sound: Bool, notch: Bool, session: SessionLabel) {
+        self.event = event
+        self.sound = sound
+        self.notch = notch
+        self.session = session
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MacReactionItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMacReactionItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MacReactionItem {
+        return
+            try MacReactionItem(
+                event: FfiConverterString.read(from: &buf), 
+                sound: FfiConverterBool.read(from: &buf), 
+                notch: FfiConverterBool.read(from: &buf), 
+                session: FfiConverterTypeSessionLabel.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MacReactionItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.event, into: &buf)
+        FfiConverterBool.write(value.sound, into: &buf)
+        FfiConverterBool.write(value.notch, into: &buf)
+        FfiConverterTypeSessionLabel.write(value.session, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMacReactionItem_lift(_ buf: RustBuffer) throws -> MacReactionItem {
+    return try FfiConverterTypeMacReactionItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMacReactionItem_lower(_ value: MacReactionItem) -> RustBuffer {
+    return FfiConverterTypeMacReactionItem.lower(value)
+}
+
+
+/**
  * A block on the timeline, ready to draw.
  */
 public struct MacroBlock: Equatable, Hashable {
@@ -3965,6 +4040,89 @@ public func FfiConverterTypeReplacementRule_lift(_ buf: RustBuffer) throws -> Re
 #endif
 @Sendable public func FfiConverterTypeReplacementRule_lower(_ value: ReplacementRule) -> RustBuffer {
     return FfiConverterTypeReplacementRule.lower(value)
+}
+
+
+/**
+ * Which Claude Code session something comes from.
+ */
+public struct SessionLabel: Equatable, Hashable {
+    /**
+     * Its title in Claude's sidebar; empty when it has none yet.
+     */
+    public var title: String
+    /**
+     * The folder, in full.
+     */
+    public var cwd: String
+    /**
+     * "shop · feature/login · Opus 5.5 · personal"
+     */
+    public var line: String
+    public var branch: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its title in Claude's sidebar; empty when it has none yet.
+         */title: String, 
+        /**
+         * The folder, in full.
+         */cwd: String, 
+        /**
+         * "shop · feature/login · Opus 5.5 · personal"
+         */line: String, branch: String) {
+        self.title = title
+        self.cwd = cwd
+        self.line = line
+        self.branch = branch
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SessionLabel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSessionLabel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SessionLabel {
+        return
+            try SessionLabel(
+                title: FfiConverterString.read(from: &buf), 
+                cwd: FfiConverterString.read(from: &buf), 
+                line: FfiConverterString.read(from: &buf), 
+                branch: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SessionLabel, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.cwd, into: &buf)
+        FfiConverterString.write(value.line, into: &buf)
+        FfiConverterString.write(value.branch, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSessionLabel_lift(_ buf: RustBuffer) throws -> SessionLabel {
+    return try FfiConverterTypeSessionLabel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSessionLabel_lower(_ value: SessionLabel) -> RustBuffer {
+    return FfiConverterTypeSessionLabel.lower(value)
 }
 
 
@@ -5364,6 +5522,31 @@ fileprivate struct FfiConverterSequenceTypeHeard: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMacReactionItem: FfiConverterRustBuffer {
+    typealias SwiftType = [MacReactionItem]
+
+    public static func write(_ value: [MacReactionItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMacReactionItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MacReactionItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MacReactionItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMacReactionItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeMacroBlock: FfiConverterRustBuffer {
     typealias SwiftType = [MacroBlock]
 
@@ -5653,6 +5836,18 @@ public func macEventsOn(setting: String?) -> [String]  {
 })
 }
 /**
+ * Take what the hooks left in the queue file (the file is emptied), the fresh ones only.
+ */
+public func macReactionsTake(file: String, now: Double) -> [MacReactionItem]  {
+    return try!  FfiConverterSequenceTypeMacReactionItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_mac_reactions_take(
+        FfiConverterString.lower(file),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
  * The reactions this Mac can play as a sound when no droid is connected.
  */
 public func macSoundEvents() -> [String]  {
@@ -5822,6 +6017,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_mac_events_on() != 39478) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_mac_reactions_take() != 37068) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_mac_sound_events() != 40120) {

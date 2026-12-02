@@ -91,6 +91,11 @@ For a permission you see what Claude wants to run, with *Allow* and *Deny*.
 There is no time limit. *Answer in the terminal* puts a question aside, and Claude then asks
 in its own window as usual.
 
+**Which session is asking** is shown on every question and notice, so you know without
+looking: the session's title (the name in Claude's sidebar), then its folder, branch, model,
+profile and — when `gh` is installed and signed in — the pull request of its branch:
+"Claude has a question · Checkout page", "shop · feature/checkout · Opus 5.5 · #42".
+
 Under *Notifications…* choose when this happens: **always**, **only while another app is in
 front** (Claude's own window asks as usual), or **never**. It needs a Claude Code session that
 was started after the plugin was added or updated (or `/reload-plugins` in an open one).

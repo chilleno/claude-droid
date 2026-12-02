@@ -176,7 +176,7 @@ enum ClaudeCode {
     /// The PATH the user's shell has in a terminal. An app started from the Dock has only the
     /// system's own folders.
     private static var pathFound: String?
-    private static func shellPath() -> String {
+    static func shellPath() -> String {
         // Asking a login shell takes a moment; its answer does not change while the app runs.
         if let pathFound { return pathFound }
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"

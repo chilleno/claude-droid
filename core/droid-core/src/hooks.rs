@@ -78,6 +78,31 @@ pub fn mac_events_after(events: &[String], event: &str, on: bool) -> Option<Vec<
         .map(|e| e.to_string()).collect())
 }
 
+/// One reaction for Droid Ears to do on the Mac, as a line of the queue file the hook writes
+/// and the app reads: when, which reaction, the sound and/or the droid at the notch, and
+/// which session it came from.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MacQueued {
+    pub at: f64,
+    pub event: String,
+    pub sound: bool,
+    pub notch: bool,
+    #[serde(default)]
+    pub session: crate::session::SessionInfo,
+}
+
+/// The queue line for one reaction.
+pub fn mac_queue_line(entry: &MacQueued) -> String { serde_json::to_string(entry).unwrap_or_default() }
+
+/// What is in a queue file and still fresh (less than five seconds old: nothing happens
+/// late). Lines that cannot be read, or name an event that is not a word, are left out.
+pub fn mac_queue_read(text: &str, now: f64) -> Vec<MacQueued> {
+    text.lines().filter_map(|line| serde_json::from_str::<MacQueued>(line).ok())
+        .filter(|entry| (now - entry.at).abs() < 5.0 && !entry.event.is_empty()
+                && entry.event.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
+        .collect()
+}
+
 /// True when an answer of the droid server means a droid took the reaction: there was an
 /// answer, and it does not say that no droid is connected.
 pub fn reached_a_droid(answer: Option<&str>) -> bool {
@@ -285,6 +310,17 @@ mod tests {
         assert_eq!(mac_events_after(&have, "done", true).unwrap(), vec!["done", "question"]);
         assert_eq!(mac_events_after(&have, "listening", true), None);
         assert_eq!(mac_events_after(&have, "nonsense", true), None);
+    }
+
+    #[test]
+    fn the_queue_carries_the_session_and_keeps_only_fresh_lines() {
+        let session = crate::session::SessionInfo { title: "Checkout".into(), cwd: "/a/shop".into(), branch: "main".into(), model: "Opus 5.5".into(), profile: String::new() };
+        let fresh = MacQueued { at: 100.0, event: "question".into(), sound: true, notch: true, session: session.clone() };
+        let old = MacQueued { at: 10.0, event: "done".into(), sound: true, notch: false, session: Default::default() };
+        let odd = MacQueued { at: 100.0, event: "rm -rf".into(), sound: true, notch: true, session: Default::default() };
+        let text = [mac_queue_line(&old), "100.000 done sound notch".into(), mac_queue_line(&fresh), mac_queue_line(&odd), String::new()].join("\n");
+        assert_eq!(mac_queue_read(&text, 101.0), vec![fresh]);
+        assert!(mac_queue_read("", 1.0).is_empty());
     }
 
     #[test]

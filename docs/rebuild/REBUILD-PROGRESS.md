@@ -311,4 +311,15 @@ real Esc to the app in front and has not been run since the baseline.
   dictation is being translated the box stood still with the original text — it now says
   "Translating into English…" with a spinner. **Checked:** the pictures of both states.
   **Not checked:** either of them live; both need a voice.
+- **2026-12-02 — which session is asking (0.9.21).** Questions and notices at the notch now
+  say which Claude Code session they come from: its title, folder, branch, model and
+  profile, read by the hook from what Claude Code gives it and from the session's own record
+  (`session.rs`), and the pull request of the branch, which the app asks `gh` for (once per
+  branch every ten minutes, never for main). The queue between hook and app is now JSON
+  lines, read in the core. **Found on the way:** the end of a session's record can be a
+  single large picture, so the hook reads further back when the newest 256 KB name no
+  model. **Checked:** the real hook program against this session's own record: title, folder,
+  branch and model in 0.03 s; the profile for a `CLAUDE_CONFIG_DIR` session; 121 core tests.
+  **Not checked:** the pull request lookup (this branch has none), and how the line looks
+  with long names on a real screen.
 

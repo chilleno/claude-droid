@@ -155,11 +155,15 @@ private struct BoxOnGlass: View {
     }
 }
 
+private let exampleSession = SessionLabel(title: "Checkout page", cwd: "/Users/me/work/shop",
+                                         line: "shop · feature/checkout · Opus 5.5 · work", branch: "feature/checkout")
+
 /// A question of Claude's (or a permission) as the panel at the top of the screen shows it.
 @MainActor private func exampleAsk(permission: Bool = false, _ change: (AskModel) -> Void = { _ in }) -> AskModel {
     let model = AskModel()
     model.item = permission
-        ? AskItem(id: "p", kind: .permission, pid: 0, place: "shop", questions: [], tool: "Bash", detail: "npm run build && rsync -a dist/ deploy@example.org:/var/www/shop/")
+        ? AskItem(id: "p", kind: .permission, pid: 0, place: "shop", questions: [], tool: "Bash", detail: "npm run build && rsync -a dist/ deploy@example.org:/var/www/shop/",
+                  session: exampleSession)
         : AskItem(id: "q", kind: .question, pid: 0, place: "shop", questions: [
             AskQuestion(question: "Which framework should the new checkout page use?", header: "Framework", options: [
                 AskChoice(label: "React (Recommended)", description: "What the rest of the shop is written in."),
@@ -167,7 +171,7 @@ private struct BoxOnGlass: View {
                 AskChoice(label: "Plain HTML", description: "No build step; fewer moving parts.")], multi: false),
             AskQuestion(question: "Which checks should run before every deploy?", header: "Checks", options: [
                 AskChoice(label: "Lint", description: ""), AskChoice(label: "Tests", description: ""),
-                AskChoice(label: "Build", description: "")], multi: true)], tool: "", detail: "")
+                AskChoice(label: "Build", description: "")], multi: true)], tool: "", detail: "", session: exampleSession)
     change(model)
     return model
 }
@@ -184,6 +188,7 @@ private struct NotchOnScreen: View {
     init(event: String) {
         let words = NotchPanel.words(event)
         model.title = words.title; model.detail = words.detail; model.mood = words.mood
+        model.session = "Checkout page"; model.where_ = "shop · feature/checkout · Opus 5.5"; model.pr = "#42"
     }
     var body: some View {
         NotchView(model: model)
@@ -250,11 +255,11 @@ private struct NotchOnScreen: View {
             $0.text = "Hola, necesito que revises por qué el servidor no está haciendo el despliegue automático."
             $0.height = 96; $0.busy = "Translating into English…"
         }), width: 640, height: 136, dark: true) }),
-        ("notch-finished", { draw(NotchOnScreen(event: "done"), width: 420, height: 110, dark: true) }),
-        ("notch-question", { draw(NotchOnScreen(event: "question"), width: 420, height: 110, dark: true) }),
-        ("notch-no", { draw(NotchOnScreen(event: "no"), width: 420, height: 110, dark: true) }),
+        ("notch-finished", { draw(NotchOnScreen(event: "done"), width: 440, height: 120, dark: true) }),
+        ("notch-question", { draw(NotchOnScreen(event: "question"), width: 440, height: 120, dark: true) }),
+        ("notch-no", { draw(NotchOnScreen(event: "no"), width: 440, height: 120, dark: true) }),
         ("ask-question", { ask(exampleAsk(), height: 330) }),
-        ("ask-several-choices", { ask(exampleAsk { $0.index = 1; $0.picked = ["Tests"]; $0.waiting = 2 }, height: 300) }),
+        ("ask-several-choices", { ask(exampleAsk { $0.index = 1; $0.picked = ["Tests"]; $0.waiting = 2; $0.pr = "#42" }, height: 330) }),
         ("ask-spoken-answer", { ask(exampleAsk { $0.heard = "Use Vue, but keep the old router for now." }, height: 430) }),
         ("ask-speaking", { ask(exampleAsk {
             $0.speaking = true; $0.live = "Use Vue, but keep the old"

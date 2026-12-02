@@ -51,6 +51,9 @@ pub struct Ask {
     /// A question: what is asked.
     #[serde(default)]
     pub questions: Vec<Question>,
+    /// Which session asks: title, folder, branch, model, profile.
+    #[serde(default)]
+    pub session: crate::session::SessionInfo,
     /// A permission: the tool, and what it would do, in a few lines.
     #[serde(default)]
     pub tool: String,
@@ -100,7 +103,8 @@ pub fn permission_detail(tool: &str, input: &Value, limit: usize) -> String {
 pub fn from_hook(kind: Kind, input: &Value, id: &str, pid: u32, now: f64) -> Option<Ask> {
     let tool = text(input, "tool_name");
     let tool_input = input.get("tool_input").cloned().unwrap_or(Value::Null);
-    let mut ask = Ask { id: id.to_string(), kind, pid, at: now, place: place(input), questions: vec![], tool: String::new(), detail: String::new() };
+    let mut ask = Ask { id: id.to_string(), kind, pid, at: now, place: place(input), session: Default::default(),
+                        questions: vec![], tool: String::new(), detail: String::new() };
     match kind {
         Kind::Question => {
             if tool != "AskUserQuestion" { return None }
