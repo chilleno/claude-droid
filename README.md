@@ -5,6 +5,8 @@ you, and that you can still give instructions to when you are out. Built from op
 low-cost hardware anyone can make from published blueprints. [Where this is
 going](#where-this-is-going).
 
+<p align="center"><img src="docs/images/goal.svg" alt="A house with a desk where Droid Ears runs today, and dashed small listening devices in the living room, kitchen and bedroom, all linked to Claude, which can also be reached from a phone away from home and act on the home." width="860"></p>
+
 **What exists today is the first piece: a toolkit for working with Claude Code on the Mac.**
 Talk to Claude instead of typing, hear from Claude when it finishes or needs you, and
 answer its questions from wherever you are on the Mac. Everything runs on your Mac: speech
@@ -18,6 +20,8 @@ desk companion that reacts to what Claude does. Everything else works without it
 Apple silicon, macOS 14 or later.
 
 ## What it does
+
+<p align="center"><img src="docs/images/today.svg" alt="You speak to Droid Ears on the Mac; it pastes into Claude Code; the plugin's hooks bring questions and notices back; a Droid Depot droid can join over Bluetooth." width="860"></p>
 
 - **Dictation.** Hold a key, or say a name ("Claudito" by default), and speak. A small box
   shows the words as they are recognised; when you stop, the text is pasted where your cursor
@@ -39,6 +43,19 @@ Apple silicon, macOS 14 or later.
 - **Optional: a Droid Depot droid.** It beeps and looks around while Claude works, and plays a
   reaction when Claude finishes or needs you. Claude can drive it, play its sounds and build
   little macros of moves. [More below](#with-a-droid-depot-droid).
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/notch-question.png" alt="A question from Claude at the notch, with its choices as buttons and the session's title, folder, branch and model."><br><sub><b>Answer Claude at the notch.</b> Which session asks is shown on top.</sub></td>
+    <td width="50%"><img src="docs/images/dictation-box.png" alt="The dictation box with the words as they are recognised and a countdown before pasting."><br><sub><b>Dictation.</b> The words appear as you speak; it pastes when you stop.</sub><br><br><img src="docs/images/notch-notice.png" alt="A small droid at the notch saying Claude has a question, with the session's details."><br><sub><b>Notices.</b> A small droid looks out of the notch when Claude needs you.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/settings-notifications.png" alt="The Notifications settings: what the Mac does, which moments, which screen, and the sound."><br><sub><b>Notifications.</b> Which moments, which screen, which sound.</sub></td>
+    <td width="50%"><img src="docs/images/droid-controls.png" alt="Droid Controls: a drive pad and a button for every sound of the droid."><br><sub><b>With a droid.</b> Drive it, play its sounds, build macros.</sub></td>
+  </tr>
+</table>
+
+<sub>The pictures show example data.</sub>
 
 ## Get it
 

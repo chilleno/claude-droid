@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Today: you talk to Droid Ears on the Mac; it pastes into Claude Code; Claude Code's hooks bring questions and notices back to the notch; a Droid Depot droid can join over Bluetooth.</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f2328"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="420" rx="18" fill="#f7f5f2"/>
+  <text x="40" y="52" font-size="26" font-weight="700" fill="#1f2328">What exists today</text>
+  <text x="40" y="80" font-size="15" fill="#57606a">Everything runs on your Mac. The droid is optional.</text>
+
+  <!-- you -->
+  <circle cx="90" cy="220" r="34" fill="#ffffff" stroke="#1f2328" stroke-width="2.5"/>
+  <circle cx="90" cy="208" r="10" fill="#1f2328"/>
+  <path d="M70 238 a20 16 0 0 1 40 0" fill="#1f2328"/>
+  <text x="90" y="278" font-size="14" font-weight="600" fill="#1f2328" text-anchor="middle">You</text>
+
+  <!-- Droid Ears -->
+  <rect x="190" y="110" width="320" height="250" rx="14" fill="#ffffff" stroke="#2d6cdf" stroke-width="2.5"/>
+  <rect x="190" y="110" width="320" height="44" rx="14" fill="#2d6cdf"/>
+  <rect x="190" y="140" width="320" height="14" fill="#2d6cdf"/>
+  <text x="350" y="139" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">Droid Ears · the Mac app</text>
+  <g font-size="14" fill="#1f2328">
+    <text x="212" y="184">🎙  Dictation, recognised on the Mac</text>
+    <text x="212" y="212">🌐  Translate before pasting</text>
+    <text x="212" y="240">💬  Answer Claude at the notch</text>
+    <text x="212" y="268">🔔  Sounds and notices you choose</text>
+    <text x="212" y="296">🕘  Voice history</text>
+    <text x="212" y="324">🧩  Installs the plugin in Claude Code</text>
+  </g>
+
+  <!-- Claude Code -->
+  <rect x="620" y="110" width="300" height="130" rx="14" fill="#ffffff" stroke="#d97706" stroke-width="2.5"/>
+  <text x="770" y="146" font-size="17" font-weight="700" fill="#1f2328" text-anchor="middle">Claude Code</text>
+  <text x="770" y="172" font-size="13" fill="#57606a" text-anchor="middle">every session and profile</text>
+  <rect x="660" y="190" width="220" height="32" rx="8" fill="#fdf0e1" stroke="#d97706" stroke-width="1.5"/>
+  <text x="770" y="211" font-size="13" font-weight="600" fill="#b45309" text-anchor="middle">droid-depot plugin (hooks)</text>
+
+  <!-- droid -->
+  <rect x="620" y="276" width="300" height="104" rx="14" fill="#ffffff" stroke="#8a8f98" stroke-width="2" stroke-dasharray="6 5"/>
+  <path d="M652 344 a24 24 0 0 1 48 0 z" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+  <circle cx="676" cy="335" r="6.5" fill="#1c3a9e"/><circle cx="676" cy="335" r="3.8" fill="#5bb8fa"/>
+  <rect x="652" y="346" width="48" height="6" rx="3" fill="#2da44e"/>
+  <text x="720" y="318" font-size="15" font-weight="700" fill="#1f2328">Droid Depot droid</text>
+  <text x="720" y="340" font-size="13" fill="#57606a">optional · reacts, drives,</text>
+  <text x="720" y="358" font-size="13" fill="#57606a">plays sounds, runs macros</text>
+
+  <!-- arrows -->
+  <g fill="none" stroke="#1f2328" stroke-width="2">
+    <path d="M128 220 L 186 220" marker-end="url(#a)"/>
+    <path d="M512 160 L 616 160" marker-end="url(#a)"/>
+    <path d="M616 206 L 512 206" marker-end="url(#a)"/>
+    <path d="M512 320 L 616 320" marker-end="url(#a)" marker-start="url(#a)" stroke-dasharray="6 5"/>
+  </g>
+  <g font-size="12" fill="#57606a" text-anchor="middle">
+    <text x="157" y="208">speak</text>
+    <text x="564" y="152">pastes</text>
+    <text x="564" y="228">questions, notices</text>
+    <text x="564" y="312">Bluetooth</text>
+  </g>
+</svg>

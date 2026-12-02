@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>The goal: Claude reachable in every room of the home and from outside, on open low-cost hardware. Today only the desk exists.</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrowGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a8f98"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="540" rx="18" fill="#f7f5f2"/>
+
+  <text x="40" y="52" font-size="26" font-weight="700" fill="#1f2328">Claude, wherever you are</text>
+  <text x="40" y="80" font-size="15" fill="#57606a">The goal of this project. Solid: exists today. Dashed: where it is going.</text>
+
+  <!-- the house -->
+  <path d="M40 200 L330 110 L620 200" fill="none" stroke="#1f2328" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="60" y="200" width="540" height="280" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+  <line x1="330" y1="200" x2="330" y2="480" stroke="#d0d7de" stroke-width="2"/>
+  <line x1="60" y1="340" x2="600" y2="340" stroke="#d0d7de" stroke-width="2"/>
+
+  <!-- desk: today -->
+  <text x="80" y="228" font-size="13" font-weight="700" fill="#d97706" letter-spacing="1">DESK · TODAY</text>
+  <rect x="88" y="244" width="120" height="74" rx="8" fill="#1f2328"/>
+  <rect x="96" y="252" width="104" height="54" rx="3" fill="#2d6cdf"/>
+  <rect x="128" y="252" width="40" height="7" rx="3" fill="#000000"/>
+  <text x="148" y="290" font-size="12" font-weight="600" fill="#ffffff" text-anchor="middle">Droid Ears</text>
+  <rect x="80" y="318" width="136" height="6" rx="3" fill="#8a8f98"/>
+  <!-- the little droid -->
+  <path d="M236 300 a22 22 0 0 1 44 0 z" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+  <circle cx="258" cy="292" r="6" fill="#1c3a9e"/><circle cx="258" cy="292" r="3.5" fill="#5bb8fa"/>
+  <rect x="236" y="302" width="44" height="6" rx="3" fill="#2da44e"/>
+  <text x="258" y="328" font-size="11" fill="#57606a" text-anchor="middle">droid (optional)</text>
+
+  <!-- rooms: the goal -->
+  <g font-size="13" font-weight="700" fill="#8a8f98" letter-spacing="1">
+    <text x="350" y="228">LIVING ROOM</text>
+    <text x="80" y="368">KITCHEN</text>
+    <text x="350" y="368">BEDROOM</text>
+  </g>
+  <g fill="#ffffff" stroke="#8a8f98" stroke-width="2" stroke-dasharray="6 5">
+    <rect x="400" y="248" width="64" height="64" rx="32"/>
+    <rect x="130" y="388" width="64" height="64" rx="32"/>
+    <rect x="400" y="388" width="64" height="64" rx="32"/>
+  </g>
+  <g fill="#8a8f98">
+    <rect x="420" y="270" width="4" height="20" rx="2"/><rect x="428" y="264" width="4" height="32" rx="2"/><rect x="436" y="272" width="4" height="16" rx="2"/><rect x="444" y="266" width="4" height="28" rx="2"/>
+    <rect x="150" y="410" width="4" height="20" rx="2"/><rect x="158" y="404" width="4" height="32" rx="2"/><rect x="166" y="412" width="4" height="16" rx="2"/><rect x="174" y="406" width="4" height="28" rx="2"/>
+    <rect x="420" y="410" width="4" height="20" rx="2"/><rect x="428" y="404" width="4" height="32" rx="2"/><rect x="436" y="412" width="4" height="16" rx="2"/><rect x="444" y="406" width="4" height="28" rx="2"/>
+  </g>
+  <text x="432" y="330" font-size="11" fill="#57606a" text-anchor="middle">mic + speaker, open blueprints</text>
+  
+
+  <!-- Claude -->
+  <circle cx="780" cy="250" r="66" fill="#d97706"/>
+  <text x="780" y="246" font-size="22" font-weight="700" fill="#ffffff" text-anchor="middle">Claude</text>
+  <text x="780" y="268" font-size="12" fill="#ffffff" text-anchor="middle">answers, acts, asks</text>
+
+  <!-- links -->
+  <path d="M216 270 C 420 160, 600 170, 712 230" fill="none" stroke="#d97706" stroke-width="3" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <g fill="none" stroke="#8a8f98" stroke-width="2" stroke-dasharray="6 5">
+    <path d="M466 280 C 560 280, 640 268, 712 258" marker-end="url(#arrowGrey)"/>
+    <path d="M466 420 C 590 410, 680 350, 730 302" marker-end="url(#arrowGrey)"/>
+    <path d="M162 454 C 200 500, 640 500, 752 314" marker-end="url(#arrowGrey)"/>
+  </g>
+
+  <!-- outside -->
+  <text x="778" y="510" font-size="13" font-weight="700" fill="#8a8f98" letter-spacing="1" text-anchor="middle">AWAY FROM HOME</text>
+  <rect x="750" y="390" width="56" height="96" rx="10" fill="#ffffff" stroke="#8a8f98" stroke-width="2" stroke-dasharray="6 5"/>
+  <rect x="766" y="398" width="24" height="5" rx="2.5" fill="#8a8f98"/>
+  <text x="822" y="430" font-size="12" fill="#57606a">give Claude</text>
+  <text x="822" y="446" font-size="12" fill="#57606a">instructions,</text>
+  <text x="822" y="462" font-size="12" fill="#57606a">hear back</text>
+  <path d="M778 388 L 778 322" fill="none" stroke="#8a8f98" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrowGrey)" marker-start="url(#arrowGrey)"/>
+
+  <!-- home actions -->
+  <text x="660" y="140" font-size="12" fill="#57606a">and acts on the home:</text>
+  <text x="660" y="156" font-size="12" fill="#57606a">lights, music, reminders…</text>
+  <path d="M740 162 L 760 186" fill="none" stroke="#8a8f98" stroke-width="2" stroke-dasharray="6 5" marker-start="url(#arrowGrey)"/>
+</svg>
