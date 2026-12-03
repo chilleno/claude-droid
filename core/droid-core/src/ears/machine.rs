@@ -441,6 +441,29 @@ impl Machine {
         effects
     }
 
+    /// A saved prompt was picked in the box while recording: the recording ends, what was
+    /// said is thrown away, and the prompt goes where the words would have gone — to
+    /// whoever captures them, else pasted into the window in front. It was not said, so it
+    /// is not in the history; it is on the clipboard. Return is never pressed.
+    pub fn instead(&mut self, text: &str, front_app: Option<&str>, _now: f64) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        let text = text.trim();
+        if self.phase != Phase::Recording || text.is_empty() { return effects }
+        self.escape_armed_until = NEVER;
+        self.recording += 1;
+        self.audio.clear();
+        self.recent.clear();
+        self.preview = None;
+        self.clear_countdown(&mut effects);
+        Self::log(&mut effects, "    (a saved prompt instead of the words)");
+        effects.push(Effect::Copy { text: text.to_string() });
+        self.quiet_off(&mut effects);
+        if self.capture { effects.push(Effect::Captured { text: text.to_string() }) } else { self.paste_in_front(text, front_app, &mut effects) }
+        effects.push(Effect::HideBox);
+        self.set_phase(Phase::Idle, &mut effects);
+        effects
+    }
+
     fn cancel(&mut self, effects: &mut Vec<Effect>) {
         self.escape_armed_until = NEVER;
         self.recording += 1;

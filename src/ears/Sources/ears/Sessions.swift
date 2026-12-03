@@ -66,6 +66,17 @@ func saidFormat(_ text: String) -> AttributedString {
     return out
 }
 
+/// A saved prompt as it is being written: a new one, or one that is changed.
+struct PromptDraft: Identifiable, Equatable {
+    let id = UUID()
+    /// The name it is saved under now; empty for a new one.
+    var was = ""
+    var name = ""
+    var text = ""
+    /// Why it could not be saved.
+    var problem = ""
+}
+
 /// What the Sessions window shows. The sessions and their records are read by the core.
 @Observable final class SessionsModel {
     /// How many things said are shown of a session.
@@ -91,7 +102,17 @@ func saidFormat(_ text: String) -> AttributedString {
     /// False until the first look came back.
     var loaded = false
 
+    /// The saved prompts: messages used again and again, each under a name.
+    var prompts: [SavedPrompt] = []
+    /// The one being written or changed; nil: none.
+    var editing: PromptDraft?
+    /// The name of the one the user is asked about deleting.
+    var removing: String?
+
     @ObservationIgnored var onSend: (SessionItem, String) -> Void = { _, _ in }
+    /// Save a prompt (the name it had, its name, its text): "" or what stood in the way.
+    @ObservationIgnored var onSavePrompt: (String, String, String) -> String = { _, _, _ in "" }
+    @ObservationIgnored var onRemovePrompt: (String) -> Void = { _ in }
     @ObservationIgnored var onSpeak: () -> Void = {}
     @ObservationIgnored var onPick: () -> Void = {}
 
@@ -138,6 +159,21 @@ func saidFormat(_ text: String) -> AttributedString {
         }
     }
 
+    /// Put a saved prompt into the message: after what is written there already, on a line
+    /// of its own. Nothing is sent; Send stays the user's.
+    func use(_ prompt: SavedPrompt) {
+        let written = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = written.isEmpty ? prompt.text : written + "\n" + prompt.text
+        status = ""
+    }
+
+    /// Save what is being written. It stays open, with the reason, when it cannot be saved.
+    func saveEditing() {
+        guard var draft = editing else { return }
+        draft.problem = onSavePrompt(draft.was, draft.name, draft.text)
+        editing = draft.problem.isEmpty ? nil : draft
+    }
+
     func pick(_ key: String?) {
         // A click on a line that is no session (a computer's name) picks nothing new.
         guard let key, key != selected, all.contains(where: { $0.key == key }) else { return }
@@ -160,6 +196,14 @@ struct SessionsView: View {
             detail.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 720, minHeight: 420)
+        .sheet(item: $model.editing) { _ in PromptEditor(model: model) }
+        .confirmationDialog("Delete the prompt “\(model.removing ?? "")”?",
+                            isPresented: Binding(get: { model.removing != nil }, set: { if !$0 { model.removing = nil } })) {
+            Button("Delete", role: .destructive) {
+                if let name = model.removing { model.onRemovePrompt(name) }
+                model.removing = nil
+            }
+        }
     }
 
     // MARK: the list
@@ -287,6 +331,7 @@ struct SessionsView: View {
 
     @ViewBuilder private func composer(_ session: SessionItem) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            prompts(session)
             if session.reachable {
                 HStack(alignment: .bottom, spacing: 8) {
                     if model.speaking {
@@ -326,10 +371,99 @@ struct SessionsView: View {
         .padding(.horizontal, 16).padding(.vertical, 12)
     }
 
+    // MARK: the saved prompts
+
+    /// The saved prompts in a row: a click puts one into the message. A session that takes
+    /// no message takes no prompt either; the line under the row says why.
+    private func prompts(_ session: SessionItem) -> some View {
+        HStack(spacing: 6) {
+            if model.prompts.isEmpty {
+                Text("No saved prompts yet.").font(Theme.tiny).foregroundStyle(.secondary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.prompts, id: \.name) { prompt in
+                            Button(prompt.name) { model.use(prompt); writing = true }
+                                .disabled(!session.reachable || model.speaking)
+                                .help(session.reachable ? prompt.text : session.note)
+                                .contextMenu {
+                                    Button("Edit…") { edit(prompt) }
+                                    Button("Delete…", role: .destructive) { model.removing = prompt.name }
+                                }
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Menu {
+                Button("New prompt…") { model.editing = PromptDraft() }
+                Button("Save the message as a prompt…") {
+                    model.editing = PromptDraft(text: model.draft.trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+                .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if !model.prompts.isEmpty {
+                    Divider()
+                    ForEach(model.prompts, id: \.name) { prompt in
+                        Menu(prompt.name) {
+                            Button("Edit…") { edit(prompt) }
+                            Button("Delete…", role: .destructive) { model.removing = prompt.name }
+                        }
+                    }
+                }
+            } label: {
+                Label("Prompts", systemImage: "text.badge.plus")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Saved prompts: add one, change one, delete one")
+        }
+        .controlSize(.small)
+    }
+
+    private func edit(_ prompt: SavedPrompt) {
+        model.editing = PromptDraft(was: prompt.name, name: prompt.name, text: prompt.text)
+    }
+
     private func send(_ session: SessionItem) {
         guard session.canSend, !model.sending, !model.speaking else { return }
         let text = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { model.onSend(session, text) }
+    }
+}
+
+/// A saved prompt, written or changed: its name and its text.
+struct PromptEditor: View {
+    @Bindable var model: SessionsModel
+
+    var body: some View {
+        let draft = Binding(get: { model.editing ?? PromptDraft() }, set: { model.editing = $0 })
+        VStack(alignment: .leading, spacing: 10) {
+            Text(draft.wrappedValue.was.isEmpty ? "New prompt" : "Edit prompt").font(Theme.rowTitle)
+            TextField("Name", text: draft.name).textFieldStyle(.roundedBorder)
+            TextEditor(text: draft.text)
+                .font(Theme.words)
+                .frame(minHeight: 140)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+            Text(draft.wrappedValue.problem.isEmpty
+                 ? "A click on its name in the Sessions window puts this text into the message. It is sent when you press Send."
+                 : draft.wrappedValue.problem)
+                .font(Theme.tiny).foregroundStyle(draft.wrappedValue.problem.isEmpty ? Color.secondary : Theme.danger)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if !draft.wrappedValue.was.isEmpty {
+                    Button("Delete…", role: .destructive) {
+                        let name = draft.wrappedValue.was
+                        model.editing = nil
+                        model.removing = name
+                    }
+                }
+                Spacer()
+                Button("Cancel") { model.editing = nil }.keyboardShortcut(.cancelAction)
+                Button("Save") { model.saveEditing() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 460)
     }
 }
 
@@ -360,11 +494,21 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
         model.onPick = { [unowned self] in look() }
         model.onSpeak = { [unowned self] in speak() }
         model.onSend = { [unowned self] session, text in send(session, text) }
+        model.onSavePrompt = { [unowned self] was, name, text in
+            let problem = promptSave(was: was, name: name, text: text)
+            if problem.isEmpty { print("SESSIONS: a prompt was saved"); model.prompts = promptsList() }
+            return problem
+        }
+        model.onRemovePrompt = { [unowned self] name in
+            if !promptRemove(name: name) { model.status = "The prompt could not be deleted." }
+            model.prompts = promptsList()
+        }
     }
 
     func show() {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        model.prompts = promptsList()
         look()
         if timer == nil {
             let every = Timer(timeInterval: 3, repeats: true) { [weak self] _ in self?.look() }

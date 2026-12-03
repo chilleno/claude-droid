@@ -106,6 +106,12 @@ final class Ears {
     }
 
     /// Start listening, unless that already happened (the setup window may get there first).
+    /// A saved prompt was picked in the box: it goes where the words would have gone.
+    func usePrompt(_ prompt: SavedPrompt) {
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        apply(core.instead(text: prompt.text, frontApp: front, now: now))
+    }
+
     func startOnce() {
         guard !started else { return }
         start(keyName: keyName)
@@ -113,6 +119,7 @@ final class Ears {
 
     func start(keyName: String) {
         started = true
+        panel.onPrompt = { [unowned self] prompt in usePrompt(prompt) }
         guard startMicrophone() else {
             print("ERROR: cannot start the microphone (no input, or macOS refused it)")
             exit(3)

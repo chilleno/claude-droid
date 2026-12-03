@@ -1366,6 +1366,12 @@ public protocol EarsCoreProtocol: AnyObject, Sendable {
     
     func history()  -> HistoryFile
     
+    /**
+     * A saved prompt was picked in the box: it goes where the words would have gone, and
+     * the recording is thrown away. Only while recording.
+     */
+    func instead(text: String, frontApp: String?, now: Double)  -> [EarsEffect]
+    
     func keyDown(now: Double)  -> [EarsEffect]
     
     func keyUp(now: Double)  -> [EarsEffect]
@@ -1566,6 +1572,22 @@ open func history() -> HistoryFile  {
         uniffiCallStatus in
     uniffi_droid_core_fn_method_earscore_history(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A saved prompt was picked in the box: it goes where the words would have gone, and
+     * the recording is thrown away. Only while recording.
+     */
+open func instead(text: String, frontApp: String?, now: Double) -> [EarsEffect]  {
+    return try!  FfiConverterSequenceTypeEarsEffect.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_earscore_instead(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(text),
+        FfiConverterOptionString.lower(frontApp),
+        FfiConverterDouble.lower(now),uniffiCallStatus
     )
 })
 }
@@ -4514,6 +4536,63 @@ public func FfiConverterTypeReplacementRule_lift(_ buf: RustBuffer) throws -> Re
 
 
 /**
+ * A message the user sends to sessions again and again, under a name.
+ */
+public struct SavedPrompt: Equatable, Hashable {
+    public var name: String
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, text: String) {
+        self.name = name
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SavedPrompt: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSavedPrompt: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SavedPrompt {
+        return
+            try SavedPrompt(
+                name: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SavedPrompt, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSavedPrompt_lift(_ buf: RustBuffer) throws -> SavedPrompt {
+    return try FfiConverterTypeSavedPrompt.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSavedPrompt_lower(_ value: SavedPrompt) -> RustBuffer {
+    return FfiConverterTypeSavedPrompt.lower(value)
+}
+
+
+/**
  * One running Claude Code session, as the Sessions window lists it.
  */
 public struct SessionItem: Equatable, Hashable {
@@ -6369,6 +6448,31 @@ fileprivate struct FfiConverterSequenceTypeReplacementRule: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSavedPrompt: FfiConverterRustBuffer {
+    typealias SwiftType = [SavedPrompt]
+
+    public static func write(_ value: [SavedPrompt], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSavedPrompt.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SavedPrompt] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SavedPrompt]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSavedPrompt.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSessionItem: FfiConverterRustBuffer {
     typealias SwiftType = [SessionItem]
 
@@ -6714,6 +6818,41 @@ public func prepareDataHome() -> String  {
 })
 }
 /**
+ * Delete the prompt with this name. False when there is none or the file could not be written.
+ */
+public func promptRemove(name: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_prompt_remove(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * Save a prompt: `was` is "" for a new one, else the name of the one to change. Answers ""
+ * when it is saved, else what stood in the way.
+ */
+public func promptSave(was: String, name: String, text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_prompt_save(
+        FfiConverterString.lower(was),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The saved prompts, in the order they were made.
+ */
+public func promptsList() -> [SavedPrompt]  {
+    return try!  FfiConverterSequenceTypeSavedPrompt.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_prompts_list(uniffiCallStatus
+    )
+})
+}
+/**
  * The quietest moment between two positions of a recording: where to cut it in two.
  */
 public func quietestPoint(samples: [Float], from: UInt64, to: UInt64) -> UInt64  {
@@ -6987,6 +7126,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_droid_core_checksum_func_prepare_data_home() != 12140) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_droid_core_checksum_func_prompt_remove() != 15290) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_prompt_save() != 49494) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_prompts_list() != 42473) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_droid_core_checksum_func_quietest_point() != 512) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7111,6 +7259,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_earscore_history() != 14999) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_earscore_instead() != 45444) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_earscore_key_down() != 32817) {

@@ -442,6 +442,34 @@ pub fn session_send(id: String, text: String) -> String {
     crate::sessions::send(&sessions, &remote_home().join("asks"), &id, &text).err().unwrap_or_default()
 }
 
+// ---- saved prompts ----
+
+/// A message the user sends to sessions again and again, under a name.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SavedPrompt {
+    pub name: String,
+    pub text: String,
+}
+
+fn prompts_file() -> std::path::PathBuf { remote_home().join("prompts.json") }
+
+/// The saved prompts, in the order they were made.
+#[uniffi::export]
+pub fn prompts_list() -> Vec<SavedPrompt> {
+    crate::prompts::list(&prompts_file()).into_iter().map(|p| SavedPrompt { name: p.name, text: p.text }).collect()
+}
+
+/// Save a prompt: `was` is "" for a new one, else the name of the one to change. Answers ""
+/// when it is saved, else what stood in the way.
+#[uniffi::export]
+pub fn prompt_save(was: String, name: String, text: String) -> String {
+    crate::prompts::save(&prompts_file(), &was, &name, &text).err().unwrap_or_default()
+}
+
+/// Delete the prompt with this name. False when there is none or the file could not be written.
+#[uniffi::export]
+pub fn prompt_remove(name: String) -> bool { crate::prompts::remove(&prompts_file(), &name) }
+
 /// The folder everything is kept in (`$DROID_HOME`, else `~/.claude-droid`), after moving the
 /// folder of the project's old name there the first time.
 #[uniffi::export]
@@ -1020,6 +1048,13 @@ impl EarsCore {
     /// Esc was pressed. It only means something while recording.
     pub fn escape(&self, now: f64) -> Vec<EarsEffect> {
         let effects = self.state.lock().unwrap().machine.escape(now);
+        self.out(effects)
+    }
+
+    /// A saved prompt was picked in the box: it goes where the words would have gone, and
+    /// the recording is thrown away. Only while recording.
+    pub fn instead(&self, text: String, front_app: Option<String>, now: f64) -> Vec<EarsEffect> {
+        let effects = self.state.lock().unwrap().machine.instead(&text, front_app.as_deref(), now);
         self.out(effects)
     }
 

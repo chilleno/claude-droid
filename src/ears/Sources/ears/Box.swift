@@ -1,4 +1,5 @@
 import AppKit
+import DroidCore
 import Observation
 import SwiftUI
 
@@ -46,6 +47,9 @@ struct LevelBarsView: View {
     /// A fixed height, for the pictures. Nil: as tall as the panel, which decides.
     var height: CGFloat?
     let meter = LevelMeter()
+    /// The saved prompts: one can be picked instead of what is being said.
+    var prompts: [SavedPrompt] = []
+    @ObservationIgnored var onPrompt: (SavedPrompt) -> Void = { _ in }
 }
 
 struct BoxView: View {
@@ -81,6 +85,19 @@ struct BoxView: View {
                             .foregroundStyle(Theme.boxAccent)
                     }
                     Spacer(minLength: 0)
+                    if !model.prompts.isEmpty, model.busy == nil {
+                        Menu {
+                            ForEach(model.prompts, id: \.name) { prompt in
+                                Button(prompt.name) { model.onPrompt(prompt) }
+                            }
+                        } label: {
+                            Label("Quick prompt", systemImage: "text.badge.plus").font(Theme.tiny)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .foregroundStyle(Theme.boxAccent)
+                        .help("Paste a saved prompt instead of what was said")
+                    }
                     Text(model.caption)
                         .font(Theme.tiny)
                         .foregroundStyle(Theme.boxText.opacity(0.5))
@@ -103,12 +120,18 @@ struct BoxView: View {
 }
 
 /// A small box near the bottom of the screen: sound level bars and the words heard so far.
-/// It never takes the keyboard and lets clicks through. The window is AppKit — SwiftUI has no
+/// It never takes the keyboard, and lets clicks through unless there are saved prompts to
+/// pick from. The window is AppKit — SwiftUI has no
 /// window that stays out of the way — and what it shows is SwiftUI.
 final class PreviewPanel {
     private let panel: NSPanel
     private let model = BoxModel()
     private let font = NSFont.systemFont(ofSize: 14, weight: .medium)
+    /// A saved prompt was picked in the box.
+    var onPrompt: (SavedPrompt) -> Void {
+        get { model.onPrompt }
+        set { model.onPrompt = newValue }
+    }
 
     init() {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: BoxView.width, height: 70),
@@ -177,6 +200,11 @@ final class PreviewPanel {
         model.text = shown
         model.dim = dim
         model.caption = speechModelName
+        if !panel.isVisible {
+            // A new box: the prompts as they are saved now. With none, clicks go through.
+            model.prompts = promptsList()
+            panel.ignoresMouseEvents = model.prompts.isEmpty
+        }
         let frame = NSRect(x: screen.midX - BoxView.width / 2, y: screen.minY + 96, width: BoxView.width, height: height)
         // A box that is already there grows and shrinks smoothly; a new one is simply there.
         let glide = panel.isVisible && abs(panel.frame.height - height) > 0.5 && panel.frame.minX == frame.minX

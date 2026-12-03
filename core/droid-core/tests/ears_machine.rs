@@ -189,6 +189,48 @@ fn the_key_does_nothing_while_a_transcription_is_being_finished() {
     assert_eq!(s.m.phase(), Phase::Idle);
 }
 
+// ---- a saved prompt instead of the words ----
+
+#[test]
+fn a_prompt_picked_while_recording_is_pasted_and_the_words_are_dropped() {
+    let mut s = Sim::key();
+    s.key_down();
+    s.speak(1.0);
+    s.take();
+    let e = s.m.instead("  Run the tests.\n", Some("com.apple.Terminal"), s.now);
+    assert_eq!(e, vec![
+        log("    (a saved prompt instead of the words)"),
+        Effect::Copy { text: "Run the tests.".into() },
+        Effect::QuietSound { on: false, how: Quiet::Mute },
+        Effect::Paste { text: "Run the tests.".into(), app: "com.apple.Terminal".into(), known: true },
+        Effect::HideBox,
+        Effect::HoldEscape { on: false },
+    ]);
+    assert_eq!(s.m.phase(), Phase::Idle);
+    // Nothing of the recording is transcribed or remembered, and the key works again.
+    s.speak(1.0);
+    let after = s.take();
+    assert!(Sim::jobs(&after, JobKind::Final).is_empty());
+    assert!(!after.iter().any(|e| matches!(e, Effect::Remember { .. } | Effect::Paste { .. })));
+    s.key_up();
+    s.key_down();
+    assert_eq!(s.m.phase(), Phase::Recording);
+}
+
+#[test]
+fn a_prompt_goes_to_whoever_captures_and_only_while_recording() {
+    let mut s = Sim::key();
+    assert!(s.m.instead("Run the tests.", Some("com.apple.Terminal"), s.now).is_empty());
+    s.m.set_capture(true);
+    s.toggle();
+    s.speak(0.5);
+    s.take();
+    assert!(s.m.instead("  ", None, s.now).is_empty());
+    let e = s.m.instead("Run the tests.", None, s.now);
+    assert!(has(&e, &Effect::Captured { text: "Run the tests.".into() }) && pastes(&e).is_empty());
+    assert_eq!(s.m.phase(), Phase::Idle);
+}
+
 // ---- Esc ----
 
 #[test]

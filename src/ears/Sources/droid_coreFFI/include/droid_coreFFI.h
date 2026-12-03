@@ -424,6 +424,11 @@ RustBuffer uniffi_droid_core_fn_method_earscore_handler_answered(uint64_t ptr, u
 uint64_t uniffi_droid_core_fn_method_earscore_history(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_EARSCORE_INSTEAD
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_EARSCORE_INSTEAD
+RustBuffer uniffi_droid_core_fn_method_earscore_instead(uint64_t ptr, RustBuffer text, RustBuffer front_app, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_EARSCORE_KEY_DOWN
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_EARSCORE_KEY_DOWN
 RustBuffer uniffi_droid_core_fn_method_earscore_key_down(uint64_t ptr, double now, RustCallStatus *_Nonnull out_status
@@ -851,6 +856,22 @@ RustBuffer uniffi_droid_core_fn_func_normalize(RustBuffer text, RustCallStatus *
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_PREPARE_DATA_HOME
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_PREPARE_DATA_HOME
 RustBuffer uniffi_droid_core_fn_func_prepare_data_home(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_PROMPT_REMOVE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_PROMPT_REMOVE
+int8_t uniffi_droid_core_fn_func_prompt_remove(RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_PROMPT_SAVE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_PROMPT_SAVE
+RustBuffer uniffi_droid_core_fn_func_prompt_save(RustBuffer was, RustBuffer name, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_PROMPTS_LIST
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_PROMPTS_LIST
+RustBuffer uniffi_droid_core_fn_func_prompts_list(RustCallStatus *_Nonnull out_status
     
 );
 #endif
@@ -1300,6 +1321,24 @@ uint16_t uniffi_droid_core_checksum_func_prepare_data_home(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_PROMPT_REMOVE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_PROMPT_REMOVE
+uint16_t uniffi_droid_core_checksum_func_prompt_remove(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_PROMPT_SAVE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_PROMPT_SAVE
+uint16_t uniffi_droid_core_checksum_func_prompt_save(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_PROMPTS_LIST
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_PROMPTS_LIST
+uint16_t uniffi_droid_core_checksum_func_prompts_list(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_QUIETEST_POINT
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_QUIETEST_POINT
 uint16_t uniffi_droid_core_checksum_func_quietest_point(void
@@ -1549,6 +1588,12 @@ uint16_t uniffi_droid_core_checksum_method_earscore_handler_answered(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_EARSCORE_HISTORY
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_EARSCORE_HISTORY
 uint16_t uniffi_droid_core_checksum_method_earscore_history(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_EARSCORE_INSTEAD
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_EARSCORE_INSTEAD
+uint16_t uniffi_droid_core_checksum_method_earscore_instead(void
     
 );
 #endif

@@ -162,6 +162,12 @@ private struct BoxOnGlass: View {
     }
 }
 
+private let examplePrompts = [
+    SavedPrompt(name: "Run the tests", text: "Run the full test suite and tell me what failed, with the output of each failure."),
+    SavedPrompt(name: "Review", text: "Review the changes of this branch for bugs. Findings only, the worst first."),
+    SavedPrompt(name: "Commit message", text: "Suggest a commit title and body for the current changes. Do not commit."),
+]
+
 private let exampleSession = SessionLabel(title: "Checkout page", cwd: "/Users/me/work/shop",
                                          line: "shop · feature/checkout · Opus 5.5 · work", branch: "feature/checkout")
 
@@ -286,6 +292,7 @@ private struct NotchOnScreen: View {
             SessionLine(fromUser: false, text: "All 48 tests pass. The button now opens the login sheet.", at: at(9)),
         ]
         model.take(lines: said, of: "/a")
+        model.prompts = examplePrompts
         change(model)
         if model.selected != "/a" { model.lines = [] }
         return draw(SessionsView(model: model), width: 900, height: 620, dark: false)
@@ -293,6 +300,9 @@ private struct NotchOnScreen: View {
     return [
         ("box-listening", { draw(BoxOnGlass(model: exampleBox {
             $0.text = "Listening…"; $0.dim = true; $0.height = 70
+        }), width: 640, height: 110, dark: true) }),
+        ("box-quick-prompt", { draw(BoxOnGlass(model: exampleBox {
+            $0.text = "Listening…"; $0.dim = true; $0.height = 70; $0.prompts = examplePrompts
         }), width: 640, height: 110, dark: true) }),
         ("box-words-countdown", { draw(BoxOnGlass(model: exampleBox {
             $0.text = "The droid should look left, play the happy sound and come back to the centre. Then save it as a macro called greeting, and run it once so I can see it."
@@ -373,6 +383,17 @@ private struct NotchOnScreen: View {
             $0.speaking = true; $0.live = "Also check it on the phone"
             for level in [0.02, 0.05, 0.03, 0.06, 0.01] { $0.meter.push(level) }
         } }),
+        ("sessions-no-prompts", { sessions { $0.prompts = [] } }),
+        ("sessions-prompt-edit", {
+            let model = SessionsModel()
+            model.editing = PromptDraft(was: "Run the tests", name: "Run the tests", text: examplePrompts[0].text)
+            return draw(PromptEditor(model: model), width: 460, height: 330, dark: false)
+        }),
+        ("sessions-prompt-refused", {
+            let model = SessionsModel()
+            model.editing = PromptDraft(name: "Review", text: examplePrompts[1].text, problem: "Another prompt is already called “Review”.")
+            return draw(PromptEditor(model: model), width: 460, height: 330, dark: false)
+        }),
         ("sessions-view-only", { sessions { $0.pick("/c") } }),
         ("sessions-other-computer", { sessions { $0.pick("ab12/d") } }),
         ("droid-service-off", { droid(exampleControls(.off)) }),
