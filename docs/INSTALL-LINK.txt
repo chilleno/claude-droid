@@ -7,6 +7,11 @@ the one running Droid Ears, and brings your answers back.
 
 No dictation, no droid, no microphone: only the local network.
 
+What it sends, and only to the Mac you paired it with, encrypted: the questions,
+permission requests and notices of Claude Code here; the list of Claude Code sessions
+running here; and, while the Sessions window is open on that Mac, the last messages of
+those sessions. Nothing goes anywhere else.
+
 
 INSTALL
 

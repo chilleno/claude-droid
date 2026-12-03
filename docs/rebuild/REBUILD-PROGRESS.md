@@ -398,3 +398,34 @@ real Esc to the app in front and has not been run since the baseline.
   trigger, a pointed job, waiting for a button). **Not checked with a real controller:**
   Set, the drawing's clicks and pop-up lists, the symbols macOS gives each controller,
   triggers and stick clicks as buttons, and the swap.
+- **2026-12-03 — a Sessions window.** Menu › Claude sessions… (⌘J): the Claude Code sessions
+  running on this Mac, and in a section of their own those of paired computers. The list
+  comes from Claude Code's own records (`~/.claude*/sessions/PID.json`: id, folder, name,
+  idle or busy) and `ps` (terminal device, which terminal); the last 5 messages of the
+  picked one from its record (`core/droid-core/src/sessions.rs`), each cut to 12 lines with
+  "Show all"; looked at again every 3 s while the window is open. **A message can be sent
+  only to a session in an iTerm2 tab on this Mac that is idle and waits for no answer**:
+  typed by AppleScript into its tty, then Return (approved by the user as a second case of
+  typing plus Enter; R5 still passes, the Swift side presses nothing). Busy is refused
+  because Return in an open permission dialog would be an answer. The Claude app, other
+  terminals and other computers are view only, and say so. The mic button dictates into the
+  message field with the ears' own recording; Send stays the user's. Other computers: Droid
+  Link now tells the paired Mac its sessions every 20 s, and every 4 s with the last
+  messages while that Mac's window is open (three new wire messages; an older receiver or
+  Link ignores them); kept in `sessions-remote/`, stale after 75 s. `droidctl sessions [ID]`
+  prints the same list and messages.
+  Then, on the user's word ("the same way as the notch's answers"), **a message goes
+  through the plugin's channel where the session has one**: the app leaves it in
+  `asks/say/`, that session's `r2 channel` hands it to Claude Code as a channel message.
+  Nothing is typed, it works in any terminal and while Claude works, and the record shows
+  it as the user's. Claude Code takes channel messages only in a session started with the
+  channel flag (tried: a session without it drops the message silently), and the Claude
+  app starts its sessions without it, so **Claude-app sessions stay view only**. Without
+  the flag an iTerm2 session is typed into as before. A click on a computer's name in the
+  list no longer jumps to the first session. **Checked:** core tests (list, record reading, send
+  guards, report over a real paired connection in the forwarder test), full `bin/check`,
+  four pictures, `droidctl sessions` against the sessions really running; the channel
+  with a real Claude Code session in a hidden terminal (taken within a second, answered,
+  shown in the record). **Not checked:** typing into a real iTerm2 tab from the window
+  (the user tries it), and the reports between two real Macs (the other Mac needs the new
+  Droid Link).

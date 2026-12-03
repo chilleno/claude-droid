@@ -324,7 +324,18 @@ droidctl help
   survives updates. Delete that folder to start fresh.
 - **Privacy.** Speech is recognised on the Mac and translated on the Mac. The app only goes
   online to download a speech model you picked, and for the update check when it has an
-  address.
+  address. Nothing is sent to the maker of the app or to anyone else.
+  - *The keyboard.* The app watches for your push-to-talk key and Esc, and nothing else; no
+    key is stored or sent.
+  - *Claude Code.* To show questions and the Sessions window, the app reads the records
+    Claude Code keeps of its own sessions on this Mac. They stay on this Mac.
+  - *Other computers.* Only after you pair them with a code, and only on your local network,
+    encrypted. A computer running Droid Link sends the Mac you answer at its questions,
+    permission requests and notices, the list of its Claude Code sessions, and — while the
+    Sessions window is open there — the last messages of those sessions.
+- **If the app stops opening.** Apple checks each release for harmful software before it is
+  published. Should Apple ever withdraw that approval, macOS stops opening that release;
+  the newest release from this page is the fix.
 - **When a question does not show at the notch,** `~/.claude-droid/asks.log` has one line per
   question with what happened to it.
 - **Pausing what is playing** (instead of muting it) uses a small helper that comes with the

@@ -585,8 +585,20 @@ notarize_image() {
   fi
   echo "Sending $(basename "$image") to Apple for notarization (a few minutes)..."
   local log="$HOME_DIR/build-notary.log"
-  if ! xcrun notarytool submit "$image" --keychain-profile "$NOTARY_PROFILE" --wait >"$log" 2>&1 || ! grep -q "status: Accepted" "$log"; then
-    echo "FAILED: Apple did not accept it — see $log (xcrun notarytool log ID --keychain-profile $NOTARY_PROFILE shows why)"; tail -4 "$log"; return 1
+  xcrun notarytool submit "$image" --keychain-profile "$NOTARY_PROFILE" --wait >"$log" 2>&1
+  if ! grep -q "status: Accepted" "$log"; then
+    local id; id="$(grep -m1 -oE 'id: [0-9a-f-]{36}' "$log" | cut -d' ' -f2)"
+    if grep -qE "status: (Invalid|Rejected)" "$log"; then
+      echo "FAILED: Apple did not accept it — see $log (xcrun notarytool log ${id:-ID} --keychain-profile $NOTARY_PROFILE shows why)"
+    elif [ -n "$id" ]; then
+      # Apple has it but has not answered: the wait was cut off (the network, or a long queue).
+      echo "NOT NOTARIZED YET: Apple has the image but has not answered; the wait was cut off. Do not make the image again (Apple's approval is for this exact file). Later:"
+      echo "  xcrun notarytool wait $id --keychain-profile $NOTARY_PROFILE"
+      echo "  xcrun stapler staple \"$image\""
+    else
+      echo "FAILED: the image did not reach Apple — see $log"
+    fi
+    tail -c 400 "$log"; echo; return 1
   fi
   xcrun stapler staple "$image" >/dev/null 2>&1 || { echo "FAILED: could not staple the approval to $image"; return 1; }
   spctl --assess --type open --context context:primary-signature "$image" 2>/dev/null \

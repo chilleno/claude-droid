@@ -112,4 +112,17 @@ REMOVING IT
   want nothing left.
 
 
+PRIVACY
+
+  Speech is recognised on this Mac. The app watches the keyboard only for your
+  push-to-talk key and Esc. It reads the records Claude Code keeps of its own sessions
+  here, to show questions and the Sessions window. Nothing is sent to the maker of the
+  app. It goes online only to download a speech model you picked and, when an update
+  address is set, to check for a newer version. Other computers reach it only after you
+  pair them with a code.
+
+  Apple checks each release for harmful software. Should Apple ever withdraw that
+  approval, macOS stops opening that release; download the newest one.
+
+
 This is a fan project, not affiliated with or endorsed by Disney or Lucasfilm.
