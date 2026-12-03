@@ -65,17 +65,9 @@ Apple silicon, macOS 14 or later.
 1. **[Download](https://github.com/chilleno/claude-droid/releases/latest)**
    `Droid-Ears-VERSION.dmg` from the newest release, open it, and drag Droid Ears onto
    Applications.
-2. **Open it.** The first time, macOS refuses, because the app is not registered with Apple.
-   This is needed once, and works with the usual setting "App Store and known developers":
-   - Press *Done* in the warning (it only closes it).
-   - Open System Settings › Privacy & Security, scroll down to the line about Droid Ears and
-     press *Open Anyway*, then confirm. The button appears only after a try to open the app,
-     and stays for about an hour.
-   - Open the app again and press *Open*.
-
-   No *Open Anyway* button? Then this, in Terminal, lets this one app through:
-   `xattr -dr com.apple.quarantine "/Applications/Droid Ears.app"`. On a Mac managed by a
-   company neither may work — its rules decide.
+2. **Open it.** The first time, macOS asks whether to open an app downloaded from the
+   internet: press *Open*. The app is signed and checked by Apple (notarized), so the usual
+   setting "App Store and known developers" lets it through.
 3. **Follow the setup window.** About two minutes: the microphone, Accessibility (for the key
    and the pasting), the speech model download, your key and name, and — if you use Claude
    Code — one button that adds the plugin to it. Then a try-out.
@@ -144,9 +136,9 @@ no microphone, only the local network.
 1. On your main Mac: *Notifications… › Other computers › Receive from other computers*,
    then *Show a code*.
 2. On the other computer: [download Droid Link](https://github.com/chilleno/claude-droid/releases/latest)
-   (`Droid-Link-VERSION.dmg`) and drag it onto Applications. The first opening goes as for
-   Droid Ears above (*Done*, then *Open Anyway*; or the `xattr` line with `Droid Link.app`),
-   and macOS asks whether it may find devices on the local network: allow it.
+   (`Droid-Link-VERSION.dmg`) and drag it onto Applications. Open it (press *Open* when
+   macOS asks about an app from the internet); macOS then asks whether it may find devices
+   on the local network: allow it.
 3. Droid Link has no window at start and no Dock icon: click its **radio-wave icon in the
    menu bar**. Choose your Mac (it is found on the network by itself), type the six digits,
    press *Pair*. In the same window, *Connect* adds the plugin to that computer's Claude
@@ -314,6 +306,11 @@ droidctl help
 
 ## Good to know
 
+- **Coming from 0.12 or older?** From 0.13.0 the apps are signed with an Apple Developer ID.
+  To macOS that is a new signer, so it asks once more for the microphone, Accessibility and
+  Bluetooth (Droid Link: the local network), and *Open at login* has to be switched on
+  again. If Accessibility is listed as on but the key does nothing, remove Droid Ears from
+  that list in System Settings › Privacy & Security › Accessibility and add it again.
 - **Coming from the old name, droid-depot?** Nothing is lost. Your data folder moves from
   `~/.droid-depot` to `~/.claude-droid` by itself (a link stays at the old place), and
   *Settings › General › Claude Code* shows each profile with the old plugin as "old version"
