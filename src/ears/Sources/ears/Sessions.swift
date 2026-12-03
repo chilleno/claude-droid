@@ -1,0 +1,429 @@
+import AppKit
+import DroidCore
+import Foundation
+import Observation
+import SwiftUI
+
+// MARK: the Claude Code sessions that run now
+
+extension SessionItem: Identifiable {
+    /// The session on its computer: two computers could, in theory, name a session alike.
+    public var key: String { computerKey + "/" + id }
+    /// Runs where a message can be typed at all (an iTerm2 tab on this Mac), busy or not.
+    var reachable: Bool { !via.isEmpty }
+}
+
+/// One thing said, as the window shows it.
+struct SaidLine: Identifiable, Equatable {
+    let id: Int
+    let fromUser: Bool
+    let text: String
+    /// The time of day; empty when the record has none.
+    let when: String
+    /// Longer than the window shows at first.
+    var long: Bool { text.count > 900 || text.split(separator: "\n", omittingEmptySubsequences: false).count > 12 }
+}
+
+/// What the Sessions window shows. The sessions and their records are read by the core.
+@Observable final class SessionsModel {
+    /// How many things said are shown of a session.
+    static let shown: UInt32 = 5
+
+    var local: [SessionItem] = []
+    var remote: [SessionItem] = []
+    /// The paired computers that send here, by name: each has its place in the list even
+    /// while it reports nothing.
+    var computers: [String] = []
+    var selected: String?
+    var lines: [SaidLine] = []
+    /// The lines shown in full.
+    var expanded: Set<Int> = []
+    var draft = ""
+    var sending = false
+    /// The last thing that happened: "Sent", or why it could not be.
+    var status = ""
+    /// A message is being dictated: its words so far, and how loud.
+    var speaking = false
+    var live = ""
+    let meter = LevelMeter()
+    /// False until the first look came back.
+    var loaded = false
+
+    @ObservationIgnored var onSend: (SessionItem, String) -> Void = { _, _ in }
+    @ObservationIgnored var onSpeak: () -> Void = {}
+    @ObservationIgnored var onPick: () -> Void = {}
+
+    @ObservationIgnored private let clock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+    @ObservationIgnored private let stamp: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    var all: [SessionItem] { local + remote }
+    var picked: SessionItem? { all.first { $0.key == selected } }
+
+    /// The other computers' sessions, one group per computer; a paired computer that
+    /// reports nothing has an empty group.
+    var groups: [(computer: String, sessions: [SessionItem])] {
+        var names = computers
+        for session in remote where !names.contains(session.computer) { names.append(session.computer) }
+        return names.map { name in (name, remote.filter { $0.computer == name }) }
+    }
+
+    func take(local: [SessionItem], remote: [SessionItem], computers: [String]) {
+        if self.local != local { self.local = local }
+        if self.remote != remote { self.remote = remote }
+        if self.computers != computers { self.computers = computers }
+        loaded = true
+        if selected == nil || picked == nil { selected = all.first?.key; onPick() }
+    }
+
+    func take(lines said: [SessionLine], of key: String) {
+        guard key == selected else { return }
+        let shown = said.enumerated().map { index, line in
+            SaidLine(id: index, fromUser: line.fromUser, text: line.text,
+                     when: stamp.date(from: line.at).map(clock.string(from:)) ?? "")
+        }
+        if shown != lines {
+            // Other words: what was opened in full belongs to the old ones.
+            if shown.map(\.text) != lines.map(\.text) { expanded = [] }
+            lines = shown
+        }
+    }
+
+    func pick(_ key: String?) {
+        // A click on a line that is no session (a computer's name) picks nothing new.
+        guard let key, key != selected, all.contains(where: { $0.key == key }) else { return }
+        selected = key
+        lines = []
+        expanded = []
+        status = ""
+        onPick()
+    }
+}
+
+struct SessionsView: View {
+    @Bindable var model: SessionsModel
+    @FocusState private var writing: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            list.frame(width: 300)
+            Divider()
+            detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(minWidth: 720, minHeight: 420)
+    }
+
+    // MARK: the list
+
+    private var list: some View {
+        List(selection: Binding(get: { model.selected }, set: { model.pick($0) })) {
+            Section("On this Mac") {
+                if model.local.isEmpty {
+                    Text(model.loaded ? "No Claude Code session is running." : "Looking…")
+                        .font(Theme.note).foregroundStyle(.secondary)
+                }
+                ForEach(model.local) { row($0).tag($0.key) }
+            }
+            Section("On other computers") {
+                if model.groups.isEmpty {
+                    Text("None. A Mac running Droid Link and paired with this one (Settings › Notifications) shows its sessions here.")
+                        .font(Theme.note).foregroundStyle(.secondary)
+                }
+                ForEach(model.groups, id: \.computer) { group in
+                    Label(group.computer, systemImage: "desktopcomputer").font(Theme.label).foregroundStyle(.secondary)
+                        .selectionDisabled()
+                    if group.sessions.isEmpty {
+                        Text("No sessions reported")
+                            .font(Theme.tiny).foregroundStyle(.secondary)
+                            .help("It needs a Droid Link newer than 0.12, running, and a Claude Code session there.")
+                            .selectionDisabled()
+                    }
+                    ForEach(group.sessions) { row($0).tag($0.key) }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
+    private func row(_ session: SessionItem) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Circle().fill(session.status == "idle" ? Theme.connected : Theme.accent).frame(width: 8, height: 8)
+                .help(session.status == "idle" ? "Idle" : session.status == "busy" ? "Working" : session.status)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.title).font(Theme.rowTitle).lineLimit(1)
+                if !session.line.isEmpty { Text(session.line).font(Theme.tiny).foregroundStyle(.secondary).lineLimit(1) }
+                if !session.reachable {
+                    Text(session.place == "app" ? "Claude app · view only" : session.computerKey.isEmpty ? "another terminal · view only" : "view only")
+                        .font(Theme.tiny).foregroundStyle(.tertiary)
+                }
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    // MARK: the picked session
+
+    @ViewBuilder private var detail: some View {
+        if let session = model.picked {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(session.title).font(Theme.rowTitle)
+                    Text(([session.computer, session.line].filter { !$0.isEmpty } + [session.status == "idle" ? "idle" : session.status == "busy" ? "working" : session.status])
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(Theme.tiny).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                Divider()
+                said(session)
+                Divider()
+                composer(session)
+            }
+        } else {
+            ContentUnavailableView("No session picked", systemImage: "bubble.left.and.bubble.right",
+                                   description: Text("Pick a session to see what was last said in it."))
+        }
+    }
+
+    @ViewBuilder private func said(_ session: SessionItem) -> some View {
+        if model.lines.isEmpty {
+            ContentUnavailableView(session.computerKey.isEmpty ? "Nothing said yet" : "Waiting for \(session.computer)",
+                                   systemImage: "text.bubble",
+                                   description: Text(session.computerKey.isEmpty
+                                        ? "This session's record holds no messages yet."
+                                        : "It tells what was last said while this window is open; that can take a few seconds."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("The last \(model.lines.count) messages").font(Theme.tiny).foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        ForEach(model.lines) { line in bubble(line).id(line.id) }
+                    }
+                    .padding(16)
+                }
+                .onChange(of: model.lines) { if let last = model.lines.last { scroll.scrollTo(last.id, anchor: .bottom) } }
+                .onAppear { if let last = model.lines.last { scroll.scrollTo(last.id, anchor: .bottom) } }
+            }
+        }
+    }
+
+    private func bubble(_ line: SaidLine) -> some View {
+        let open = model.expanded.contains(line.id)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(line.fromUser ? "You" : "Claude").font(Theme.hint)
+                Text(line.when).font(Theme.tiny).foregroundStyle(.secondary)
+                Spacer()
+                if line.long {
+                    Button(open ? "Show less" : "Show all") {
+                        if open { model.expanded.remove(line.id) } else { model.expanded.insert(line.id) }
+                    }
+                    .buttonStyle(.link).font(Theme.tiny)
+                }
+            }
+            Text(line.text)
+                .font(Theme.words)
+                .lineLimit(open ? nil : 12)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(10)
+        .background(line.fromUser ? Theme.saidByUser : Theme.saidByClaude, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    // MARK: a message for it
+
+    @ViewBuilder private func composer(_ session: SessionItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if session.reachable {
+                HStack(alignment: .bottom, spacing: 8) {
+                    if model.speaking {
+                        HStack(spacing: 10) {
+                            LevelBarsView(meter: model.meter)
+                            Text(model.live.isEmpty ? "Listening…" : model.live).font(Theme.words)
+                                .foregroundStyle(model.live.isEmpty ? .secondary : .primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.vertical, 4)
+                    } else {
+                        TextField("A message for this session", text: $model.draft, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                            .lineLimit(1...6)
+                            .focused($writing)
+                            .onSubmit { send(session) }
+                    }
+                    Button { model.onSpeak() } label: {
+                        Image(systemName: model.speaking ? "stop.circle.fill" : "mic")
+                    }
+                    .help(model.speaking ? "Stop: the words go into the message" : "Dictate the message")
+                    Button("Send") { send(session) }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!session.canSend || model.sending || model.speaking
+                                  || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                Text(!model.status.isEmpty ? model.status
+                     : !session.canSend ? session.note
+                     : session.via == "channel" ? "Send hands the message to this session through the plugin's channel. Nothing is typed."
+                     : "Send types the message into this session's iTerm2 tab and presses Return.")
+                    .font(Theme.tiny).foregroundStyle(.secondary)
+            } else {
+                Label(session.note, systemImage: "eye").font(Theme.note).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    private func send(_ session: SessionItem) {
+        guard session.canSend, !model.sending, !model.speaking else { return }
+        let text = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { model.onSend(session, text) }
+    }
+}
+
+/// The window: the running sessions, what was last said in the picked one, and a message
+/// for it. It looks again every few seconds while it is open, never while it is closed.
+final class SessionsWindow: NSObject, NSWindowDelegate {
+    let model = SessionsModel()
+    private let window: NSWindow
+    private unowned let ears: Ears
+    private var timer: Timer?
+    /// One look at a time; the looks run off the main thread (they ask `ps` and read files).
+    private var looking = false
+    private let work = DispatchQueue(label: "sessions", qos: .utility)
+
+    init(ears: Ears) {
+        self.ears = ears
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640),
+                          styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                          backing: .buffered, defer: true)
+        super.init()
+        window.title = "Claude sessions"
+        window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 720, height: 420)
+        window.contentViewController = NSHostingController(rootView: SessionsView(model: model))
+        window.setContentSize(NSSize(width: 960, height: 640))
+        window.center()
+        window.delegate = self
+        model.onPick = { [unowned self] in look() }
+        model.onSpeak = { [unowned self] in speak() }
+        model.onSend = { [unowned self] session, text in send(session, text) }
+    }
+
+    func show() {
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        look()
+        if timer == nil {
+            let every = Timer(timeInterval: 3, repeats: true) { [weak self] _ in self?.look() }
+            RunLoop.main.add(every, forMode: .common)
+            timer = every
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        timer?.invalidate()
+        timer = nil
+        stopSpeaking()
+    }
+
+    /// Read the sessions and the picked one's last messages, and show them.
+    private func look() {
+        guard !looking else { return }
+        looking = true
+        let picked = model.picked
+        work.async { [weak self] in
+            let local = sessionsLocal()
+            let remote = sessionsRemote(now: Date().timeIntervalSince1970)
+            let computers = remotePeers().filter { !$0.receiver }.map(\.name)
+            let lines = picked.map { sessionLines(session: $0, count: SessionsModel.shown) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.looking = false
+                self.model.take(local: local, remote: remote, computers: computers)
+                if let picked, let lines { self.model.take(lines: lines, of: picked.key) }
+                // Another one was picked meanwhile (or the first one just now): look at it.
+                if self.model.picked?.key != picked?.key { self.look() }
+            }
+        }
+    }
+
+    private func send(_ session: SessionItem, _ text: String) {
+        model.sending = true
+        model.status = "Sending…"
+        work.async { [weak self] in
+            let problem = sessionSend(id: session.id, text: text)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.model.sending = false
+                if problem.isEmpty {
+                    print("SESSIONS: a message was sent to \(session.title) (\(session.via))")
+                    self.model.draft = ""
+                    self.model.status = "Sent to \(session.title)."
+                    // Claude Code writes it into the record a moment later.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.look() }
+                } else {
+                    self.model.status = "Not sent. " + problem
+                }
+            }
+        }
+    }
+
+    // MARK: a dictated message
+
+    /// Start a recording whose words go into the message instead of being pasted; a second
+    /// press stops it. The words are only put into the field: Send is still the user's.
+    private func speak() {
+        if model.speaking { ears.toggleFromMenu(); return }
+        guard ears.phase == .idle, ears.capture == nil else {
+            model.status = "The microphone is in use for something else right now."
+            return
+        }
+        model.live = ""
+        model.status = ""
+        model.speaking = true
+        ears.onAskLevel = { [weak self] level in self?.model.meter.push(level) }
+        ears.onAskWords = { [weak self] text, dim in
+            guard let self, self.model.speaking else { return false }
+            if !dim { self.model.live = text }
+            return true
+        }
+        ears.capture = { [weak self] text in
+            guard let self else { return false }
+            let heard = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !heard.isEmpty { self.model.draft = self.model.draft.isEmpty ? heard : self.model.draft + " " + heard }
+            DispatchQueue.main.async { self.stopSpeaking(recordingOver: true) }
+            return true
+        }
+        ears.toggleFromMenu()
+    }
+
+    /// The dictation is over. When the window closes while the recording still runs, the
+    /// recording is ended and its words are thrown away — never pasted somewhere.
+    private func stopSpeaking(recordingOver: Bool = false) {
+        guard model.speaking else { return }
+        model.speaking = false
+        model.live = ""
+        ears.onAskLevel = nil
+        ears.onAskWords = nil
+        if recordingOver || ears.phase == .idle {
+            ears.capture = nil
+        } else {
+            ears.capture = { [weak ears] _ in
+                DispatchQueue.main.async { ears?.capture = nil }
+                return true
+            }
+            if ears.phase == .recording { ears.toggleFromMenu() }
+        }
+    }
+}

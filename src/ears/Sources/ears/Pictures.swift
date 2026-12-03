@@ -258,6 +258,38 @@ private struct NotchOnScreen: View {
         model.reload()
         return draw(HistoryView(model: model), width: 640, height: 420, dark: false)
     }
+    func sessions(_ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
+        func item(_ id: String, _ title: String, _ line: String, status: String = "idle", place: String = "iterm",
+                  key: String = "", computer: String = "", via: String = "iterm", note: String = "") -> SessionItem {
+            SessionItem(id: id, computerKey: key, computer: computer, title: title, line: line, status: status, place: place,
+                        via: via, canSend: note.isEmpty, note: note, transcript: "")
+        }
+        let model = SessionsModel()
+        model.take(local: [
+            item("a", "Checkout page", "shop · feature/login · Opus 5.5"),
+            item("b", "drvservice-51", "drvservice · main · Fable 5.2 · personal", status: "busy",
+                 note: "Claude is working there. A message can be sent when it is idle."),
+            item("c", "Game controller support", "claude-droid · main · Opus 5.5", place: "app", via: "",
+                 note: "Runs in the Claude app, without this plugin's channel. View only: nothing can be typed there."),
+        ], remote: [
+            item("d", "Render farm scripts", "render · main · Sonnet 5.5", status: "busy", key: "ab12", computer: "Mac mini", via: "",
+                 note: "On Mac mini. View only: messages cannot be sent to another computer yet."),
+        ], computers: ["Mac mini", "Studio"])
+        let stamp = ISO8601DateFormatter()
+        stamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        func at(_ minute: Int) -> String { stamp.string(from: Date(timeIntervalSince1970: exampleDate(29, 11, minute))) }
+        let said = [
+            SessionLine(fromUser: true, text: "The login button does nothing on the checkout page. Can you look?", at: at(2)),
+            SessionLine(fromUser: false, text: "I'll look at the button's handler first.", at: at(2)),
+            SessionLine(fromUser: false, text: "Found it. The handler was attached before the form was drawn, so it never ran.\n\nWhat I changed:\n" + (1...14).map { "- step \($0) of the fix, in one line" }.joined(separator: "\n"), at: at(6)),
+            SessionLine(fromUser: true, text: "Good. Run the tests too.", at: at(7)),
+            SessionLine(fromUser: false, text: "All 48 tests pass. The button now opens the login sheet.", at: at(9)),
+        ]
+        model.take(lines: said, of: "/a")
+        change(model)
+        if model.selected != "/a" { model.lines = [] }
+        return draw(SessionsView(model: model), width: 900, height: 620, dark: false)
+    }
     return [
         ("box-listening", { draw(BoxOnGlass(model: exampleBox {
             $0.text = "Listening…"; $0.dim = true; $0.height = 70
@@ -336,6 +368,13 @@ private struct NotchOnScreen: View {
         ("history-search", { history("droid") }),
         ("history-nothing-found", { history("zebra") }),
         ("history-empty", { history("", empty: true) }),
+        ("sessions", { sessions { $0.draft = "Also check it on the phone layout." } }),
+        ("sessions-dictating", { sessions {
+            $0.speaking = true; $0.live = "Also check it on the phone"
+            for level in [0.02, 0.05, 0.03, 0.06, 0.01] { $0.meter.push(level) }
+        } }),
+        ("sessions-view-only", { sessions { $0.pick("/c") } }),
+        ("sessions-other-computer", { sessions { $0.pick("ab12/d") } }),
         ("droid-service-off", { droid(exampleControls(.off)) }),
         ("droid-looking", { droid(exampleControls(.looking)) }),
         ("droid-bluetooth-off", { droid(exampleControls(.bluetoothOff)) }),

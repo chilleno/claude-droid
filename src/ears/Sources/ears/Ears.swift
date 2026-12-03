@@ -32,6 +32,7 @@ final class Ears {
     var quietToken = 0
     var menuBar: MenuBar?
     var historyWindow: HistoryWindow?
+    lazy var sessionsWindow = SessionsWindow(ears: self)
     /// The first-run setup window, and what it needs from the ears while it is open.
     var setup: SetupWindow?
     var settingsWindow: SettingsWindow?

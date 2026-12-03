@@ -146,6 +146,24 @@ fn talk(stream: TcpStream, shared: &Shared) -> io::Result<()> {
             entry.session.computer = computer;
             queue_notice(&shared.home, &entry)
         }
+        Message::Sessions { sessions } => {
+            if crate::settings::Settings::new(shared.home.join("config")).get_or("remote_receive", "off") != "on" {
+                return channel.send(&Message::Refused { reason: "receiving from other computers is switched off".into() });
+            }
+            // Its sessions, for the Sessions window; and, while that window is open, what
+            // was last said in each. Only kept and shown: nothing is typed anywhere.
+            let key = hex(&channel.their_key);
+            crate::sessions::store_report(&shared.home, &key, &computer, sessions, now())?;
+            let on = crate::sessions::watched(&shared.home);
+            channel.send(&Message::Watching { on })?;
+            while on {
+                match channel.recv() {
+                    Ok(Message::SessionLines { id, lines }) => { let _ = crate::sessions::store_lines(&shared.home, &key, &id, &lines); }
+                    _ => break,
+                }
+            }
+            Ok(())
+        }
         Message::Ping => channel.send(&Message::Pong),
         _ => Ok(()),
     }

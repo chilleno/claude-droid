@@ -898,6 +898,27 @@ RustBuffer uniffi_droid_core_fn_func_remote_peers(RustCallStatus *_Nonnull out_s
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSION_LINES
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSION_LINES
+RustBuffer uniffi_droid_core_fn_func_session_lines(RustBuffer session, uint32_t count, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSION_SEND
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSION_SEND
+RustBuffer uniffi_droid_core_fn_func_session_send(RustBuffer id, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSIONS_LOCAL
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSIONS_LOCAL
+RustBuffer uniffi_droid_core_fn_func_sessions_local(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSIONS_REMOTE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSIONS_REMOTE
+RustBuffer uniffi_droid_core_fn_func_sessions_remote(double now, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SETTING_SWITCHES
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SETTING_SWITCHES
 RustBuffer uniffi_droid_core_fn_func_setting_switches(RustCallStatus *_Nonnull out_status
@@ -1324,6 +1345,30 @@ uint16_t uniffi_droid_core_checksum_func_remote_peer_set(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_PEERS
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_REMOTE_PEERS
 uint16_t uniffi_droid_core_checksum_func_remote_peers(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_SESSION_LINES
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_SESSION_LINES
+uint16_t uniffi_droid_core_checksum_func_session_lines(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_SESSION_SEND
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_SESSION_SEND
+uint16_t uniffi_droid_core_checksum_func_session_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_SESSIONS_LOCAL
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_SESSIONS_LOCAL
+uint16_t uniffi_droid_core_checksum_func_sessions_local(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_SESSIONS_REMOTE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_SESSIONS_REMOTE
+uint16_t uniffi_droid_core_checksum_func_sessions_remote(void
     
 );
 #endif

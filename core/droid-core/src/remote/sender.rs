@@ -135,6 +135,27 @@ pub fn notice(home: &Path, peer: &Peer, my_name: &str, entry: &MacQueued) -> io:
     channel.send(&Message::React { entry: entry.clone() })
 }
 
+/// Tell the receiver which sessions run here. While its Sessions window is open (it says
+/// so), what was last said in each follows, asked of `lines` one session at a time. Answers
+/// whether the window is open; gives up after about a second on a receiver that is not there
+/// (or is too old to know about sessions).
+pub fn report(home: &Path, peer: &Peer, my_name: &str, sessions: &[crate::sessions::Session],
+              lines: impl Fn(&crate::sessions::Session) -> Vec<crate::sessions::Line>) -> io::Result<bool> {
+    let mut channel = open(home, peer, my_name, Duration::from_millis(600))?;
+    let told: Vec<_> = sessions.iter().take(crate::sessions::MOST_SESSIONS).map(crate::sessions::for_report).collect();
+    channel.send(&Message::Sessions { sessions: told })?;
+    let _ = channel.stream().set_read_timeout(Some(Duration::from_secs(2)));
+    let on = matches!(channel.recv()?, Message::Watching { on: true });
+    if on {
+        for session in sessions.iter().take(crate::sessions::MOST_SESSIONS) {
+            // Well inside one frame, with room for the encryption around it.
+            let lines = crate::sessions::fitted(&lines(session), 48_000);
+            channel.send(&Message::SessionLines { id: session.id.clone(), lines })?;
+        }
+    }
+    Ok(on)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

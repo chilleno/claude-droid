@@ -4514,6 +4514,167 @@ public func FfiConverterTypeReplacementRule_lift(_ buf: RustBuffer) throws -> Re
 
 
 /**
+ * One running Claude Code session, as the Sessions window lists it.
+ */
+public struct SessionItem: Equatable, Hashable {
+    /**
+     * Claude Code's id of the session.
+     */
+    public var id: String
+    /**
+     * The computer it runs on, by its key; empty for this one.
+     */
+    public var computerKey: String
+    /**
+     * That computer's name; empty for this one.
+     */
+    public var computer: String
+    /**
+     * Its name in Claude; the folder when it has none.
+     */
+    public var title: String
+    /**
+     * "shop · feature/login · Opus 5.5 · personal"
+     */
+    public var line: String
+    /**
+     * "idle", "busy", …
+     */
+    public var status: String
+    /**
+     * "iterm", "terminal", "app".
+     */
+    public var place: String
+    /**
+     * How a message reaches it: "channel" (handed to the plugin's channel, nothing typed),
+     * "iterm" (typed into its tab), or empty (view only).
+     */
+    public var via: String
+    /**
+     * A message can be sent to it right now.
+     */
+    public var canSend: Bool
+    /**
+     * Why not, in a sentence; empty when it can.
+     */
+    public var note: String
+    /**
+     * Where its record is (this computer's sessions only).
+     */
+    public var transcript: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Claude Code's id of the session.
+         */id: String, 
+        /**
+         * The computer it runs on, by its key; empty for this one.
+         */computerKey: String, 
+        /**
+         * That computer's name; empty for this one.
+         */computer: String, 
+        /**
+         * Its name in Claude; the folder when it has none.
+         */title: String, 
+        /**
+         * "shop · feature/login · Opus 5.5 · personal"
+         */line: String, 
+        /**
+         * "idle", "busy", …
+         */status: String, 
+        /**
+         * "iterm", "terminal", "app".
+         */place: String, 
+        /**
+         * How a message reaches it: "channel" (handed to the plugin's channel, nothing typed),
+         * "iterm" (typed into its tab), or empty (view only).
+         */via: String, 
+        /**
+         * A message can be sent to it right now.
+         */canSend: Bool, 
+        /**
+         * Why not, in a sentence; empty when it can.
+         */note: String, 
+        /**
+         * Where its record is (this computer's sessions only).
+         */transcript: String) {
+        self.id = id
+        self.computerKey = computerKey
+        self.computer = computer
+        self.title = title
+        self.line = line
+        self.status = status
+        self.place = place
+        self.via = via
+        self.canSend = canSend
+        self.note = note
+        self.transcript = transcript
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SessionItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSessionItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SessionItem {
+        return
+            try SessionItem(
+                id: FfiConverterString.read(from: &buf), 
+                computerKey: FfiConverterString.read(from: &buf), 
+                computer: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                line: FfiConverterString.read(from: &buf), 
+                status: FfiConverterString.read(from: &buf), 
+                place: FfiConverterString.read(from: &buf), 
+                via: FfiConverterString.read(from: &buf), 
+                canSend: FfiConverterBool.read(from: &buf), 
+                note: FfiConverterString.read(from: &buf), 
+                transcript: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SessionItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.computerKey, into: &buf)
+        FfiConverterString.write(value.computer, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.line, into: &buf)
+        FfiConverterString.write(value.status, into: &buf)
+        FfiConverterString.write(value.place, into: &buf)
+        FfiConverterString.write(value.via, into: &buf)
+        FfiConverterBool.write(value.canSend, into: &buf)
+        FfiConverterString.write(value.note, into: &buf)
+        FfiConverterString.write(value.transcript, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSessionItem_lift(_ buf: RustBuffer) throws -> SessionItem {
+    return try FfiConverterTypeSessionItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSessionItem_lower(_ value: SessionItem) -> RustBuffer {
+    return FfiConverterTypeSessionItem.lower(value)
+}
+
+
+/**
  * Which Claude Code session something comes from.
  */
 public struct SessionLabel: Equatable, Hashable {
@@ -4593,6 +4754,73 @@ public func FfiConverterTypeSessionLabel_lift(_ buf: RustBuffer) throws -> Sessi
 #endif
 @Sendable public func FfiConverterTypeSessionLabel_lower(_ value: SessionLabel) -> RustBuffer {
     return FfiConverterTypeSessionLabel.lower(value)
+}
+
+
+/**
+ * One thing said in a session.
+ */
+public struct SessionLine: Equatable, Hashable {
+    public var fromUser: Bool
+    public var text: String
+    /**
+     * "2026-12-03T10:15:00.000Z", or empty.
+     */
+    public var at: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fromUser: Bool, text: String, 
+        /**
+         * "2026-12-03T10:15:00.000Z", or empty.
+         */at: String) {
+        self.fromUser = fromUser
+        self.text = text
+        self.at = at
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SessionLine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSessionLine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SessionLine {
+        return
+            try SessionLine(
+                fromUser: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                at: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SessionLine, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.fromUser, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterString.write(value.at, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSessionLine_lift(_ buf: RustBuffer) throws -> SessionLine {
+    return try FfiConverterTypeSessionLine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSessionLine_lower(_ value: SessionLine) -> RustBuffer {
+    return FfiConverterTypeSessionLine.lower(value)
 }
 
 
@@ -6141,6 +6369,56 @@ fileprivate struct FfiConverterSequenceTypeReplacementRule: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSessionItem: FfiConverterRustBuffer {
+    typealias SwiftType = [SessionItem]
+
+    public static func write(_ value: [SessionItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSessionItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SessionItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SessionItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSessionItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSessionLine: FfiConverterRustBuffer {
+    typealias SwiftType = [SessionLine]
+
+    public static func write(_ value: [SessionLine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSessionLine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SessionLine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SessionLine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSessionLine.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSettingSwitch: FfiConverterRustBuffer {
     typealias SwiftType = [SettingSwitch]
 
@@ -6526,6 +6804,55 @@ public func remotePeers() -> [RemotePeer]  {
 })
 }
 /**
+ * The last `count` things said in a session, oldest first.
+ */
+public func sessionLines(session: SessionItem, count: UInt32) -> [SessionLine]  {
+    return try!  FfiConverterSequenceTypeSessionLine.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_session_lines(
+        FfiConverterTypeSessionItem_lower(session),
+        FfiConverterUInt32.lower(count),uniffiCallStatus
+    )
+})
+}
+/**
+ * Send a message to a session of this Mac: through its channel, else typed into its iTerm2 tab with Enter. Answers "" when it was typed,
+ * else what stood in the way. Not for the main thread.
+ */
+public func sessionSend(id: String, text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_session_send(
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Claude Code sessions running on this Mac, the one heard from last first. Not for the
+ * main thread: it asks `ps`.
+ */
+public func sessionsLocal() -> [SessionItem]  {
+    return try!  FfiConverterSequenceTypeSessionItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_sessions_local(uniffiCallStatus
+    )
+})
+}
+/**
+ * The sessions other computers told of through Droid Link, by computer. Calling this says
+ * "the Sessions window is open": while it is called every few seconds, those computers also
+ * tell what was last said.
+ */
+public func sessionsRemote(now: Double) -> [SessionItem]  {
+    return try!  FfiConverterSequenceTypeSessionItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_sessions_remote(
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
  * Every on / off setting `droidctl config` knows.
  */
 public func settingSwitches() -> [SettingSwitch]  {
@@ -6682,6 +7009,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_remote_peers() != 29889) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_session_lines() != 56260) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_session_send() != 62049) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_sessions_local() != 33780) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_sessions_remote() != 51624) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_setting_switches() != 27233) {

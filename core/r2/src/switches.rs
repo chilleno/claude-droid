@@ -109,6 +109,8 @@ pub fn run(args: &[String]) -> bool {
         // r2 channel   this plugin's Claude Code channel (an MCP server on standard input/output)
         "channel" => crate::channel::run(),
         "remote" => remote(&args[1..]),
+        // r2 sessions [ID]   the Claude Code sessions running here; with an id, what was last said
+        "sessions" => sessions(argument(1)),
         "config" => config(&args[1..]),
         _ => return false,
     }
@@ -135,6 +137,28 @@ fn settle_relayed(name: &str, input: Option<&serde_json::Value>) {
     };
     for id in relay::settled(&dir, claude, &tool, &detail) {
         note_ask(if tool == "AskUserQuestion" { "question" } else { "permission" }, &format!("settled in the terminal, taken from the notch ({id})"));
+    }
+}
+
+/// `r2 sessions [ID]`: what the app's Sessions window lists, and reads of one session.
+/// Only looks; a message is sent from the window.
+fn sessions(id: &str) {
+    use droid_core::sessions;
+    let user_home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let running = sessions::local(&user_home, &home().join("asks"), sessions::ps_procs);
+    if id.is_empty() {
+        if running.is_empty() { println!("no Claude Code session is running") }
+        let asks = droid_core::asks::pending(&home().join("asks"));
+        for s in &running {
+            let title = if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() };
+            println!("{}  {}  {}  {}  [{}]\n    {}", s.id, s.status, s.place, title, s.info.line(),
+                     sessions::why_not(s, &asks).unwrap_or_else(|| format!("a message can be sent from Droid Ears > Claude sessions ({})", if s.channel { "through the channel" } else { "typed into iTerm2" })));
+        }
+        return;
+    }
+    let Some(session) = running.iter().find(|s| s.id == id) else { println!("no running session with that id (droidctl sessions)"); std::process::exit(1) };
+    for line in sessions::recent(&session.transcript, 5) {
+        println!("--- {} {}\n{}", if line.user { "you" } else { "claude" }, line.at, line.text);
     }
 }
 

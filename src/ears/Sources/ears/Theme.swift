@@ -51,6 +51,9 @@ enum Theme {
     /// The dark panel Droid Controls is drawn on.
     static let panel = Color(red: 0.09, green: 0.10, blue: 0.12)
     static let panelNS = NSColor(red: 0.09, green: 0.10, blue: 0.12, alpha: 1)
+    /// The Sessions window: what the user said, and what Claude said.
+    static let saidByUser = Color.accentColor.opacity(0.14)
+    static let saidByClaude = Color.primary.opacity(0.06)
     /// The droid that looks out of the top of the screen, and the shape it comes out of.
     static let notch = Color.black
     static let notchNS = NSColor.black

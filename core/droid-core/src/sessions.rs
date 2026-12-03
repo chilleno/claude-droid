@@ -1,0 +1,640 @@
+//! The Claude Code sessions that run right now, for the app's Sessions window: which ones
+//! there are, what was last said in each, and a message typed into one.
+//!
+//! Claude Code keeps a small record of every running session in its config folder
+//! (`sessions/PID.json`: the session's id, folder, name and whether it is idle or busy); the
+//! conversation itself is the session's record in `projects/`. Both are only read. A message
+//! can be typed into a session only where an answer at the notch can be: an iTerm2 tab,
+//! found by its terminal device. Everything else — another terminal, the Claude app,
+//! another computer — can be looked at, not written to.
+//!
+//! Sessions of other computers arrive through Droid Link (`remote`), as reports kept in
+//! `sessions-remote/` of the data folder; a report that is not renewed goes stale.
+
+use crate::asks::Ask;
+use crate::session::{model_name, profile_name, SessionInfo};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+/// One running session.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Session {
+    /// Claude Code's own id of the session.
+    pub id: String,
+    #[serde(default)]
+    pub pid: u32,
+    #[serde(default)]
+    pub info: SessionInfo,
+    /// "idle", "busy", or whatever else Claude Code says.
+    #[serde(default)]
+    pub status: String,
+    /// Where it runs: "iterm" (can be typed into), "terminal" (another terminal), "app"
+    /// (the Claude app, or a program driving Claude Code).
+    #[serde(default)]
+    pub place: String,
+    #[serde(default)]
+    pub tty: String,
+    /// The session's record. Not sent to other computers.
+    #[serde(default)]
+    pub transcript: String,
+    /// Seconds since 1970 of its last sign of life.
+    #[serde(default)]
+    pub updated: f64,
+    /// It was started with this plugin's channel and the channel runs: a message can be
+    /// handed to it there, with nothing typed.
+    #[serde(default)]
+    pub channel: bool,
+}
+
+/// One thing said in a session.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Line {
+    /// Said by the user; otherwise by Claude.
+    pub user: bool,
+    pub text: String,
+    /// When, as the record has it ("2026-12-03T10:15:00.000Z"); may be empty.
+    #[serde(default)]
+    pub at: String,
+}
+
+/// What `ps` knows of a process.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Proc {
+    /// "/dev/ttys003", or empty.
+    pub tty: String,
+    pub args: String,
+    pub term_program: Option<String>,
+    pub lc_terminal: Option<String>,
+}
+
+fn variable(environment: &str, name: &str) -> Option<String> {
+    let start = environment.find(&format!(" {name}="))? + name.len() + 2;
+    Some(environment[start..].split(' ').next().unwrap_or("").to_string())
+}
+
+/// The processes with these pids, from `ps` (two calls for all of them). One that is gone
+/// is not in the answer.
+pub fn ps_procs(pids: &[u32]) -> HashMap<u32, Proc> {
+    let mut found = HashMap::new();
+    if pids.is_empty() { return found }
+    let list = pids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    let ps = |args: &[&str]| std::process::Command::new("/bin/ps").args(args).args(["-p", &list]).output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let split = |line: &str| -> Option<(u32, String)> {
+        let line = line.trim_start();
+        let (pid, rest) = line.split_once(' ')?;
+        Some((pid.parse().ok()?, rest.trim_start().to_string()))
+    };
+    for line in ps(&["-o", "pid=,tty=,args="]).lines() {
+        let Some((pid, rest)) = split(line) else { continue };
+        let (tty, args) = rest.split_once(' ').unwrap_or((&rest, ""));
+        let tty = if tty.starts_with("ttys") && tty[4..].chars().all(|c| c.is_ascii_digit()) { format!("/dev/{tty}") } else { String::new() };
+        found.insert(pid, Proc { tty, args: args.trim().to_string(), ..Default::default() });
+    }
+    // With its environment: what the terminal put there says which terminal it is.
+    for line in ps(&["eww", "-o", "pid=,command="]).lines() {
+        let Some((pid, rest)) = split(line) else { continue };
+        if let Some(process) = found.get_mut(&pid) {
+            process.term_program = variable(&rest, "TERM_PROGRAM");
+            process.lc_terminal = variable(&rest, "LC_TERMINAL");
+        }
+    }
+    found
+}
+
+/// Claude Code's config folders in this home: `.claude`, and every `.claude-NAME` (a
+/// profile) that keeps sessions.
+pub fn config_dirs(home: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(home).into_iter().flatten().flatten()
+        .filter(|entry| { let name = entry.file_name().to_string_lossy().into_owned(); name == ".claude" || name.starts_with(".claude-") })
+        .map(|entry| entry.path())
+        .filter(|path| path.join("sessions").is_dir())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+fn tail(path: &str, bytes: u64) -> String {
+    let Ok(mut file) = std::fs::File::open(path) else { return String::new() };
+    let length = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let _ = file.seek(SeekFrom::Start(length.saturating_sub(bytes)));
+    let mut raw = Vec::new();
+    let _ = file.read_to_end(&mut raw);
+    String::from_utf8_lossy(&raw).into_owned()
+}
+
+/// The session's record: in the folder named after where it was started, else wherever a
+/// record of that id is.
+fn transcript_of(config: &Path, cwd: &str, id: &str) -> String {
+    let projects = config.join("projects");
+    let slug: String = cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let file = format!("{id}.jsonl");
+    let direct = projects.join(slug).join(&file);
+    if direct.is_file() { return direct.to_string_lossy().into_owned() }
+    std::fs::read_dir(&projects).into_iter().flatten().flatten()
+        .map(|entry| entry.path().join(&file)).find(|path| path.is_file())
+        .map(|path| path.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// The newest model and branch the end of a record names.
+fn model_and_branch(text: &str) -> (String, String) {
+    let (mut model, mut branch) = (String::new(), String::new());
+    for line in text.lines().rev() {
+        if !model.is_empty() && !branch.is_empty() { break }
+        // Only the lines that can say either are read as JSON.
+        if !line.contains("\"gitBranch\"") && !line.contains("\"model\"") { continue }
+        let Ok(entry) = serde_json::from_str::<Value>(line) else { continue };
+        if model.is_empty() && entry["type"] == "assistant" {
+            if let Some(id) = entry["message"]["model"].as_str().filter(|m| !m.is_empty() && !m.starts_with('<')) { model = model_name(id) }
+        }
+        if branch.is_empty() {
+            if let Some(b) = entry["gitBranch"].as_str().filter(|b| !b.is_empty() && *b != "HEAD") { branch = b.to_string() }
+        }
+    }
+    (model, branch)
+}
+
+fn safe(id: &str) -> bool { !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') }
+
+/// Every Claude Code session running on this computer, the one heard from last first.
+/// `procs` answers what runs under the given pids (`ps_procs`).
+/// `asks_dir`: where the channels of this computer leave their marks.
+pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32, Proc>) -> Vec<Session> {
+    let home_text = home.to_string_lossy().into_owned();
+    let mut records: Vec<(PathBuf, Value)> = vec![];
+    for config in config_dirs(home) {
+        for entry in std::fs::read_dir(config.join("sessions")).into_iter().flatten().flatten() {
+            if entry.path().extension().is_none_or(|e| e != "json") { continue }
+            let Ok(text) = std::fs::read_to_string(entry.path()) else { continue };
+            if let Ok(record) = serde_json::from_str::<Value>(&text) { records.push((config.clone(), record)) }
+        }
+    }
+    let pids: Vec<u32> = records.iter().filter_map(|(_, r)| r["pid"].as_u64().map(|p| p as u32)).collect();
+    let running = procs(&pids);
+    let mut sessions = vec![];
+    for (config, record) in records {
+        let (Some(pid), Some(id)) = (record["pid"].as_u64().map(|p| p as u32), record["sessionId"].as_str()) else { continue };
+        // The record of a session that ended without tidying up stays; its pid may by now
+        // be another program's.
+        let Some(process) = running.get(&pid).filter(|p| crate::relay::is_claude(&p.args)) else { continue };
+        if !safe(id) || sessions.iter().any(|s: &Session| s.id == id) { continue }
+        let cwd = record["cwd"].as_str().unwrap_or("").to_string();
+        let by_an_app = record["entrypoint"].as_str().is_some_and(|e| e != "cli")
+            || crate::relay::driven_by_an_app(process.term_program.as_deref(), &process.args);
+        let iterm = crate::typing::terminal(process.term_program.as_deref(), process.lc_terminal.as_deref()).is_some();
+        let place = if by_an_app { "app" } else if iterm && !process.tty.is_empty() { "iterm" } else { "terminal" };
+        let transcript = transcript_of(&config, &cwd, id);
+        let (model, branch) = if transcript.is_empty() { Default::default() } else { model_and_branch(&tail(&transcript, 64 * 1024)) };
+        sessions.push(Session {
+            id: id.to_string(), pid,
+            info: SessionInfo { title: record["name"].as_str().unwrap_or("").to_string(), cwd, branch, model,
+                                profile: profile_name(Some(&config.to_string_lossy()), &home_text), computer: String::new() },
+            status: record["status"].as_str().unwrap_or("").to_string(),
+            place: place.to_string(), tty: process.tty.clone(), transcript,
+            updated: record["updatedAt"].as_f64().or(record["startedAt"].as_f64()).unwrap_or(0.0) / 1000.0,
+            channel: crate::relay::channel_wanted(&process.args) && crate::relay::channel_of(asks_dir, pid).is_some(),
+        });
+    }
+    sessions.sort_by(|a, b| b.updated.total_cmp(&a.updated));
+    sessions
+}
+
+/// What the user typed, or what Claude said, in one entry of a record; None for everything
+/// else (tool calls and their results, thinking, what Claude Code notes for itself).
+fn said(entry: &Value) -> Option<Line> {
+    let user = match entry["type"].as_str()? { "user" => true, "assistant" => false, _ => return None };
+    // What came through a channel (a message from the Sessions window) is the user's too,
+    // although Claude Code files it with its own notes.
+    let by_channel = user && entry["origin"]["kind"] == "channel";
+    if (entry["isMeta"] == true && !by_channel) || entry["isSidechain"] == true { return None }
+    let message = &entry["message"];
+    if !user && message["model"].as_str().is_some_and(|m| m.starts_with('<')) { return None }
+    let text = match &message["content"] {
+        Value::String(text) => text.clone(),
+        Value::Array(blocks) => {
+            if blocks.iter().any(|b| b["type"] == "tool_result") { return None }
+            blocks.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n\n")
+        }
+        _ => return None,
+    };
+    let mut text = text.trim();
+    if by_channel {
+        // Without the tag Claude Code puts around it.
+        text = text.strip_prefix("<channel").and_then(|t| t.split_once('>')).map_or(text, |(_, inside)| inside);
+        text = text.strip_suffix("</channel>").unwrap_or(text).trim();
+    }
+    // A user entry that starts with a tag is Claude Code's own (a command, a reminder).
+    if text.is_empty() || (user && (text.starts_with('<') || text.starts_with("[Request interrupted"))) { return None }
+    Some(Line { user, text: text.to_string(), at: entry["timestamp"].as_str().unwrap_or("").to_string() })
+}
+
+/// The last `count` things said, oldest first, from the text of a record's end.
+pub fn recent_in(text: &str, count: usize) -> Vec<Line> {
+    let mut lines = vec![];
+    for line in text.lines().rev() {
+        if lines.len() >= count { break }
+        if !line.contains("\"type\":\"user\"") && !line.contains("\"type\":\"assistant\"") { continue }
+        if let Some(line) = serde_json::from_str::<Value>(line).ok().as_ref().and_then(said) { lines.push(line) }
+    }
+    lines.reverse();
+    lines
+}
+
+/// The last `count` things said in the session whose record is at `transcript`. Only the
+/// end of the record is read; further back when tool calls fill it.
+pub fn recent(transcript: &str, count: usize) -> Vec<Line> {
+    if transcript.is_empty() || count == 0 { return vec![] }
+    let size = std::fs::metadata(transcript).map_or(0, |m| m.len());
+    let mut lines = vec![];
+    for bytes in [256 * 1024, 2 * 1024 * 1024, 16 * 1024 * 1024] {
+        lines = recent_in(&tail(transcript, bytes), count);
+        if lines.len() >= count || bytes >= size { break }
+    }
+    lines
+}
+
+/// Why nothing can be typed into this session right now; None when it can. `asks`: what
+/// waits at the notch.
+pub fn why_not(session: &Session, asks: &[Ask]) -> Option<String> {
+    if !session.info.computer.is_empty() {
+        return Some(format!("On {}. View only: messages cannot be sent to another computer yet.", session.info.computer));
+    }
+    // Through the channel nothing is typed: it can take a message whatever the session does.
+    if session.channel { return None }
+    match session.place.as_str() {
+        "iterm" if !session.tty.is_empty() => {}
+        "app" => return Some("Runs in the Claude app, without this plugin's channel. View only: nothing can be typed there.".into()),
+        _ => return Some("Runs in a terminal other than iTerm2, without this plugin's channel. View only.".into()),
+    }
+    let prefixes = [format!("typed-{}-", session.pid), format!("relay-{}-", session.pid)];
+    if asks.iter().any(|ask| prefixes.iter().any(|p| ask.id.starts_with(p))) {
+        return Some("It waits for your answer to a question or a permission. Answer that first.".into());
+    }
+    // Anything but idle may have a dialog open, where Enter would be an answer.
+    if session.status != "idle" {
+        return Some("Claude is working there. A message can be sent when it is idle.".into());
+    }
+    None
+}
+
+/// The text as it is typed: one line, nothing a terminal would take as a key.
+pub fn typed_text(text: &str) -> String {
+    let flat: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    flat.split(' ').filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+// ---- a message through the channel ----
+//
+// The app leaves the message in `say/` of the asks folder, named after the Claude Code
+// process; that session's channel (`r2 channel`) takes it and hands it to Claude Code as a
+// channel message. Files, like the asks: only this user's own programs take part.
+
+fn say_dir(asks_dir: &Path) -> PathBuf { asks_dir.join("say") }
+
+/// The app: a message for the session of the Claude Code process `claude`. Answers the file.
+pub fn leave_message(asks_dir: &Path, claude: u32, text: &str, now: f64) -> std::io::Result<PathBuf> {
+    let dir = say_dir(asks_dir);
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(format!("{claude}-{}.say", (now * 1000.0) as u64));
+    write_whole(&path, text)?;
+    Ok(path)
+}
+
+/// The channel of `claude`: the messages left for it, oldest first; their files go.
+pub fn take_messages(asks_dir: &Path, claude: u32) -> Vec<String> {
+    let prefix = format!("{claude}-");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(say_dir(asks_dir)).into_iter().flatten().flatten().map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "say") && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&prefix)))
+        .collect();
+    files.sort();
+    files.into_iter().filter_map(|path| {
+        let text = std::fs::read_to_string(&path).ok();
+        let _ = std::fs::remove_file(&path);
+        text.filter(|t| !t.trim().is_empty())
+    }).collect()
+}
+
+/// Send `text` to the session. Through its channel when it has one (nothing is typed; the
+/// channel must take it within three seconds); else typed into its iTerm2 tab, with Enter:
+/// then it must be idle and wait for no answer. The session is looked up afresh. Not for the
+/// main thread (it takes a moment). Err says what stood in the way.
+pub fn send(sessions: &[Session], asks_dir: &Path, id: &str, text: &str) -> Result<(), String> {
+    if text.trim().is_empty() { return Err("There is nothing to send.".into()) }
+    let Some(session) = sessions.iter().find(|s| s.id == id) else { return Err("That session is no longer running.".into()) };
+    if let Some(reason) = why_not(session, &crate::asks::pending(asks_dir)) { return Err(reason) }
+    if session.channel {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+        let file = leave_message(asks_dir, session.pid, text.trim(), now).map_err(|e| format!("It could not be written for the channel ({e})."))?;
+        for _ in 0..30 {
+            if !file.exists() { return Ok(()) }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let _ = std::fs::remove_file(&file);
+        return Err("The session's channel did not take it. Start the session anew to get the current channel.".into());
+    }
+    let text = typed_text(text);
+    let keys = [crate::typing::Key::Text(text), crate::typing::Key::Enter];
+    if crate::typing::send("iterm", &session.tty, &keys) { Ok(()) }
+    else { Err("iTerm2 did not take it: the session's tab was not found, or iTerm2 refused (System Settings › Privacy › Automation).".into()) }
+}
+
+// ---- sessions of other computers ----
+
+/// What a paired computer last said about its sessions.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Report {
+    pub computer: String,
+    /// When it came, by this Mac's clock.
+    pub at: f64,
+    pub sessions: Vec<Session>,
+}
+
+/// A report older than this is of a computer that stopped reporting.
+pub const STALE_AFTER: f64 = 75.0;
+/// The most sessions taken from one computer, and the most that is said of one.
+pub const MOST_SESSIONS: usize = 60;
+const MOST_LINES: usize = 12;
+
+fn remote_dir(home: &Path) -> PathBuf { home.join("sessions-remote") }
+
+fn write_whole(path: &Path, text: &str) -> std::io::Result<()> {
+    let beside = path.with_extension("new");
+    std::fs::write(&beside, text)?;
+    std::fs::rename(&beside, path)
+}
+
+/// What is told to another computer about a session: not where its files are.
+pub fn for_report(session: &Session) -> Session {
+    Session { tty: String::new(), transcript: String::new(), ..session.clone() }
+}
+
+/// Keep a computer's report. `key`: its key in hex, which names its files. Sessions with an
+/// id that could leave the folder are left out; lines of sessions it no longer has go.
+pub fn store_report(home: &Path, key: &str, computer: &str, sessions: Vec<Session>, now: f64) -> std::io::Result<()> {
+    if !safe(key) { return Err(std::io::Error::other("bad key")) }
+    let dir = remote_dir(home);
+    std::fs::create_dir_all(&dir)?;
+    let sessions: Vec<Session> = sessions.into_iter().filter(|s| safe(&s.id)).take(MOST_SESSIONS).map(|mut s| {
+        s.info.computer = computer.to_string();
+        s.tty.clear();
+        s.transcript.clear();
+        s
+    }).collect();
+    let prefix = format!("{key}.");
+    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(id) = name.strip_prefix(&prefix).and_then(|n| n.strip_suffix(".lines.json")) else { continue };
+        if !sessions.iter().any(|s| s.id == id) { let _ = std::fs::remove_file(entry.path()); }
+    }
+    let report = Report { computer: computer.to_string(), at: now, sessions };
+    write_whole(&dir.join(format!("{key}.json")), &serde_json::to_string(&report).map_err(std::io::Error::other)?)
+}
+
+/// Keep what was last said in one of a computer's sessions.
+pub fn store_lines(home: &Path, key: &str, id: &str, lines: &[Line]) -> std::io::Result<()> {
+    if !safe(key) || !safe(id) { return Err(std::io::Error::other("bad id")) }
+    let lines = &lines[lines.len().saturating_sub(MOST_LINES)..];
+    write_whole(&remote_dir(home).join(format!("{key}.{id}.lines.json")), &serde_json::to_string(lines).map_err(std::io::Error::other)?)
+}
+
+/// The fresh reports: each computer's key and what it said. Stale ones are removed.
+pub fn remote(home: &Path, now: f64) -> Vec<(String, Report)> {
+    let dir = remote_dir(home);
+    let mut reports = vec![];
+    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(key) = name.strip_suffix(".json").filter(|k| safe(k)) else { continue };
+        let Some(report) = std::fs::read_to_string(entry.path()).ok().and_then(|t| serde_json::from_str::<Report>(&t).ok()) else { continue };
+        if now - report.at > STALE_AFTER {
+            let _ = std::fs::remove_file(entry.path());
+            for id in report.sessions.iter().map(|s| &s.id) { let _ = std::fs::remove_file(dir.join(format!("{key}.{id}.lines.json"))); }
+            continue;
+        }
+        reports.push((key.to_string(), report));
+    }
+    reports.sort_by(|a, b| a.1.computer.cmp(&b.1.computer));
+    reports
+}
+
+/// What was last said in a session of another computer, as far as it was told.
+pub fn remote_lines(home: &Path, key: &str, id: &str) -> Vec<Line> {
+    if !safe(key) || !safe(id) { return vec![] }
+    std::fs::read_to_string(remote_dir(home).join(format!("{key}.{id}.lines.json"))).ok()
+        .and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+/// The app: "the Sessions window is open". While it says so, the other computers also tell
+/// what was last said in their sessions.
+pub fn watch(home: &Path) { let _ = std::fs::write(home.join("sessions-watched"), ""); }
+
+/// Did the app say so within the last ten seconds?
+pub fn watched(home: &Path) -> bool {
+    std::fs::metadata(home.join("sessions-watched")).and_then(|m| m.modified()).ok()
+        .and_then(|at| at.elapsed().ok()).is_some_and(|ago| ago.as_secs() < 10)
+}
+
+/// The lines cut so that they fit one message between computers: each no longer than
+/// `most` bytes (the end is kept, where the answer is), halved until all of it fits.
+pub fn fitted(lines: &[Line], limit: usize) -> Vec<Line> {
+    let mut most = 8000;
+    loop {
+        let cut: Vec<Line> = lines.iter().map(|line| {
+            if line.text.len() <= most { return line.clone() }
+            let mut start = line.text.len() - most;
+            while !line.text.is_char_boundary(start) { start += 1 }
+            Line { text: format!("…{}", &line.text[start..]), ..line.clone() }
+        }).collect();
+        if most <= 200 || serde_json::to_string(&cut).map_or(0, |t| t.len()) <= limit { return cut }
+        most /= 2;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::asks::Kind;
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("droid-core-sessions-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn record() -> String {
+        [
+            r#"{"type":"user","gitBranch":"main","timestamp":"2026-12-03T10:00:00.000Z","message":{"role":"user","content":"Is the page up?"}}"#,
+            r#"{"type":"assistant","gitBranch":"main","message":{"model":"claude-opus-5-5","content":[{"type":"thinking","thinking":"hm"}]}}"#,
+            r#"{"type":"assistant","gitBranch":"main","message":{"model":"claude-opus-5-5","content":[{"type":"text","text":"Let me look."},{"type":"tool_use","id":"toolu_1","name":"Bash","input":{}}]}}"#,
+            r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"200"}]}}"#,
+            r#"{"type":"user","isMeta":true,"message":{"role":"user","content":"Caveat: local commands"}}"#,
+            r#"{"type":"user","message":{"role":"user","content":"<command-name>/model</command-name>"}}"#,
+            r#"{"type":"assistant","isSidechain":true,"message":{"model":"claude-haiku-4-5","content":[{"type":"text","text":"a helper's words"}]}}"#,
+            r#"{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"No response requested."}]}}"#,
+            r#"not json"#,
+            r#"{"type":"assistant","gitBranch":"feature/login","timestamp":"2026-12-03T10:00:09.000Z","message":{"model":"claude-opus-5-5","content":[{"type":"text","text":"Yes, it answers 200."}]}}"#,
+            r#"{"type":"user","gitBranch":"feature/login","message":{"role":"user","content":[{"type":"text","text":"Good. Ship it."}]}}"#,
+        ].join("\n")
+    }
+
+    #[test]
+    fn a_message_that_came_through_the_channel_is_the_users() {
+        let entry = r#"{"type":"user","isMeta":true,"origin":{"kind":"channel","server":"plugin:claude-droid:notch"},"message":{"role":"user","content":"<channel source=\"plugin:claude-droid:notch\" from=\"droid-ears-sessions-window\">\nAlso check the phone layout.\n</channel>"}}"#;
+        assert_eq!(recent_in(entry, 5), vec![Line { user: true, text: "Also check the phone layout.".into(), at: String::new() }]);
+    }
+
+    #[test]
+    fn only_what_was_said_is_shown_newest_last() {
+        let lines = recent_in(&record(), 5);
+        let shown: Vec<(bool, &str)> = lines.iter().map(|l| (l.user, l.text.as_str())).collect();
+        assert_eq!(shown, vec![(true, "Is the page up?"), (false, "Let me look."), (false, "Yes, it answers 200."), (true, "Good. Ship it.")]);
+        assert_eq!(lines[0].at, "2026-12-03T10:00:00.000Z");
+        assert_eq!(recent_in(&record(), 2).iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), vec!["Yes, it answers 200.", "Good. Ship it."]);
+        assert_eq!(model_and_branch(&record()), ("Opus 5.5".into(), "feature/login".into()));
+        assert!(recent("", 5).is_empty() && recent("/nowhere/at/all.jsonl", 5).is_empty());
+    }
+
+    /// A home with one profile and three session records: in iTerm2, in the Claude app, and
+    /// one whose process is gone.
+    fn home_with_sessions(name: &str) -> (PathBuf, impl Fn(&[u32]) -> HashMap<u32, Proc>) {
+        let home = folder(name);
+        let config = home.join(".claude-work");
+        std::fs::create_dir_all(config.join("sessions")).unwrap();
+        std::fs::create_dir_all(config.join("projects/-work-shop")).unwrap();
+        std::fs::create_dir_all(home.join(".claude-empty")).unwrap();
+        std::fs::write(config.join("projects/-work-shop/aaaa-1.jsonl"), record()).unwrap();
+        let write = |pid: u32, id: &str, entry: &str, status: &str, updated: u64| std::fs::write(config.join(format!("sessions/{pid}.json")),
+            serde_json::json!({"pid": pid, "sessionId": id, "cwd": "/work/shop", "name": format!("Session {pid}"), "entrypoint": entry,
+                               "status": status, "updatedAt": updated}).to_string()).unwrap();
+        write(11, "aaaa-1", "cli", "idle", 3000);
+        write(12, "bbbb-2", "claude-desktop", "busy", 9000);
+        write(13, "cccc-3", "cli", "idle", 5000);
+        write(14, "dddd-4", "cli", "idle", 1000);
+        std::fs::write(config.join("sessions/11.abc.key"), "secret").unwrap();
+        let procs = |_: &[u32]| HashMap::from([
+            (11, Proc { tty: "/dev/ttys004".into(), args: "claude --resume".into(), term_program: Some("iTerm.app".into()), lc_terminal: None }),
+            (12, Proc { tty: String::new(), args: "/x/claude --output-format stream-json".into(), term_program: None, lc_terminal: None }),
+            // 13 is gone; 14's pid now belongs to another program.
+            (14, Proc { tty: "/dev/ttys009".into(), args: "/bin/zsh".into(), term_program: None, lc_terminal: None }),
+            (15, Proc { tty: "/dev/ttys010".into(), args: "claude".into(), term_program: Some("Apple_Terminal".into()), lc_terminal: None }),
+        ]);
+        (home, procs)
+    }
+
+    #[test]
+    fn running_sessions_are_found_with_where_they_run() {
+        let (home, procs) = home_with_sessions("local");
+        std::fs::write(home.join(".claude-work/sessions/15.json"),
+            r#"{"pid":15,"sessionId":"eeee-5","cwd":"/work/site","entrypoint":"cli","status":"idle","startedAt":2000}"#).unwrap();
+        let sessions = local(&home, &home.join("asks"), procs);
+        assert_eq!(sessions.iter().map(|s| (s.pid, s.place.as_str())).collect::<Vec<_>>(), vec![(12, "app"), (11, "iterm"), (15, "terminal")],
+                   "the one heard from last first; gone ones left out");
+        let iterm = &sessions[1];
+        assert_eq!((iterm.info.title.as_str(), iterm.info.profile.as_str(), iterm.tty.as_str()), ("Session 11", "work", "/dev/ttys004"));
+        assert_eq!((iterm.info.model.as_str(), iterm.info.branch.as_str()), ("Opus 5.5", "feature/login"));
+        assert!(iterm.transcript.ends_with("aaaa-1.jsonl"));
+        assert_eq!(recent(&iterm.transcript, 1)[0].text, "Good. Ship it.");
+        assert_eq!(sessions[0].transcript, "", "no record yet is no record");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn only_an_idle_session_in_iterm_that_waits_for_nothing_takes_a_message() {
+        let (home, procs) = home_with_sessions("send");
+        let sessions = local(&home, &home.join("asks"), procs);
+        let (app, iterm) = (&sessions[0], &sessions[1]);
+        assert!(!app.channel && !iterm.channel, "neither was started with the channel");
+        assert_eq!(why_not(iterm, &[]), None);
+        assert!(why_not(app, &[]).unwrap().contains("Claude app"));
+        let terminal = Session { place: "terminal".into(), ..iterm.clone() };
+        assert!(why_not(&terminal, &[]).unwrap().contains("iTerm2"));
+        let busy = Session { status: "busy".into(), ..iterm.clone() };
+        assert!(why_not(&busy, &[]).unwrap().contains("working"));
+        let unknown = Session { status: String::new(), ..iterm.clone() };
+        assert!(why_not(&unknown, &[]).is_some(), "not known to be idle is not idle");
+        let away = Session { info: SessionInfo { computer: "Mac mini".into(), ..Default::default() }, ..iterm.clone() };
+        assert!(why_not(&away, &[]).unwrap().starts_with("On Mac mini."));
+        let ask = Ask { id: "typed-11-5".into(), kind: Kind::Permission, pid: 11, at: 0.0, place: String::new(), questions: vec![], session: Default::default(),
+                        remote: false, tool: "Bash".into(), detail: "ls".into(), terminal: "iterm".into(), tty: "/dev/ttys004".into(), transcript: String::new(), call: String::new() };
+        assert!(why_not(iterm, std::slice::from_ref(&ask)).unwrap().contains("answer"));
+        let other = Ask { id: "typed-110-5".into(), ..ask };
+        assert_eq!(why_not(iterm, &[other]), None, "another session's question does not stand in the way");
+        // Started with the channel, and the channel runs: a message goes there, busy or not,
+        // wherever the session runs. Its channel takes it.
+        let with_channel = Session { channel: true, status: "busy".into(), ..app.clone() };
+        assert_eq!(why_not(&with_channel, &[]), None);
+        let asks = home.join("asks");
+        let taking = { let asks = asks.clone(); std::thread::spawn(move || {
+            for _ in 0..40 {
+                let got = take_messages(&asks, 12);
+                if !got.is_empty() { return got }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            vec![]
+        }) };
+        assert_eq!(send(std::slice::from_ref(&with_channel), &asks, "bbbb-2", " two\nlines "), Ok(()));
+        assert_eq!(taking.join().unwrap(), vec!["two\nlines".to_string()]);
+        leave_message(&asks, 120, "for another session", 1.0).unwrap();
+        assert!(take_messages(&asks, 12).is_empty(), "a channel takes only its own session's");
+        // Nothing is typed for what cannot be sent.
+        assert_eq!(send(&sessions, &asks, "aaaa-1", " \n "), Err("There is nothing to send.".into()));
+        assert!(send(&sessions, &asks, "zzzz-9", "hello").unwrap_err().contains("no longer running"));
+        assert!(send(&sessions, &asks, "bbbb-2", "hello").unwrap_err().contains("Claude app"));
+        assert_eq!(typed_text("  two\nlines\tand \u{1b}[A a key \r\n"), "two lines and [A a key");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn another_computers_report_is_kept_until_it_goes_stale() {
+        let home = folder("remote");
+        let session = |id: &str| Session { id: id.into(), pid: 7, tty: "/dev/ttys001".into(), transcript: "/work/record.jsonl".into(),
+                                           status: "idle".into(), place: "iterm".into(), ..Default::default() };
+        store_report(&home, "ab12", "Mac mini", vec![session("s-1"), session("s-2"), session("../x")], 100.0).unwrap();
+        let line = Line { user: false, text: "Done.".into(), at: String::new() };
+        store_lines(&home, "ab12", "s-1", std::slice::from_ref(&line)).unwrap();
+        store_lines(&home, "ab12", "s-2", std::slice::from_ref(&line)).unwrap();
+        assert!(store_lines(&home, "ab12", "../x", &[]).is_err() && store_report(&home, "../k", "x", vec![], 0.0).is_err());
+        let reports = remote(&home, 110.0);
+        assert_eq!(reports.len(), 1);
+        let (key, report) = &reports[0];
+        assert_eq!((key.as_str(), report.computer.as_str(), report.sessions.len()), ("ab12", "Mac mini", 2));
+        assert_eq!((report.sessions[0].info.computer.as_str(), report.sessions[0].tty.as_str(), report.sessions[0].transcript.as_str()), ("Mac mini", "", ""));
+        assert!(why_not(&report.sessions[0], &[]).unwrap().contains("View only"));
+        assert_eq!(remote_lines(&home, "ab12", "s-1"), vec![line]);
+        assert!(remote_lines(&home, "ab12", "../x").is_empty());
+        // A session that ended there: its lines go with the next report.
+        store_report(&home, "ab12", "Mac mini", vec![session("s-1")], 120.0).unwrap();
+        assert!(remote_lines(&home, "ab12", "s-2").is_empty() && !remote_lines(&home, "ab12", "s-1").is_empty());
+        // The computer stopped reporting.
+        assert!(remote(&home, 120.0 + STALE_AFTER + 1.0).is_empty());
+        assert!(remote_lines(&home, "ab12", "s-1").is_empty());
+        assert!(!watched(&home));
+        watch(&home);
+        assert!(watched(&home));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn long_answers_are_cut_to_fit_one_message() {
+        let lines = vec![Line { user: false, text: "é".repeat(30_000), at: String::new() }, Line { user: true, text: "short".into(), at: String::new() }];
+        let cut = fitted(&lines, 60_000);
+        assert!(serde_json::to_string(&cut).unwrap().len() <= 60_000);
+        assert!(cut[0].text.starts_with('…') && cut[0].text.ends_with('é'));
+        assert_eq!(cut[1].text, "short");
+        assert_eq!(fitted(&lines[1..], 60_000), lines[1..].to_vec());
+    }
+
+    #[test]
+    fn the_environment_names_the_terminal() {
+        let environment = "claude --resume TERM_PROGRAM=iTerm.app LC_TERMINAL=iTerm2 HOME=/x";
+        assert_eq!(variable(environment, "TERM_PROGRAM").as_deref(), Some("iTerm.app"));
+        assert_eq!(variable(environment, "LC_TERMINAL").as_deref(), Some("iTerm2"));
+        assert_eq!(variable(environment, "TERM"), None);
+        assert!(ps_procs(&[]).is_empty());
+        let me = ps_procs(&[std::process::id()]);
+        assert!(me.get(&std::process::id()).is_some_and(|p| !p.args.is_empty()), "ps is asked about a running process");
+    }
+}

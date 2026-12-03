@@ -1062,6 +1062,7 @@ droidctl — control a Droid Depot droid
   droidctl link install         make "Droid Link.app": the small app for computers running Claude,
                                 which sends their questions and notices to your Mac (link dmg: download)
   droidctl remote list | use NAME | forget NAME | whoami    the paired computers
+  droidctl sessions [ID]        the Claude Code sessions running here; with an id, the last messages
   droidctl app open             open it (ears start does this once the app is installed)
   droidctl app uninstall        remove the app (settings and history stay)
   droidctl ears media MODE      sound while you speak: mute (default) | pause | off
@@ -1089,6 +1090,7 @@ case "$command" in
   hook) cmd_hook "$@" ;;
   # Questions and notices to a Mac on the network: pair, list, choose, forget.
   remote) r2 remote "$@"; exit $? ;;
+  sessions) r2 sessions "$@"; exit $? ;;
   # A question or a permission of Claude's, to be answered in Droid Ears. What the core
   # program prints is the answer for Claude Code, so it goes straight through.
   ask) r2 ask "${1:-}" 2>/dev/null; exit 0 ;;

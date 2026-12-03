@@ -61,6 +61,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         _ = add(menu, "Voice history…", #selector(openHistory))
         _ = add(menu, "Copy last transcription", #selector(copyLast))
+        _ = add(menu, "Claude sessions…", #selector(openSessions))
         if appMode {
             menu.addItem(.separator())
             _ = add(menu, "", nil, id: "droid")
@@ -120,6 +121,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc func toggleRecording() { ears.toggleFromMenu() }
     @objc func toggleWake() { ears.setWake(!ears.wake) }
     @objc func openHistory() { window.show() }
+    @objc func openSessions() { ears.sessionsWindow.show() }
     @objc func openSettings() { ears.openSettings() }
     @objc func openNotifications() { ears.openSettings(tab: 4) }
     @objc func openSetup() { ears.openSetup(step: 0) }
@@ -177,6 +179,8 @@ func installMainMenu(ears menuBar: MenuBar?) {
         controls.target = menuBar
         let history = droid.addItem(withTitle: "Voice History", action: #selector(MenuBar.openHistory), keyEquivalent: "y")
         history.target = menuBar
+        let sessions = droid.addItem(withTitle: "Claude Sessions", action: #selector(MenuBar.openSessions), keyEquivalent: "j")
+        sessions.target = menuBar
         droidHolder.submenu = droid
     }
     if appMode {

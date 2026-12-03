@@ -31,6 +31,13 @@ pub enum Message {
     /// "Still there?" — and the answer to it.
     Ping,
     Pong,
+    /// The Claude Code sessions running on this computer, for the receiver's Sessions window.
+    Sessions { sessions: Vec<crate::sessions::Session> },
+    /// The receiver's answer to `Sessions`: whether its Sessions window is open. While it
+    /// is, what was last said in each session follows.
+    Watching { on: bool },
+    /// What was last said in one session.
+    SessionLines { id: String, lines: Vec<crate::sessions::Line> },
     /// The receiver will not take this, and why ("switched off", "not paired").
     Refused { reason: String },
 }
@@ -95,6 +102,9 @@ mod tests {
             Message::Reply { id: "3".into(), reply: Reply::Answers([("Which?".to_string(), "A, B".to_string())].into()) },
             Message::Cancel { id: "1-2".into() },
             Message::Ping, Message::Pong,
+            Message::Sessions { sessions: vec![crate::sessions::Session { id: "s-1".into(), status: "idle".into(), ..Default::default() }] },
+            Message::Watching { on: true },
+            Message::SessionLines { id: "s-1".into(), lines: vec![crate::sessions::Line { user: true, text: "hi".into(), at: String::new() }] },
             Message::Refused { reason: "not paired".into() },
         ];
         for message in all { assert_eq!(Message::from_bytes(&message.to_bytes()).unwrap(), message) }

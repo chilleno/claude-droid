@@ -352,6 +352,96 @@ impl RemoteNode {
     }
 }
 
+// ---- the Sessions window ----
+
+/// One running Claude Code session, as the Sessions window lists it.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SessionItem {
+    /// Claude Code's id of the session.
+    pub id: String,
+    /// The computer it runs on, by its key; empty for this one.
+    pub computer_key: String,
+    /// That computer's name; empty for this one.
+    pub computer: String,
+    /// Its name in Claude; the folder when it has none.
+    pub title: String,
+    /// "shop · feature/login · Opus 5.5 · personal"
+    pub line: String,
+    /// "idle", "busy", …
+    pub status: String,
+    /// "iterm", "terminal", "app".
+    pub place: String,
+    /// How a message reaches it: "channel" (handed to the plugin's channel, nothing typed),
+    /// "iterm" (typed into its tab), or empty (view only).
+    pub via: String,
+    /// A message can be sent to it right now.
+    pub can_send: bool,
+    /// Why not, in a sentence; empty when it can.
+    pub note: String,
+    /// Where its record is (this computer's sessions only).
+    pub transcript: String,
+}
+
+/// One thing said in a session.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SessionLine {
+    pub from_user: bool,
+    pub text: String,
+    /// "2026-12-03T10:15:00.000Z", or empty.
+    pub at: String,
+}
+
+fn session_item(session: crate::sessions::Session, key: &str, asks: &[crate::asks::Ask]) -> SessionItem {
+    let note = crate::sessions::why_not(&session, asks).unwrap_or_default();
+    let via = if !session.info.computer.is_empty() { "" } else if session.channel { "channel" } else if session.place == "iterm" { "iterm" } else { "" };
+    let mut shown = session.info.clone();
+    shown.computer = String::new();
+    SessionItem {
+        title: if session.info.title.is_empty() { session.info.folder() } else { session.info.title.clone() },
+        line: shown.line(), computer: session.info.computer, computer_key: key.to_string(),
+        via: via.to_string(),
+        id: session.id, status: session.status, place: session.place, can_send: note.is_empty(), note, transcript: session.transcript,
+    }
+}
+
+fn user_home() -> std::path::PathBuf { std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()) }
+
+/// The Claude Code sessions running on this Mac, the one heard from last first. Not for the
+/// main thread: it asks `ps`.
+#[uniffi::export]
+pub fn sessions_local() -> Vec<SessionItem> {
+    let asks = crate::asks::pending(&remote_home().join("asks"));
+    crate::sessions::local(&user_home(), &remote_home().join("asks"), crate::sessions::ps_procs).into_iter().map(|s| session_item(s, "", &asks)).collect()
+}
+
+/// The sessions other computers told of through Droid Link, by computer. Calling this says
+/// "the Sessions window is open": while it is called every few seconds, those computers also
+/// tell what was last said.
+#[uniffi::export]
+pub fn sessions_remote(now: f64) -> Vec<SessionItem> {
+    let home = remote_home();
+    crate::sessions::watch(&home);
+    crate::sessions::remote(&home, now).into_iter()
+        .flat_map(|(key, report)| report.sessions.into_iter().map(move |s| session_item(s, &key, &[]))).collect()
+}
+
+/// The last `count` things said in a session, oldest first.
+#[uniffi::export]
+pub fn session_lines(session: SessionItem, count: u32) -> Vec<SessionLine> {
+    let lines = if session.computer_key.is_empty() { crate::sessions::recent(&session.transcript, count as usize) }
+                else { crate::sessions::remote_lines(&remote_home(), &session.computer_key, &session.id) };
+    let skip = lines.len().saturating_sub(count as usize);
+    lines.into_iter().skip(skip).map(|l| SessionLine { from_user: l.user, text: l.text, at: l.at }).collect()
+}
+
+/// Send a message to a session of this Mac: through its channel, else typed into its iTerm2 tab with Enter. Answers "" when it was typed,
+/// else what stood in the way. Not for the main thread.
+#[uniffi::export]
+pub fn session_send(id: String, text: String) -> String {
+    let sessions = crate::sessions::local(&user_home(), &remote_home().join("asks"), crate::sessions::ps_procs);
+    crate::sessions::send(&sessions, &remote_home().join("asks"), &id, &text).err().unwrap_or_default()
+}
+
 /// The folder everything is kept in (`$DROID_HOME`, else `~/.claude-droid`), after moving the
 /// folder of the project's old name there the first time.
 #[uniffi::export]

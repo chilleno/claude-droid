@@ -2,6 +2,10 @@
 //! on this computer" — questions in the asks folder, notices in the queue — hand it to the
 //! paired Mac, and put the answers back where the hooks wait for them.
 //!
+//! It also tells the paired Mac which Claude Code sessions run here, for that Mac's Sessions
+//! window: every twenty seconds, and — with what was last said in each — every four seconds
+//! while that window is open. Only told; nothing is taken back.
+//!
 //! The hooks do not know whether Droid Ears or Droid Link took their question: the folder
 //! and the files are the same. Whatever goes wrong on the way, the question is answered
 //! "terminal" here, and Claude Code asks in its own window as always.
@@ -43,14 +47,23 @@ extern "C" { #[link_name = "kill"] fn libc_kill(pid: i32, signal: i32) -> i32; }
 
 fn now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) }
 
+/// Where the sessions running on this computer come from.
+pub type Sessions = Arc<dyn Fn() -> Vec<crate::sessions::Session> + Send + Sync>;
+
 impl Forwarder {
     /// Start forwarding. `name`: this computer's name for the receiver.
     pub fn start(home: &Path, name: &str) -> Forwarder {
+        let user_home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+        Self::start_with(home, name, { let asks = home.join("asks"); Arc::new(move || crate::sessions::local(&user_home, &asks, crate::sessions::ps_procs)) })
+    }
+
+    /// The same, with the sessions to tell of given.
+    pub fn start_with(home: &Path, name: &str, sessions: Sessions) -> Forwarder {
         let stop = Arc::new(AtomicBool::new(false));
         let status = Arc::new(Mutex::new(Status::default()));
         let (home, name) = (home.to_path_buf(), name.to_string());
         let (stopping, telling) = (stop.clone(), status.clone());
-        std::thread::spawn(move || run(home, name, stopping, telling));
+        std::thread::spawn(move || run(home, name, stopping, telling, sessions));
         Forwarder { stop, status }
     }
 
@@ -64,7 +77,10 @@ impl Drop for Forwarder {
 
 fn say(status: &Mutex<Status>, text: String) { status.lock().unwrap().last = text }
 
-fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Status>>) {
+fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Status>>, sessions: Sessions) {
+    // When the sessions are told next; a report under way is not started twice.
+    let next_report = Arc::new(Mutex::new(Instant::now()));
+    let reporting = Arc::new(AtomicBool::new(false));
     let dir = home.join("asks");
     let queue = home.join("mac-sounds.queue");
     let mut taken: HashSet<String> = HashSet::new();
@@ -81,6 +97,16 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
                 std::thread::spawn(move || {
                     let up = sender::ping(&home, &peer, &name);
                     status.lock().unwrap().reachable = Some(up);
+                });
+            }
+            // The sessions running here: often while the Mac's Sessions window is open.
+            if Instant::now() >= *next_report.lock().unwrap() && !reporting.swap(true, Ordering::SeqCst) {
+                let (home, name, peer, sessions) = (home.clone(), name.clone(), peer.clone(), sessions.clone());
+                let (next_report, reporting) = (next_report.clone(), reporting.clone());
+                std::thread::spawn(move || {
+                    let watched = sender::report(&home, &peer, &name, &sessions(), |s| crate::sessions::recent(&s.transcript, 5)).unwrap_or(false);
+                    *next_report.lock().unwrap() = Instant::now() + Duration::from_secs(if watched { 4 } else { 20 });
+                    reporting.store(false, Ordering::SeqCst);
                 });
             }
             // Questions: each on its own connection, held until it is answered.
@@ -168,8 +194,22 @@ mod tests {
         let code = receiver.open_pairing().unwrap();
         let paired_with = sender::pair(&link, &format!("127.0.0.1:{}", receiver.address.port()), &code, "Mac mini").unwrap();
         assert_eq!(paired_with, "MacBook");
-        let forwarder = Forwarder::start(&link, "Mac mini");
+        // A session runs on the computer with Droid Link.
+        let record = link.join("record.jsonl");
+        std::fs::write(&record, "{\"type\":\"assistant\",\"message\":{\"model\":\"claude-opus-5-5\",\"content\":[{\"type\":\"text\",\"text\":\"All green.\"}]}}\n").unwrap();
+        let running = crate::sessions::Session { id: "s-1".into(), pid: 7, status: "idle".into(), place: "iterm".into(), tty: "/dev/ttys001".into(),
+            channel: false, transcript: record.to_string_lossy().into_owned(), info: crate::session::SessionInfo { title: "Checkout".into(), ..Default::default() }, updated: 1.0 };
+        // The Mac's Sessions window is open.
+        crate::sessions::watch(&mac);
+        let forwarder = Forwarder::start_with(&link, "Mac mini", Arc::new(move || vec![running.clone()]));
         let (mac_asks, link_asks) = (mac.join("asks"), link.join("asks"));
+
+        // The Mac learns of the session and of what was last said in it; not where its files are.
+        assert!(wait_until(|| !crate::sessions::remote(&mac, now()).is_empty(), 3.0), "the sessions reached the Mac");
+        let (key, report) = crate::sessions::remote(&mac, now()).remove(0);
+        assert_eq!((report.computer.as_str(), report.sessions.len()), ("Mac mini", 1));
+        assert_eq!((report.sessions[0].info.title.as_str(), report.sessions[0].info.computer.as_str(), report.sessions[0].transcript.as_str()), ("Checkout", "Mac mini", ""));
+        assert!(wait_until(|| crate::sessions::remote_lines(&mac, &key, "s-1").iter().any(|l| l.text == "All green."), 3.0), "and what was said");
 
         // A hook on the computer running Claude leaves a permission, as it does for Droid Ears.
         asks::post(&link_asks, &question("p1")).unwrap();
@@ -214,7 +254,7 @@ mod tests {
     #[test]
     fn without_a_paired_mac_every_question_goes_to_the_terminal() {
         let link = home("alone");
-        let forwarder = Forwarder::start(&link, "Mac mini");
+        let forwarder = Forwarder::start_with(&link, "Mac mini", Arc::new(Vec::new));
         asks::post(&link.join("asks"), &question("q1")).unwrap();
         assert!(wait_until(|| asks::reply(&link.join("asks"), "q1") == Some(Reply::Terminal), 2.0));
         assert_eq!(forwarder.status().receiver, None);
