@@ -372,7 +372,7 @@ private struct NotchOnScreen: View {
             model.chosen = "MacBook Pro"; model.myName = "Mac mini"; model.fingerprint = "3fa9-c1e2"
             model.claudeProgram = "/usr/local/bin/claude"
             model.profiles = [ProfileRow(id: "a", name: "~/.claude", removable: false, link: .installed)]
-            return draw(LinkView(model: model), width: 560, height: 700, dark: false)
+            return draw(LinkView(model: model), width: 560, height: 820, dark: false)
         }),
         ("settings-replacements", { settings(3) }),
         ("history", { history("") }),

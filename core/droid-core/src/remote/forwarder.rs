@@ -107,7 +107,13 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
                     let running = sessions();
                     let asks = home.join("asks");
                     let watched = sender::report(&home, &peer, &name, &running, |s| crate::sessions::recent(&s.transcript, 5),
-                                                 |id, text| crate::sessions::deliver(&running, &asks, id, text)).unwrap_or(false);
+                                                 |id, text| {
+                        // The user of this computer can switch that off (Droid Link's window).
+                        if crate::settings::Settings::new(home.join("config")).get_or("link_messages", "on") != "on" {
+                            return Err(format!("Messages from the Mac are switched off in Droid Link on {name}."));
+                        }
+                        crate::sessions::deliver(&running, &asks, id, text)
+                    }).unwrap_or(false);
                     *next_report.lock().unwrap() = Instant::now() + Duration::from_secs(if watched { 4 } else { 20 });
                     reporting.store(false, Ordering::SeqCst);
                 });
@@ -228,6 +234,12 @@ mod tests {
         assert_eq!(crate::sessions::send_remote(&mac, &key, "s-1", " Run the tests. ", now(), 10.0), Ok(()));
         assert_eq!(channel_of_7.join().unwrap(), vec!["Run the tests.".to_string()]);
         assert!(crate::sessions::pending_say(&mac, &key).is_empty(), "nothing is left to hand over twice");
+        // Switched off in Droid Link: refused there with the reason, and no channel gets it.
+        std::fs::write(link.join("config"), "link_messages=off\n").unwrap();
+        let refused = crate::sessions::send_remote(&mac, &key, "s-1", "Deploy.", now(), 10.0).unwrap_err();
+        assert!(refused.contains("switched off in Droid Link on Mac mini"), "{refused}");
+        assert!(crate::sessions::take_messages(&link.join("asks"), 7).is_empty());
+        std::fs::remove_file(link.join("config")).unwrap();
         // A session that is not there says so, and nothing waits to be delivered later.
         assert!(crate::sessions::send_remote(&mac, &key, "gone", "hi", now(), 3.0).unwrap_err().contains("no longer running"));
 

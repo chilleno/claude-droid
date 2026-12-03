@@ -38,7 +38,10 @@ struct FoundMac: Identifiable, Equatable {
     var profiles: [ProfileRow] = []
     var claudeProgram = ""
     var login = false
+    /// The paired Mac may send messages to the sessions here.
+    var messages = true
 
+    @ObservationIgnored var onMessages: (Bool) -> Void = { _ in }
     @ObservationIgnored var onPair: () -> Void = {}
     @ObservationIgnored var onConnect: (String) -> Void = { _ in }
     @ObservationIgnored var onLogin: (Bool) -> Void = { _ in }
@@ -119,6 +122,13 @@ struct LinkView: View {
             }
 
             Section {
+                Toggle("Take messages from that Mac", isOn: Binding(get: { model.messages }, set: { model.onMessages($0) }))
+            } footer: {
+                Text("On: a message written in that Mac's Sessions window is handed to a Claude session here, through the plugin's channel. Nothing is typed. Off: it can look at the sessions here, not write to them.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+
+            Section {
                 Toggle("Open Droid Link at login", isOn: Binding(get: { model.login }, set: { model.onLogin($0) }))
             }
         }
@@ -157,6 +167,12 @@ final class DroidLink: NSObject, NSMenuDelegate, NetServiceBrowserDelegate, NetS
         model.login = LoginItem.on
         model.onPair = { [unowned self] in pair() }
         model.onConnect = { [unowned self] folder in connect(folder) }
+        model.messages = SettingsFile(path: dataHome + "/config").get(key: "link_messages") != "off"
+        model.onMessages = { [unowned self] on in
+            _ = SettingsFile(path: dataHome + "/config").set(key: "link_messages", value: on ? "on" : "off")
+            model.messages = on
+            print("LINK: messages from the Mac \(on ? "on" : "off")")
+        }
         model.onLogin = { [unowned self] on in _ = LoginItem.set(on); model.login = LoginItem.on }
         browser.delegate = self
         browser.searchForServices(ofType: "_claudedroid._tcp.", inDomain: "local.")
