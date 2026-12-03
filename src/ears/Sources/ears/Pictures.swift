@@ -281,7 +281,7 @@ private struct NotchOnScreen: View {
         let said = [
             SessionLine(fromUser: true, text: "The login button does nothing on the checkout page. Can you look?", at: at(2)),
             SessionLine(fromUser: false, text: "I'll look at the button's handler first.", at: at(2)),
-            SessionLine(fromUser: false, text: "Found it. The handler was attached before the form was drawn, so it never ran.\n\nWhat I changed:\n" + (1...14).map { "- step \($0) of the fix, in one line" }.joined(separator: "\n"), at: at(6)),
+            SessionLine(fromUser: false, text: "**Found it.** The handler was attached *before* the form was drawn, so `onLogin` never ran.\n\n## What I changed\n" + (1...14).map { "- **step \($0)** of the fix, in one line" }.joined(separator: "\n"), at: at(6)),
             SessionLine(fromUser: true, text: "Good. Run the tests too.", at: at(7)),
             SessionLine(fromUser: false, text: "All 48 tests pass. The button now opens the login sheet.", at: at(9)),
         ]

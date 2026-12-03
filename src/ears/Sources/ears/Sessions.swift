@@ -24,6 +24,48 @@ struct SaidLine: Identifiable, Equatable {
     var long: Bool { text.count > 900 || text.split(separator: "\n", omittingEmptySubsequences: false).count > 12 }
 }
 
+/// What was said, with its Markdown shown as format instead of as signs: bold, italics,
+/// code, headings, list items. One text, so selecting it and the line limit work as before.
+/// A link stays plain words: what a session said is not something to click through.
+func saidFormat(_ text: String) -> AttributedString {
+    func inline(_ words: String) -> AttributedString {
+        var made = (try? AttributedString(markdown: words, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(words)
+        made.link = nil
+        return made
+    }
+    func plain(_ words: String, _ intent: InlinePresentationIntent) -> AttributedString {
+        var made = AttributedString(words)
+        made.inlinePresentationIntent = intent
+        return made
+    }
+    var pieces: [AttributedString] = []
+    var fenced = false
+    for raw in text.components(separatedBy: "\n") {
+        let line = raw.trimmingCharacters(in: .whitespaces)
+        if line.hasPrefix("```") { fenced.toggle(); continue }
+        if fenced || line.hasPrefix("|") {
+            // Code, and the rows of a table: as written, in the fixed-width face.
+            pieces.append(plain(raw, .code))
+        } else if line.hasPrefix("#"), let title = line.range(of: #"^#{1,6}\s+"#, options: .regularExpression) {
+            var made = inline(String(line[title.upperBound...]))
+            made.inlinePresentationIntent = .stronglyEmphasized
+            pieces.append(made)
+        } else if let mark = raw.range(of: #"^\s*[-*+]\s+"#, options: .regularExpression) {
+            let indent = String(raw.prefix { $0 == " " || $0 == "\t" })
+            pieces.append(AttributedString(indent + "•  ") + inline(String(raw[mark.upperBound...])))
+        } else {
+            pieces.append(inline(raw))
+        }
+    }
+    var out = AttributedString()
+    for (index, piece) in pieces.enumerated() {
+        if index > 0 { out.append(AttributedString("\n")) }
+        out.append(piece)
+    }
+    return out
+}
+
 /// What the Sessions window shows. The sessions and their records are read by the core.
 @Observable final class SessionsModel {
     /// How many things said are shown of a session.
@@ -230,7 +272,7 @@ struct SessionsView: View {
                     .buttonStyle(.link).font(Theme.tiny)
                 }
             }
-            Text(line.text)
+            Text(saidFormat(line.text))
                 .font(Theme.words)
                 .lineLimit(open ? nil : 12)
                 .textSelection(.enabled)
