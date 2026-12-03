@@ -35,7 +35,13 @@ pub enum Message {
     Sessions { sessions: Vec<crate::sessions::Session> },
     /// The receiver's answer to `Sessions`: whether its Sessions window is open. While it
     /// is, what was last said in each session follows.
-    Watching { on: bool },
+    /// `say`: how many messages for its sessions follow (`Say`); an older receiver has none.
+    Watching { on: bool, #[serde(default)] say: u32 },
+    /// From the receiver, after `Watching`: a message the user wrote there for one of this
+    /// computer's sessions.
+    Say { id: String, session: String, text: String },
+    /// What became of it: `problem` is empty when the session's channel took it.
+    Said { id: String, problem: String },
     /// What was last said in one session.
     SessionLines { id: String, lines: Vec<crate::sessions::Line> },
     /// The receiver will not take this, and why ("switched off", "not paired").
@@ -103,7 +109,9 @@ mod tests {
             Message::Cancel { id: "1-2".into() },
             Message::Ping, Message::Pong,
             Message::Sessions { sessions: vec![crate::sessions::Session { id: "s-1".into(), status: "idle".into(), ..Default::default() }] },
-            Message::Watching { on: true },
+            Message::Watching { on: true, say: 2 },
+            Message::Say { id: "17-0".into(), session: "s-1".into(), text: "Run the tests.".into() },
+            Message::Said { id: "17-0".into(), problem: String::new() },
             Message::SessionLines { id: "s-1".into(), lines: vec![crate::sessions::Line { user: true, text: "hi".into(), at: String::new() }] },
             Message::Refused { reason: "not paired".into() },
         ];

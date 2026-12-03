@@ -926,7 +926,7 @@ RustBuffer uniffi_droid_core_fn_func_session_lines(RustBuffer session, uint32_t 
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSION_SEND
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSION_SEND
-RustBuffer uniffi_droid_core_fn_func_session_send(RustBuffer id, RustBuffer text, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_droid_core_fn_func_session_send(RustBuffer id, RustBuffer computer_key, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_SESSIONS_LOCAL

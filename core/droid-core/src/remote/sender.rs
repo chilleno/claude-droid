@@ -138,14 +138,29 @@ pub fn notice(home: &Path, peer: &Peer, my_name: &str, entry: &MacQueued) -> io:
 /// Tell the receiver which sessions run here. While its Sessions window is open (it says
 /// so), what was last said in each follows, asked of `lines` one session at a time. Answers
 /// whether the window is open; gives up after about a second on a receiver that is not there
-/// (or is too old to know about sessions).
+/// (or is too old to know about sessions). Messages the user wrote there for sessions of
+/// this computer come back on the same connection: each is given to `say` (session, text),
+/// and what `say` answers is told to the receiver.
 pub fn report(home: &Path, peer: &Peer, my_name: &str, sessions: &[crate::sessions::Session],
-              lines: impl Fn(&crate::sessions::Session) -> Vec<crate::sessions::Line>) -> io::Result<bool> {
+              lines: impl Fn(&crate::sessions::Session) -> Vec<crate::sessions::Line>,
+              say: impl Fn(&str, &str) -> Result<(), String>) -> io::Result<bool> {
     let mut channel = open(home, peer, my_name, Duration::from_millis(600))?;
     let told: Vec<_> = sessions.iter().take(crate::sessions::MOST_SESSIONS).map(crate::sessions::for_report).collect();
     channel.send(&Message::Sessions { sessions: told })?;
     let _ = channel.stream().set_read_timeout(Some(Duration::from_secs(2)));
-    let on = matches!(channel.recv()?, Message::Watching { on: true });
+    let (on, coming) = match channel.recv()? { Message::Watching { on, say } => (on, say), _ => (false, 0) };
+    for _ in 0..coming.min(crate::sessions::MOST_SAYS as u32) {
+        let Message::Say { id, session, text } = channel.recv()? else { break };
+        // A message whose answer got lost is handed over again: it is not said twice.
+        let known = taken().lock().unwrap().contains(&id);
+        let problem = if known { String::new() } else { say(&session, &text).err().unwrap_or_default() };
+        if problem.is_empty() && !known {
+            let mut taken = taken().lock().unwrap();
+            taken.push(id.clone());
+            if taken.len() > 64 { taken.remove(0); }
+        }
+        channel.send(&Message::Said { id, problem })?;
+    }
     if on {
         for session in sessions.iter().take(crate::sessions::MOST_SESSIONS) {
             // Well inside one frame, with room for the encryption around it.
@@ -154,6 +169,12 @@ pub fn report(home: &Path, peer: &Peer, my_name: &str, sessions: &[crate::sessio
         }
     }
     Ok(on)
+}
+
+/// The messages this program already handed to a session.
+fn taken() -> &'static std::sync::Mutex<Vec<String>> {
+    static TAKEN: std::sync::OnceLock<std::sync::Mutex<Vec<String>>> = std::sync::OnceLock::new();
+    TAKEN.get_or_init(Default::default)
 }
 
 #[cfg(test)]

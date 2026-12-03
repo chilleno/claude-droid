@@ -9,7 +9,8 @@ import SwiftUI
 extension SessionItem: Identifiable {
     /// The session on its computer: two computers could, in theory, name a session alike.
     public var key: String { computerKey + "/" + id }
-    /// Runs where a message can be typed at all (an iTerm2 tab on this Mac), busy or not.
+    /// Runs where a message can reach it at all (a channel here or on a paired computer,
+    /// or an iTerm2 tab on this Mac), busy or not.
     var reachable: Bool { !via.isEmpty }
 }
 
@@ -360,6 +361,7 @@ struct SessionsView: View {
                 }
                 Text(!model.status.isEmpty ? model.status
                      : !session.canSend ? session.note
+                     : session.via == "remote" ? "Send hands the message to \(session.computer), which gives it to this session through the plugin's channel. Nothing is typed."
                      : session.via == "channel" ? "Send hands the message to this session through the plugin's channel. Nothing is typed."
                      : "Send types the message into this session's iTerm2 tab and presses Return.")
                     .font(Theme.tiny).foregroundStyle(.secondary)
@@ -546,9 +548,9 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
 
     private func send(_ session: SessionItem, _ text: String) {
         model.sending = true
-        model.status = "Sending…"
+        model.status = session.via == "remote" ? "Sending… waiting for \(session.computer) to take it." : "Sending…"
         work.async { [weak self] in
-            let problem = sessionSend(id: session.id, text: text)
+            let problem = sessionSend(id: session.id, computerKey: session.computerKey, text: text)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.model.sending = false

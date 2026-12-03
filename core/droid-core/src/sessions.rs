@@ -5,8 +5,9 @@
 //! (`sessions/PID.json`: the session's id, folder, name and whether it is idle or busy); the
 //! conversation itself is the session's record in `projects/`. Both are only read. A message
 //! can be typed into a session only where an answer at the notch can be: an iTerm2 tab,
-//! found by its terminal device. Everything else — another terminal, the Claude app,
-//! another computer — can be looked at, not written to.
+//! found by its terminal device. A session with this plugin's channel takes a message there
+//! instead, with nothing typed — also on another computer, where that is the only way.
+//! Everything else — another terminal, the Claude app — can be looked at, not written to.
 //!
 //! Sessions of other computers arrive through Droid Link (`remote`), as reports kept in
 //! `sessions-remote/` of the data folder; a report that is not renewed goes stale.
@@ -260,7 +261,9 @@ pub fn recent(transcript: &str, count: usize) -> Vec<Line> {
 /// waits at the notch.
 pub fn why_not(session: &Session, asks: &[Ask]) -> Option<String> {
     if !session.info.computer.is_empty() {
-        return Some(format!("On {}. View only: messages cannot be sent to another computer yet.", session.info.computer));
+        // On another computer nothing is ever typed: only its channel can take a message.
+        if session.channel { return None }
+        return Some(format!("On {}, without this plugin's channel. View only: nothing is typed on another computer.", session.info.computer));
     }
     // Through the channel nothing is typed: it can take a message whatever the session does.
     if session.channel { return None }
@@ -325,20 +328,34 @@ pub fn send(sessions: &[Session], asks_dir: &Path, id: &str, text: &str) -> Resu
     if text.trim().is_empty() { return Err("There is nothing to send.".into()) }
     let Some(session) = sessions.iter().find(|s| s.id == id) else { return Err("That session is no longer running.".into()) };
     if let Some(reason) = why_not(session, &crate::asks::pending(asks_dir)) { return Err(reason) }
-    if session.channel {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-        let file = leave_message(asks_dir, session.pid, text.trim(), now).map_err(|e| format!("It could not be written for the channel ({e})."))?;
-        for _ in 0..30 {
-            if !file.exists() { return Ok(()) }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        let _ = std::fs::remove_file(&file);
-        return Err("The session's channel did not take it. Start the session anew to get the current channel.".into());
-    }
+    if session.channel { return through_channel(asks_dir, session, text) }
     let text = typed_text(text);
     let keys = [crate::typing::Key::Text(text), crate::typing::Key::Enter];
     if crate::typing::send("iterm", &session.tty, &keys) { Ok(()) }
     else { Err("iTerm2 did not take it: the session's tab was not found, or iTerm2 refused (System Settings › Privacy › Automation).".into()) }
+}
+
+/// Leave `text` for the session's channel and wait until the channel took it (three
+/// seconds at most).
+fn through_channel(asks_dir: &Path, session: &Session, text: &str) -> Result<(), String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let file = leave_message(asks_dir, session.pid, text.trim(), now).map_err(|e| format!("It could not be written for the channel ({e})."))?;
+    for _ in 0..30 {
+        if !file.exists() { return Ok(()) }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let _ = std::fs::remove_file(&file);
+    Err("The session's channel did not take it. Start the session anew to get the current channel.".into())
+}
+
+/// A message that came from the paired Mac for a session of this computer: handed to that
+/// session's channel, and only to a channel — nothing is ever typed for another computer.
+/// Err says what stood in the way.
+pub fn deliver(sessions: &[Session], asks_dir: &Path, id: &str, text: &str) -> Result<(), String> {
+    if text.trim().is_empty() { return Err("There is nothing to send.".into()) }
+    let Some(session) = sessions.iter().find(|s| s.id == id) else { return Err("That session is no longer running there.".into()) };
+    if !session.channel { return Err("That session has no channel there. Nothing is typed on another computer.".into()) }
+    through_channel(asks_dir, session, text)
 }
 
 // ---- sessions of other computers ----
@@ -424,6 +441,97 @@ pub fn remote_lines(home: &Path, key: &str, id: &str) -> Vec<Line> {
     if !safe(key) || !safe(id) { return vec![] }
     std::fs::read_to_string(remote_dir(home).join(format!("{key}.{id}.lines.json"))).ok()
         .and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+// ---- a message for a session of another computer ----
+//
+// The other computer (Droid Link) is the one that opens connections, so a message waits
+// here until it next tells of its sessions — every four seconds while the Sessions window
+// is open. It is handed over then, and the other computer says what became of it.
+
+/// A message that waits for another computer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Say {
+    pub id: String,
+    /// The session it is for, by Claude Code's id.
+    pub session: String,
+    pub text: String,
+}
+
+/// The most that is handed over in one go, and the longest message (it must fit one frame).
+pub const MOST_SAYS: usize = 8;
+pub const LONGEST_SAY: usize = 40_000;
+
+fn outbox(home: &Path) -> PathBuf { remote_dir(home).join("say") }
+
+/// Leave a message for a session of the computer with this key. Answers its id.
+pub fn queue_say(home: &Path, key: &str, session: &str, text: &str, now: f64) -> std::io::Result<String> {
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if !safe(key) || !safe(session) { return Err(std::io::Error::other("bad id")) }
+    let dir = outbox(home);
+    std::fs::create_dir_all(&dir)?;
+    let id = format!("{}-{}", (now * 1000.0) as u64, COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
+    let say = Say { id: id.clone(), session: session.to_string(), text: text.to_string() };
+    write_whole(&dir.join(format!("{key}.{id}.json")), &serde_json::to_string(&say).map_err(std::io::Error::other)?)?;
+    Ok(id)
+}
+
+/// The messages that wait for the computer with this key, oldest first. They stay until
+/// it says what became of them (`say_answered`) or the sender gives up (`drop_say`).
+pub fn pending_say(home: &Path, key: &str) -> Vec<Say> {
+    if !safe(key) { return vec![] }
+    let prefix = format!("{key}.");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(outbox(home)).into_iter().flatten().flatten().map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "json") && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&prefix)))
+        .collect();
+    files.sort();
+    files.into_iter().filter_map(|p| std::fs::read_to_string(p).ok().and_then(|t| serde_json::from_str(&t).ok())).take(MOST_SAYS).collect()
+}
+
+/// The other computer said what became of a message: "" when its session took it, else
+/// why not. Only a message that still waits is answered.
+pub fn say_answered(home: &Path, key: &str, id: &str, problem: &str) {
+    if !safe(key) || !safe(id) { return }
+    let waiting = outbox(home).join(format!("{key}.{id}.json"));
+    if !waiting.exists() { return }
+    let _ = write_whole(&outbox(home).join(format!("{key}.{id}.done")), problem);
+    let _ = std::fs::remove_file(waiting);
+}
+
+/// What became of a message, once: None while nothing is known yet.
+pub fn say_outcome(home: &Path, key: &str, id: &str) -> Option<String> {
+    let done = outbox(home).join(format!("{key}.{id}.done"));
+    let problem = std::fs::read_to_string(&done).ok()?;
+    let _ = std::fs::remove_file(done);
+    Some(problem)
+}
+
+/// Give up on a message: it is not handed over any more.
+pub fn drop_say(home: &Path, key: &str, id: &str) {
+    for end in ["json", "done"] { let _ = std::fs::remove_file(outbox(home).join(format!("{key}.{id}.{end}"))); }
+}
+
+/// Send `text` to a session of another computer and wait, `wait` seconds at most, for that
+/// computer to say what became of it. Not for the main thread. Err says what stood in the
+/// way; after it the message is not delivered later.
+pub fn send_remote(home: &Path, key: &str, id: &str, text: &str, now: f64, wait: f64) -> Result<(), String> {
+    let text = text.trim();
+    if text.is_empty() { return Err("There is nothing to send.".into()) }
+    if text.len() > LONGEST_SAY { return Err("The message is too long to send to another computer.".into()) }
+    let Some((_, report)) = remote(home, now).into_iter().find(|(k, _)| k == key) else { return Err("That computer no longer tells of its sessions.".into()) };
+    let Some(session) = report.sessions.iter().find(|s| s.id == id) else { return Err("That session is no longer running.".into()) };
+    if let Some(reason) = why_not(session, &[]) { return Err(reason) }
+    let say = queue_say(home, key, id, text, now).map_err(|e| format!("It could not be written ({e})."))?;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs_f64(wait);
+    while std::time::Instant::now() < until {
+        match say_outcome(home, key, &say) {
+            Some(problem) if problem.is_empty() => return Ok(()),
+            Some(problem) => return Err(problem),
+            None => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
+    }
+    drop_say(home, key, &say);
+    Err(format!("{} did not say it took it. It needs a Droid Link newer than 0.13, running.", report.computer))
 }
 
 /// The app: "the Sessions window is open". While it says so, the other computers also tell
@@ -556,7 +664,10 @@ mod tests {
         let unknown = Session { status: String::new(), ..iterm.clone() };
         assert!(why_not(&unknown, &[]).is_some(), "not known to be idle is not idle");
         let away = Session { info: SessionInfo { computer: "Mac mini".into(), ..Default::default() }, ..iterm.clone() };
-        assert!(why_not(&away, &[]).unwrap().starts_with("On Mac mini."));
+        assert!(why_not(&away, &[]).unwrap().starts_with("On Mac mini, without"));
+        // With a channel there it takes a message, whatever it is doing; nothing is typed.
+        let away_channel = Session { channel: true, status: "busy".into(), ..away.clone() };
+        assert_eq!(why_not(&away_channel, &[]), None);
         let ask = Ask { id: "typed-11-5".into(), kind: Kind::Permission, pid: 11, at: 0.0, place: String::new(), questions: vec![], session: Default::default(),
                         remote: false, tool: "Bash".into(), detail: "ls".into(), terminal: "iterm".into(), tty: "/dev/ttys004".into(), transcript: String::new(), call: String::new() };
         assert!(why_not(iterm, std::slice::from_ref(&ask)).unwrap().contains("answer"));
@@ -636,5 +747,60 @@ mod tests {
         assert!(ps_procs(&[]).is_empty());
         let me = ps_procs(&[std::process::id()]);
         assert!(me.get(&std::process::id()).is_some_and(|p| !p.args.is_empty()), "ps is asked about a running process");
+    }
+
+    #[test]
+    fn a_message_for_another_computer_waits_until_it_is_answered_or_given_up() {
+        let home = std::env::temp_dir().join(format!("droid-core-say-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let one = queue_say(&home, "ab12", "s-1", "first", 100.0).unwrap();
+        let two = queue_say(&home, "ab12", "s-2", "second", 100.0).unwrap();
+        queue_say(&home, "cd34", "s-9", "for another computer", 100.0).unwrap();
+        assert!(queue_say(&home, "../x", "s-1", "no", 100.0).is_err());
+        assert_eq!(pending_say(&home, "ab12").iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), ["first", "second"]);
+        // Its reports are still read with the outbox beside them.
+        store_report(&home, "ab12", "Mac mini", vec![], 100.0).unwrap();
+        assert_eq!(remote(&home, 101.0).len(), 1);
+        assert_eq!(say_outcome(&home, "ab12", &one), None);
+        say_answered(&home, "ab12", &one, "");
+        say_answered(&home, "ab12", &two, "That session is no longer running there.");
+        assert_eq!(say_outcome(&home, "ab12", &one).as_deref(), Some(""));
+        assert_eq!(say_outcome(&home, "ab12", &one), None, "told once");
+        assert!(say_outcome(&home, "ab12", &two).unwrap().contains("no longer"));
+        assert!(pending_say(&home, "ab12").is_empty());
+        // Given up: not handed over later, and a late answer for it is not kept.
+        let three = queue_say(&home, "ab12", "s-1", "third", 100.0).unwrap();
+        drop_say(&home, "ab12", &three);
+        say_answered(&home, "ab12", &three, "");
+        assert!(pending_say(&home, "ab12").is_empty() && say_outcome(&home, "ab12", &three).is_none());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn another_computer_that_never_answers_is_given_up_on() {
+        let home = std::env::temp_dir().join(format!("droid-core-say-old-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+        let there = Session { id: "s-1".into(), channel: true, ..Default::default() };
+        let plain = Session { id: "s-2".into(), ..Default::default() };
+        store_report(&home, "ab12", "Mac mini", vec![there, plain], now).unwrap();
+        assert!(send_remote(&home, "ab12", "s-2", "hi", now, 0.3).unwrap_err().contains("without this plugin's channel"));
+        assert!(send_remote(&home, "zz99", "s-1", "hi", now, 0.3).unwrap_err().contains("no longer tells"));
+        assert!(send_remote(&home, "ab12", "s-1", &"x".repeat(LONGEST_SAY + 1), now, 0.3).unwrap_err().contains("too long"));
+        let problem = send_remote(&home, "ab12", "s-1", "hi", now, 0.3).unwrap_err();
+        assert!(problem.contains("Mac mini did not say it took it"), "{problem}");
+        assert!(pending_say(&home, "ab12").is_empty(), "it is not delivered later");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_message_from_the_paired_mac_goes_only_to_a_channel() {
+        let asks = std::env::temp_dir().join(format!("droid-core-deliver-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&asks);
+        let typed = Session { id: "s-1".into(), pid: 4_000_001, place: "iterm".into(), tty: "/dev/ttys999".into(), status: "idle".into(), ..Default::default() };
+        assert!(deliver(std::slice::from_ref(&typed), &asks, "s-1", "hi").unwrap_err().contains("Nothing is typed"));
+        assert!(deliver(&[typed], &asks, "s-0", "hi").unwrap_err().contains("no longer running"));
+        assert!(!asks.join("say").exists(), "nothing was left anywhere");
+        let _ = std::fs::remove_dir_all(&asks);
     }
 }

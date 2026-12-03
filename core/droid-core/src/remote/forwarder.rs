@@ -104,7 +104,10 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
                 let (home, name, peer, sessions) = (home.clone(), name.clone(), peer.clone(), sessions.clone());
                 let (next_report, reporting) = (next_report.clone(), reporting.clone());
                 std::thread::spawn(move || {
-                    let watched = sender::report(&home, &peer, &name, &sessions(), |s| crate::sessions::recent(&s.transcript, 5)).unwrap_or(false);
+                    let running = sessions();
+                    let asks = home.join("asks");
+                    let watched = sender::report(&home, &peer, &name, &running, |s| crate::sessions::recent(&s.transcript, 5),
+                                                 |id, text| crate::sessions::deliver(&running, &asks, id, text)).unwrap_or(false);
                     *next_report.lock().unwrap() = Instant::now() + Duration::from_secs(if watched { 4 } else { 20 });
                     reporting.store(false, Ordering::SeqCst);
                 });
@@ -198,7 +201,7 @@ mod tests {
         let record = link.join("record.jsonl");
         std::fs::write(&record, "{\"type\":\"assistant\",\"message\":{\"model\":\"claude-opus-5-5\",\"content\":[{\"type\":\"text\",\"text\":\"All green.\"}]}}\n").unwrap();
         let running = crate::sessions::Session { id: "s-1".into(), pid: 7, status: "idle".into(), place: "iterm".into(), tty: "/dev/ttys001".into(),
-            channel: false, transcript: record.to_string_lossy().into_owned(), info: crate::session::SessionInfo { title: "Checkout".into(), ..Default::default() }, updated: 1.0 };
+            channel: true, transcript: record.to_string_lossy().into_owned(), info: crate::session::SessionInfo { title: "Checkout".into(), ..Default::default() }, updated: 1.0 };
         // The Mac's Sessions window is open.
         crate::sessions::watch(&mac);
         let forwarder = Forwarder::start_with(&link, "Mac mini", Arc::new(move || vec![running.clone()]));
@@ -210,6 +213,23 @@ mod tests {
         assert_eq!((report.computer.as_str(), report.sessions.len()), ("Mac mini", 1));
         assert_eq!((report.sessions[0].info.title.as_str(), report.sessions[0].info.computer.as_str(), report.sessions[0].transcript.as_str()), ("Checkout", "Mac mini", ""));
         assert!(wait_until(|| crate::sessions::remote_lines(&mac, &key, "s-1").iter().any(|l| l.text == "All green."), 3.0), "and what was said");
+
+        // The user writes a message on the Mac for that session: it is handed over when the
+        // computer next tells of its sessions, and that session's channel takes it there.
+        let channel_of_7 = { let asks = link.join("asks"); std::thread::spawn(move || {
+            let until = Instant::now() + Duration::from_secs(8);
+            while Instant::now() < until {
+                let got = crate::sessions::take_messages(&asks, 7);
+                if !got.is_empty() { return got }
+                sleep(Duration::from_millis(50));
+            }
+            vec![]
+        }) };
+        assert_eq!(crate::sessions::send_remote(&mac, &key, "s-1", " Run the tests. ", now(), 10.0), Ok(()));
+        assert_eq!(channel_of_7.join().unwrap(), vec!["Run the tests.".to_string()]);
+        assert!(crate::sessions::pending_say(&mac, &key).is_empty(), "nothing is left to hand over twice");
+        // A session that is not there says so, and nothing waits to be delivered later.
+        assert!(crate::sessions::send_remote(&mac, &key, "gone", "hi", now(), 3.0).unwrap_err().contains("no longer running"));
 
         // A hook on the computer running Claude leaves a permission, as it does for Droid Ears.
         asks::post(&link_asks, &question("p1")).unwrap();

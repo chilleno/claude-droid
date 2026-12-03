@@ -393,7 +393,7 @@ pub struct SessionLine {
 
 fn session_item(session: crate::sessions::Session, key: &str, asks: &[crate::asks::Ask]) -> SessionItem {
     let note = crate::sessions::why_not(&session, asks).unwrap_or_default();
-    let via = if !session.info.computer.is_empty() { "" } else if session.channel { "channel" } else if session.place == "iterm" { "iterm" } else { "" };
+    let via = if !session.info.computer.is_empty() { if session.channel { "remote" } else { "" } } else if session.channel { "channel" } else if session.place == "iterm" { "iterm" } else { "" };
     let mut shown = session.info.clone();
     shown.computer = String::new();
     SessionItem {
@@ -437,7 +437,12 @@ pub fn session_lines(session: SessionItem, count: u32) -> Vec<SessionLine> {
 /// Send a message to a session of this Mac: through its channel, else typed into its iTerm2 tab with Enter. Answers "" when it was typed,
 /// else what stood in the way. Not for the main thread.
 #[uniffi::export]
-pub fn session_send(id: String, text: String) -> String {
+pub fn session_send(id: String, computer_key: String, text: String) -> String {
+    if !computer_key.is_empty() {
+        // Another computer's: it waits here until that computer next tells of its sessions.
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+        return crate::sessions::send_remote(&remote_home(), &computer_key, &id, &text, now, 15.0).err().unwrap_or_default();
+    }
     let sessions = crate::sessions::local(&user_home(), &remote_home().join("asks"), crate::sessions::ps_procs);
     crate::sessions::send(&sessions, &remote_home().join("asks"), &id, &text).err().unwrap_or_default()
 }

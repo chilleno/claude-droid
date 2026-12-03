@@ -6958,11 +6958,12 @@ public func sessionLines(session: SessionItem, count: UInt32) -> [SessionLine]  
  * Send a message to a session of this Mac: through its channel, else typed into its iTerm2 tab with Enter. Answers "" when it was typed,
  * else what stood in the way. Not for the main thread.
  */
-public func sessionSend(id: String, text: String) -> String  {
+public func sessionSend(id: String, computerKey: String, text: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_droid_core_fn_func_session_send(
         FfiConverterString.lower(id),
+        FfiConverterString.lower(computerKey),
         FfiConverterString.lower(text),uniffiCallStatus
     )
 })
@@ -7162,7 +7163,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_droid_core_checksum_func_session_lines() != 56260) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_session_send() != 62049) {
+    if (uniffi_droid_core_checksum_func_session_send() != 57555) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_sessions_local() != 33780) {

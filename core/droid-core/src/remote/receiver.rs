@@ -151,14 +151,20 @@ fn talk(stream: TcpStream, shared: &Shared) -> io::Result<()> {
                 return channel.send(&Message::Refused { reason: "receiving from other computers is switched off".into() });
             }
             // Its sessions, for the Sessions window; and, while that window is open, what
-            // was last said in each. Only kept and shown: nothing is typed anywhere.
+            // was last said in each. This is also when the messages the user wrote here for
+            // its sessions are handed over; it says what became of each.
             let key = hex(&channel.their_key);
             crate::sessions::store_report(&shared.home, &key, &computer, sessions, now())?;
             let on = crate::sessions::watched(&shared.home);
-            channel.send(&Message::Watching { on })?;
-            while on {
+            let waiting = crate::sessions::pending_say(&shared.home, &key);
+            channel.send(&Message::Watching { on, say: waiting.len() as u32 })?;
+            for say in &waiting {
+                channel.send(&Message::Say { id: say.id.clone(), session: say.session.clone(), text: say.text.clone() })?;
+            }
+            while on || !waiting.is_empty() {
                 match channel.recv() {
                     Ok(Message::SessionLines { id, lines }) => { let _ = crate::sessions::store_lines(&shared.home, &key, &id, &lines); }
+                    Ok(Message::Said { id, problem }) => crate::sessions::say_answered(&shared.home, &key, &id, &problem),
                     _ => break,
                 }
             }

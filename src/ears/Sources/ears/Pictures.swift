@@ -279,7 +279,8 @@ private struct NotchOnScreen: View {
                  note: "Runs in the Claude app, without this plugin's channel. View only: nothing can be typed there."),
         ], remote: [
             item("d", "Render farm scripts", "render · main · Sonnet 5.5", status: "busy", key: "ab12", computer: "Mac mini", via: "",
-                 note: "On Mac mini. View only: messages cannot be sent to another computer yet."),
+                 note: "On Mac mini, without this plugin's channel. View only: nothing is typed on another computer."),
+            item("e", "Deploy pipeline", "infra · main · Opus 5.5", key: "ab12", computer: "Mac mini", via: "remote"),
         ], computers: ["Mac mini", "Studio"])
         let stamp = ISO8601DateFormatter()
         stamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -396,6 +397,7 @@ private struct NotchOnScreen: View {
         }),
         ("sessions-view-only", { sessions { $0.pick("/c") } }),
         ("sessions-other-computer", { sessions { $0.pick("ab12/d") } }),
+        ("sessions-other-computer-send", { sessions { $0.pick("ab12/e"); $0.draft = "Deploy to staging when the tests pass." } }),
         ("droid-service-off", { droid(exampleControls(.off)) }),
         ("droid-looking", { droid(exampleControls(.looking)) }),
         ("droid-bluetooth-off", { droid(exampleControls(.bluetoothOff)) }),
