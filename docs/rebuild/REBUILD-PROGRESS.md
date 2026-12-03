@@ -429,3 +429,52 @@ real Esc to the app in front and has not been run since the baseline.
   shown in the record). **Not checked:** typing into a real iTerm2 tab from the window
   (the user tries it), and the reports between two real Macs (the other Mac needs the new
   Droid Link).
+- **2026-12-03 — saved prompts.** Messages used again and again, each under a name, kept
+  in `~/.claude-droid/prompts.json` (`core/droid-core/src/prompts.rs`: names told apart
+  without capitals, written beside the file and moved over it). **In the Sessions window**
+  a row over the message field shows them: a click puts the text into the message (after
+  what is written there, on its own line) — asked, and the user chose "fill the field, I
+  press Send", so nothing reaches a session by a slip. A view-only session takes no prompt
+  either: the names are greyed and the line under them says why. The **Prompts** menu at
+  the row's end adds one, saves the message as one, and edits or deletes each (also by
+  right-click on a name); the editor is a sheet with name, text, Delete; a refused save
+  (no name, no text, a name taken) says why and keeps the sheet open. **In the listening
+  box** (asked what "a button where the words appear live" should do; the user chose
+  "paste the prompt, drop the words"): with saved prompts there is a **Quick prompt** menu;
+  picking one ends the recording, throws away what was said and pastes the prompt where
+  the words would have gone — or hands it to whoever captures them (the Sessions window's
+  dictation). New in the machine: `instead`; not in the voice history, on the clipboard,
+  Return never pressed. The box lets clicks through as before when no prompt is saved;
+  with prompts it now takes clicks. **Checked:** core tests (store: 5, machine: 2), full
+  `bin/check`, seven pictures (four changed, three new sessions ones, one new box).
+  **Not checked:** every click in the real windows — the sheet, the menus, delete, and
+  above all the Quick prompt menu in the box, which is a panel that never becomes key
+  (does its menu open, does the paste land in the app in front). The user tries these.
+- **2026-12-03 — a message for a session on another computer.** The Sessions window can
+  now send to a session of a paired computer, when that session has the plugin's channel.
+  The other computer (Droid Link) is the one that opens connections, so the message waits
+  here (`sessions-remote/say/`) until it next tells of its sessions — every 4 s while the
+  window is open — and is handed over on that connection: `Watching` now says how many
+  follow, `Say` carries one, `Said` answers what became of it. There it goes to that
+  session's channel (`sessions::deliver`) and **only** to a channel: nothing is ever typed
+  on another computer, so a session without the channel stays view only and says so. The
+  window waits 15 s for the answer and then says it was not taken (and takes the message
+  back, so it is not delivered late); a message whose answer got lost is not said twice.
+  An older Droid Link (0.13) ignores the new messages: sending to it ends in "did not say
+  it took it"; an older receiver hands nothing over. Saved prompts work there as here.
+  This means the Mac that answers can now put a message into a session of the computer
+  that pairs with it — the same trust as answering its permissions, and worth a switch in
+  Droid Link if that should ever be too much. **Checked:** core tests (the outbox, the
+  give-up, channel only; the whole way over a real paired connection in the forwarder
+  test, the message taken by the session's channel on the other side), full `bin/check`,
+  pictures (a session of another computer that takes a message; the view-only one's new
+  words). **Not checked:** two real Macs — the other one needs a Droid Link built from
+  this source — and a real Claude Code session taking it there.
+- **2026-12-03 — Droid Link can refuse messages.** Its window has a switch, **Take
+  messages from that Mac** (setting `link_messages`, on unless switched off). Off: a
+  message from the paired Mac's Sessions window is refused on this computer before any
+  session sees it, and that Mac is told why ("switched off in Droid Link on NAME");
+  looking at the sessions goes on as before. Read at each message, so it holds at once.
+  **Checked:** the forwarder test over a real paired connection (refused with the reason,
+  no channel got it), full `bin/check`, the window's picture. **Not checked:** the switch
+  clicked in the real Droid Link window (Droid Link on this Mac was not reinstalled).
