@@ -191,10 +191,22 @@ if nice -n 10 "$ROOT/bin/droidctl" link bundle "$LINKDIR" >/dev/null 2>&1 && [ -
   /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$link/Contents/Info.plist" >/dev/null 2>&1 && found="$found; a request for Bluetooth"
   otool -L "$link/Contents/MacOS/Droid Link" 2>/dev/null | grep -q CoreBluetooth && found="$found; its program is linked to Bluetooth"
   strings "$link/Contents/MacOS/Droid Link" 2>/dev/null | grep -q btleplug && found="$found; its program holds the droid's Bluetooth code"
+  if [ -z "$found" ]; then pass "L1 Droid Link carries nothing of the droid ($(find "$link" -type f | wc -l | tr -d ' ') files, $(du -sh "$link" | cut -f1 | tr -d ' '))"
+  else fail "L1 Droid Link carries${found#;}"; fi
+  # L2: and with only what it carries it does its whole job. Two folders stand for two
+  # computers; a hook asks through claude-relay, Droid Link's program hands it on, the
+  # answer comes back; and no droid server is asked for or started.
+  out="$(nice -n 10 "$ROOT/tests/link-e2e.sh" "$ROOT/bin/prebuilt/r2" "$link/Contents/Resources/plugin/bin/claude-relay" "$link/Contents/MacOS/Droid Link" 2>&1)"
+  if [ $? = 0 ]; then pass "L2 ${out#PASS: }"; else fail "L2 Droid Link did not get a question through"; echo "$out" | head -12; fi
+  # V3: its window looks as it did.
+  LPICS="$ROOT/tests/pictures-link"; LDRAWN="$HOME_DIR/pictures-link"
+  rm -rf "$LDRAWN"; mkdir -p "$LDRAWN"
+  if ! nice -n 10 "$link/Contents/MacOS/Droid Link" --picture "$LDRAWN/link-window.png" "${BARS[@]}" >/dev/null 2>&1; then fail "V3 Droid Link's window could not be drawn"
+  elif [ "$KEEP" = 1 ]; then mkdir -p "$LPICS" && cp "$LDRAWN/link-window.png" "$LPICS/" && pass "V3 kept Droid Link's window as the one to compare with (tests/pictures-link)"
+  elif cmp -s "$LDRAWN/link-window.png" "$LPICS/link-window.png"; then pass "V3 Droid Link's window looks as in tests/pictures-link"
+  else fail "V3 Droid Link's window differs — look at $LDRAWN, then keep it with: bin/check --keep-pictures"; fi
   rm -rf "$LINKDIR"
-  if [ -z "$found" ]; then pass "L1 Droid Link carries nothing of the droid"
-  else due "L1 Droid Link still carries${found#;} (step 8)"; fi
-else skip "L1 Droid Link could not be put together"; fi
+else fail "L1 Droid Link could not be put together (see $HOME_DIR/build-link.log)"; fi
 # X1: the phone app carries nothing of the droid either. Looked at when I1 built it.
 phone="$HOME_DIR/build-eyes-ios/Build/Products/Release-iphoneos/Droid Eyes.app/Droid Eyes"
 if [ -f "$phone" ]; then

@@ -2,6 +2,7 @@ import AVFoundation
 import AppKit
 import ApplicationServices
 import AppCore
+import ClaudeSetup
 import FluidAudio
 import Foundation
 import Observation
@@ -318,7 +319,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
         let chosen = settings.get(key: "claude_program"), added = settings.get(key: "claude_profiles")
         DispatchQueue.global().async { [weak self] in
             let program = ClaudeCode.program(chosen: chosen)
-            let found = ClaudeCode.profiles(added: added).map { (profile: $0, link: ClaudeCode.look(program: program, profile: $0.id)) }
+            let found = ClaudeCode.profiles(added: added).map { (profile: $0, link: ClaudeCode.look(program: program, profile: $0.id, plugin: earsPlugin)) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.links = found
@@ -338,7 +339,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
             let program = ClaudeCode.program(chosen: chosen)
             var after = links, problems: [String] = []
             for (index, item) in links.enumerated() where item.link == .missing || item.link == .old {
-                let problem = ClaudeCode.connect(program: program, profile: item.profile.id, plugin: plugin)
+                let problem = ClaudeCode.connect(program: program, profile: item.profile.id, folder: plugin, plugin: earsPlugin)
                 if problem.isEmpty { after[index].link = .installed } else { problems.append("\(item.profile.name): \(problem)") }
             }
             DispatchQueue.main.async {

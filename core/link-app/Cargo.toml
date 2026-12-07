@@ -1,0 +1,17 @@
+[package]
+name = "link-app"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "Droid Link, the app for computers that only hand Claude's questions and notices on, as far as it is Rust. Nothing of the droid, of Bluetooth, of dictation, of phones."
+
+[lib]
+name = "link_app"
+# lib: for the tests. staticlib: linked into the app. cdylib: only read by the bindings generator.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+uniffi = "0.33"
+relay-kit = { path = "../relay-kit" }
+pair-kit = { path = "../pair-kit" }
+forward-kit = { path = "../forward-kit" }

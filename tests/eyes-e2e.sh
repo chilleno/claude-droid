@@ -15,7 +15,9 @@ EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=18
 T="$(mktemp -d -t eyes-e2e)"
 failed=0
 RPID=0; EPID=0
-trap 'kill $RPID $EPID 2>/dev/null; wait $RPID $EPID 2>/dev/null; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
+# Only what was started is stopped: a 0 here would stop this script's whole group.
+stop() { local pid; for pid in "$@"; do [ "$pid" -gt 1 ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null; done; }
+trap 'stop $RPID $EPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/mac/asks" "$T/phone"
 printf 'remote_receive=on\nears_names=claudito,clato\n' > "$T/mac/config"
 mac() { DROID_HOME="$T/mac" "$R" "$@"; }

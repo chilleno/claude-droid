@@ -1,5 +1,7 @@
 import AppKit
 import AppCore
+import OpenAtLogin
+import ClaudeSetup
 import Foundation
 import Observation
 import SwiftUI
@@ -134,22 +136,6 @@ private let switchTitles: [String: String] = [
     "voice_banner": "Show Claude's answer to a spoken instruction as a notification",
     "voice_speak": "Read Claude's answer aloud",
 ]
-
-/// One Claude Code profile as the window lists it.
-struct ProfileRow: Identifiable, Equatable {
-    /// The folder, in full.
-    let id: String
-    /// "~/.claude-work"
-    let name: String
-    /// Added by hand, so it can be taken out again.
-    let removable: Bool
-    /// nil: being looked at.
-    var link: ClaudeCode.Link?
-    /// The plugin is being added right now.
-    var busy = false
-    /// What went wrong the last time.
-    var problem = ""
-}
 
 struct SettingsView: View {
     @Bindable var model: SettingsModel
@@ -621,7 +607,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
         model.onSet = { [unowned self] key, value in set(key, value) }
         model.onLogin = { [unowned self] wanted in
-            model.loginProblem = LoginItem.set(wanted) ?? ""
+            model.loginProblem = LoginItem.set(wanted, app: "Droid Ears") ?? ""
             model.login = LoginItem.on
         }
         model.onFeed = { [unowned self] in saveFeed() }
@@ -776,7 +762,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                 self?.model.claudeLooking = false
             }
             for profile in list {
-                let link = ClaudeCode.look(program: program, profile: profile.id)
+                let link = ClaudeCode.look(program: program, profile: profile.id, plugin: earsPlugin)
                 DispatchQueue.main.async {
                     guard let self, let index = self.model.profiles.firstIndex(where: { $0.id == profile.id }) else { return }
                     self.model.profiles[index].link = link
@@ -795,7 +781,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.profiles[index].problem = ""
         let chosen = file.get(key: "claude_program")
         DispatchQueue.global().async { [weak self] in
-            let problem = ClaudeCode.connect(program: ClaudeCode.program(chosen: chosen), profile: folder, plugin: plugin)
+            let problem = ClaudeCode.connect(program: ClaudeCode.program(chosen: chosen), profile: folder, folder: plugin, plugin: earsPlugin)
             DispatchQueue.main.async {
                 guard let self, let index = self.model.profiles.firstIndex(where: { $0.id == folder }) else { return }
                 self.model.profiles[index].busy = false

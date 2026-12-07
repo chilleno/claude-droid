@@ -1,0 +1,14 @@
+{
+  "name": "claude-relay",
+  "description": "claude-relay: Claude Code's questions and notices, handed to an app on this computer.",
+  "owner": {
+    "name": "Antonio González"
+  },
+  "plugins": [
+    {
+      "name": "claude-relay",
+      "source": "./",
+      "description": "Hands Claude Code's questions, permissions and notices to Droid Link or Droid Ears, and brings the answers back. No droid, no dictation."
+    }
+  ]
+}

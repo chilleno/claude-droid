@@ -1,18 +1,30 @@
 import AppKit
 import AppCore
+import ClaudeSetup
 import Observation
+import OpenAtLogin
 import SwiftUI
 
 // MARK: Droid Link
 //
 // The small app for computers running Claude: it hands their questions, permissions and
 // notices to the Mac where you answer (Droid Ears, "Receive from other computers"), and
-// brings the answers back. The same program as Droid Ears, bundled on its own as
-// "Droid Link.app" (bundle id local.claude-droid.link): no dictation, no droid, no
-// microphone or Accessibility — only the local network. The hooks do not know the
-// difference: they hand over to "the app on this computer" as always (link.pid).
+// brings the answers back. A program of its own ("Droid Link.app", bundle id
+// local.claude-droid.link): no dictation, no droid, no Bluetooth, no microphone or
+// Accessibility — only the local network. Claude's hooks hand over to "the app on this
+// computer" (link.pid) through `claude-relay`, the one program this app carries.
 
-let linkBundleID = "local.claude-droid.link"
+/// The plugin Droid Link adds to Claude Code: the relay, and only it. It takes the place
+/// of the whole toolkit that Droid Link added before 0.15, droid server included.
+let relayPlugin = ClaudePlugin(id: "claude-relay@claude-relay",
+                               replaces: [(id: "claude-droid@claude-droid", marketplace: "claude-droid"),
+                                          (id: "droid-depot@droid-depot", marketplace: "droid-depot")])
+
+/// The two colours this window uses.
+enum Look {
+    static let good = Color.green
+    static let bad = Color.red
+}
 
 /// A Mac with Droid Ears found on the network.
 struct FoundMac: Identifiable, Equatable {
@@ -56,7 +68,7 @@ struct LinkView: View {
                 LabeledContent("Sending to") {
                     if let receiver = model.receiver {
                         HStack(spacing: 6) {
-                            Circle().fill(model.reachable == false ? Theme.danger : Theme.connected).frame(width: 8, height: 8)
+                            Circle().fill(model.reachable == false ? Look.bad : Look.good).frame(width: 8, height: 8)
                             Text(receiver)
                             Text(model.reachable == false ? "· not reachable now" : model.reachable == true ? "· reachable" : "")
                                 .foregroundStyle(.secondary)
@@ -103,7 +115,7 @@ struct LinkView: View {
             Section {
                 LabeledContent("Program") {
                     Text(model.claudeProgram.isEmpty ? "not found" : model.claudeProgram)
-                        .foregroundStyle(model.claudeProgram.isEmpty ? Theme.danger : Color.secondary)
+                        .foregroundStyle(model.claudeProgram.isEmpty ? Look.bad : Color.secondary)
                         .lineLimit(1).truncationMode(.head)
                 }
                 ForEach(model.profiles) { profile in
@@ -114,10 +126,10 @@ struct LinkView: View {
                             Button(profile.link == .old ? "Update" : "Connect") { model.onConnect(profile.id) }
                         } else { Text("—").foregroundStyle(.secondary) }
                     }
-                    if !profile.problem.isEmpty { Text(profile.problem).font(.callout).foregroundStyle(Theme.danger) }
+                    if !profile.problem.isEmpty { Text(profile.problem).font(.callout).foregroundStyle(Look.bad) }
                 }
             } header: { Text("Claude Code on this computer") } footer: {
-                Text("Each profile needs the claude-droid plugin once; the sessions started afterwards hand their questions to Droid Link.")
+                Text("Each profile needs the claude-relay plugin once; the sessions started afterwards hand their questions to Droid Link. “Update” swaps an older, larger plugin for it.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
 
@@ -173,7 +185,7 @@ final class DroidLink: NSObject, NSMenuDelegate, NetServiceBrowserDelegate, NetS
             model.messages = on
             print("LINK: messages from the Mac \(on ? "on" : "off")")
         }
-        model.onLogin = { [unowned self] on in _ = LoginItem.set(on); model.login = LoginItem.on }
+        model.onLogin = { [unowned self] on in _ = LoginItem.set(on, app: "Droid Link"); model.login = LoginItem.on }
         browser.delegate = self
         browser.searchForServices(ofType: "_claudedroid._tcp.", inDomain: "local.")
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
@@ -246,7 +258,7 @@ final class DroidLink: NSObject, NSMenuDelegate, NetServiceBrowserDelegate, NetS
             let program = ClaudeCode.program(chosen: chosen)
             DispatchQueue.main.async { self?.model.claudeProgram = program ?? "" }
             for profile in list {
-                let link = ClaudeCode.look(program: program, profile: profile.id)
+                let link = ClaudeCode.look(program: program, profile: profile.id, plugin: relayPlugin)
                 DispatchQueue.main.async {
                     guard let self, let index = self.model.profiles.firstIndex(where: { $0.id == profile.id }) else { return }
                     self.model.profiles[index].link = link
@@ -260,7 +272,7 @@ final class DroidLink: NSObject, NSMenuDelegate, NetServiceBrowserDelegate, NetS
         model.profiles[index].busy = true
         let chosen = SettingsFile(path: dataHome + "/config").get(key: "claude_program")
         DispatchQueue.global().async { [weak self] in
-            let problem = ClaudeCode.connect(program: ClaudeCode.program(chosen: chosen), profile: folder, plugin: plugin)
+            let problem = ClaudeCode.connect(program: ClaudeCode.program(chosen: chosen), profile: folder, folder: plugin, plugin: relayPlugin)
             DispatchQueue.main.async {
                 guard let self, let index = self.model.profiles.firstIndex(where: { $0.id == folder }) else { return }
                 self.model.profiles[index].busy = false
@@ -293,31 +305,4 @@ final class DroidLink: NSObject, NSMenuDelegate, NetServiceBrowserDelegate, NetS
         let trimmed = host.hasSuffix(".") ? String(host.dropLast()) : host
         model.found[index].address = "\(trimmed):\(sender.port)"
     }
-}
-
-/// Start Droid Link; never returns.
-func runDroidLink() -> Never {
-    try? FileManager.default.createDirectory(atPath: dataHome, withIntermediateDirectories: true)
-    freopen(dataHome + "/link.log", "w", stdout)
-    freopen(dataHome + "/link.log", "a", stderr)
-    setvbuf(stdout, nil, _IONBF, 0)
-    let app = NSApplication.shared
-    app.setActivationPolicy(.accessory)
-    // Droid Ears answers on this computer itself: two apps reading the same questions would
-    // take each other's. Droid Link is for the computers without it.
-    let earsPid = Int32(((try? String(contentsOfFile: dataHome + "/ears.pid", encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-    if earsPid > 1, kill(earsPid, 0) == 0 {
-        let alert = NSAlert()
-        alert.messageText = "Droid Ears is running on this computer"
-        alert.informativeText = "Droid Link is for computers without Droid Ears: it sends their questions to the Mac where you answer. Here, Droid Ears answers them itself. Quit Droid Ears first if this computer should send its questions on."
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
-        exit(0)
-    }
-    try? "\(getpid())\n".write(toFile: dataHome + "/link.pid", atomically: true, encoding: .utf8)
-    signal(SIGTERM) { _ in try? FileManager.default.removeItem(atPath: dataHome + "/link.pid"); exit(0) }
-    let link = DroidLink()
-    link.start()
-    withExtendedLifetime(link) { app.run() }
-    exit(0)
 }

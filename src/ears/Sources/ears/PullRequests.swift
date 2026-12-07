@@ -1,3 +1,4 @@
+import ClaudeSetup
 import Foundation
 
 /// The pull request open for a session's branch, to tell sessions apart at a glance ("#42").

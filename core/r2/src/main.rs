@@ -28,8 +28,8 @@
 // Turn the droid ON and its remote OFF before connecting (the droid accepts one link).
 // Must run from a terminal that has macOS Bluetooth permission.
 
-mod channel;
-mod switches;
+mod device;
+mod droid_place;
 
 use droid_core::protocol::Motor;
 use droid_core::service::{listen, scan, Observer, Service, ServiceConfig, Status};
@@ -197,8 +197,16 @@ fn main() {
         println!("r2 {}", env!("CARGO_PKG_VERSION"));
         return;
     }
-    // hook, event, working, reply, mute, unmute, config: no droid link needed.
-    if switches::run(&args) { return }
+    // What belongs to the Mac that answers: its phones, and a receiver for the checks.
+    if verb == "device" { return device::device(&args[1..]) }
+    if verb == "remote" && args.get(1).map(String::as_str) == Some("receive") {
+        return device::receive(args.get(2).and_then(|p| p.parse().ok()).unwrap_or(pair_net::PORT));
+    }
+    // Claude's hooks, single reactions, mute and config are the relay's; this program has
+    // a droid and hands it in as one more place a notice goes.
+    let place = droid_place::DroidPlace { port: droid_place::port(), answer: Default::default() };
+    let droid = relay_cli::Droid { place: &place, server_up: &droid_place::server_up };
+    if relay_cli::run(&args, Some(&droid)) { return }
     if !["scan", "connect", "drive", "do", "serve"].contains(&verb) {
         println!("usage: r2 scan [seconds] | r2 connect [bank] [track] | r2 drive [speed 0-255] | r2 serve [port] | r2 do <step>...");
         std::process::exit(64);

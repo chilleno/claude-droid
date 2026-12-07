@@ -1,0 +1,7 @@
+module AppCoreFFI {
+    header "forward_kitFFI.h"
+    header "link_appFFI.h"
+    header "pair_kitFFI.h"
+    header "relay_kitFFI.h"
+    export *
+}

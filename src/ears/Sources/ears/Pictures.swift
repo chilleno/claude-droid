@@ -1,5 +1,6 @@
 import AppKit
 import AppCore
+import ClaudeSetup
 import Foundation
 import SwiftUI
 
@@ -394,15 +395,6 @@ private struct NotchOnScreen: View {
         ("settings-droid", { settings(2) }),
         ("settings-notifications", { settings(4, height: 900) }),
         ("settings-other-computers", { settings(4, height: 1900, receiving: true) }),
-        ("link-window", {
-            let model = LinkModel()
-            model.receiver = "MacBook Pro"; model.reachable = true; model.last = "MacBook Pro answered the permission for Bash"
-            model.found = [FoundMac(id: "MacBook Pro", name: "MacBook Pro", address: "macbook.local:8378")]
-            model.chosen = "MacBook Pro"; model.myName = "Mac mini"; model.fingerprint = "3fa9-c1e2"
-            model.claudeProgram = "/usr/local/bin/claude"
-            model.profiles = [ProfileRow(id: "a", name: "~/.claude", removable: false, link: .installed)]
-            return draw(LinkView(model: model), width: 560, height: 820, dark: false)
-        }),
         ("settings-replacements", { settings(3) }),
         ("history", { history("") }),
         ("history-search", { history("droid") }),

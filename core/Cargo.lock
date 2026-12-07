@@ -361,6 +361,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "claude-relay"
+version = "0.14.0"
+dependencies = [
+ "relay-cli",
+]
+
+[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -892,6 +899,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "link-app"
+version = "0.14.0"
+dependencies = [
+ "forward-kit",
+ "pair-kit",
+ "relay-kit",
+ "uniffi",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1128,11 +1145,11 @@ dependencies = [
  "libc",
  "pair-net",
  "phone-link",
+ "relay-cli",
  "relay-core",
  "relay-net",
  "serde_json",
  "tokio",
- "update-check",
 ]
 
 [[package]]
@@ -1181,6 +1198,18 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "relay-cli"
+version = "0.14.0"
+dependencies = [
+ "libc",
+ "pair-net",
+ "relay-core",
+ "relay-net",
+ "serde_json",
+ "update-check",
+]
 
 [[package]]
 name = "relay-core"

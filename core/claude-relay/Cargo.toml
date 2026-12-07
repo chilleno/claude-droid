@@ -1,0 +1,9 @@
+[package]
+name = "claude-relay"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "The command Claude Code's hooks run on a computer that only hands Claude's questions and notices on: nothing of the droid is in it."
+
+[dependencies]
+relay-cli = { path = "../relay-cli" }

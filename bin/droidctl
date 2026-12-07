@@ -609,26 +609,91 @@ PLIST
   fi
 }
 
-# Droid Link: the same program, bundled as a small app of its own for computers running
-# Claude. Its own name, identity and permission texts; no microphone, no Bluetooth, no
-# dictation — only the local network.
+# Droid Link: a small app of its own for the computers where Claude runs but nobody sits.
+# Its own program (src/link), its own part of the core, and one program for Claude's hooks
+# (claude-relay). Nothing of the droid, of Bluetooth, of dictation: only the local network.
 LINK_APP="${DROID_LINK_APP:-$HOME/Applications/Droid Link.app}"
 LINK_ID="local.claude-droid.link"
+LINK_BIN="$HOME_DIR/bin/link"
+RELAY_BIN="$HOME_DIR/build-core/release/claude-relay"
+
+ensure_link_built() {
+  local src="$ROOT/src/link"
+  if [ -x "$LINK_BIN" ] && [ -x "$RELAY_BIN" ] && [ -z "$(find "$src/Sources" "$src/Package.swift" "$ROOT/src/common" "$ROOT/core" -type f \( -newer "$LINK_BIN" -o -newer "$RELAY_BIN" \) \
+        -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
+    return 0
+  fi
+  core_for link "$src" || return 5
+  # The one program Claude's hooks run on such a computer.
+  if ! (cd "$ROOT/core" && CARGO_TARGET_DIR="$HOME_DIR/build-core" MACOSX_DEPLOYMENT_TARGET=14.0 \
+        nice -n 10 "$CARGO" build --release -p claude-relay >>"$HOME_DIR/build-core.log" 2>&1); then
+    echo "BUILD_FAILED: see $HOME_DIR/build-core.log"; tail -5 "$HOME_DIR/build-core.log"; return 5
+  fi
+  command -v swift >/dev/null 2>&1 || { echo "NEED_SWIFT: install Apple's command line tools: xcode-select --install"; return 5; }
+  mkdir -p "$HOME_DIR/bin"
+  echo "building Droid Link..."
+  if (cd "$src" && DROID_CORE_LIB="$HOME_DIR/build-core/lib" nice -n 10 swift build -c release --scratch-path "$HOME_DIR/build-link" >"$HOME_DIR/build-link.log" 2>&1); then
+    local built
+    built="$(find "$HOME_DIR/build-link" -maxdepth 5 -name link -type f -perm +111 | head -1)"
+    [ -n "$built" ] || { echo "BUILD_FAILED: no link binary produced"; return 5; }
+    cp "$built" "$LINK_BIN.new" && mv "$LINK_BIN.new" "$LINK_BIN"
+  else
+    echo "BUILD_FAILED: see $HOME_DIR/build-link.log"; grep -m5 "error" "$HOME_DIR/build-link.log"; return 5
+  fi
+}
+
 bundle_link() {
-  local app="$1" c="$1/Contents" plist="$1/Contents/Info.plist"
-  bundle_app "$app" || return $?
-  mv "$c/MacOS/Droid Ears" "$c/MacOS/Droid Link" && rm -f "$c/MacOS/ears-translate" || return 1
-  local pb=/usr/libexec/PlistBuddy
-  $pb -c "Set :CFBundleName Droid Link" -c "Set :CFBundleDisplayName Droid Link" -c "Set :CFBundleIdentifier $LINK_ID" \
-      -c "Set :CFBundleExecutable Droid Link" -c "Delete :NSMicrophoneUsageDescription" -c "Delete :NSBluetoothAlwaysUsageDescription" \
-      -c "Delete :DroidUpdateFeed" -c "Add :LSUIElement bool true" \
-      -c "Set :NSAppleEventsUsageDescription Droid Link types an answer given on your main Mac into the iTerm2 session of the Claude Code that asked." \
-      -c "Set :NSLocalNetworkUsageDescription Droid Link sends the Claude questions and notices of this computer to the Mac you paired it with." \
-      "$plist" >/dev/null || return 1
-  # Changed after signing: signed again.
+  local app="$1" c="$1/Contents" version
+  ensure_link_built || return $?
+  version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
+  rm -rf "$app"
+  mkdir -p "$c/MacOS" "$c/Resources" || { echo "FAILED: cannot write $app"; return 1; }
+  cp "$LINK_BIN" "$c/MacOS/Droid Link"
+  # The plugin Droid Link adds to Claude Code, as the folder Claude Code takes it from: the
+  # relay's hooks and the one program they run. No droid program, no droid instructions.
+  local plugin="$c/Resources/plugin"
+  mkdir -p "$plugin/bin" \
+    && cp -R "$ROOT/plugins/claude-relay/.claude-plugin" "$ROOT/plugins/claude-relay/hooks" "$plugin/" \
+    && cp "$RELAY_BIN" "$plugin/bin/claude-relay" \
+    && cp "$ROOT/LICENSE" "$plugin/" \
+    || { echo "FAILED: could not put the plugin into $app"; return 1; }
+  find "$plugin" -name .DS_Store -delete 2>/dev/null
+  local set="$HOME_DIR/AppIcon.iconset"
+  rm -rf "$set"
+  if nice -n 10 swift "$ROOT/src/ears/icon/make-icon.swift" "$set" >/dev/null 2>&1 \
+     && iconutil -c icns "$set" -o "$c/Resources/AppIcon.icns" 2>/dev/null; then :; else echo "note: the icon could not be drawn; the app gets the standard one"; fi
+  rm -rf "$set"
+  cat >"$c/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Droid Link</string>
+  <key>CFBundleDisplayName</key><string>Droid Link</string>
+  <key>CFBundleIdentifier</key><string>$LINK_ID</string>
+  <key>CFBundleExecutable</key><string>Droid Link</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${version:-0}</string>
+  <key>CFBundleVersion</key><string>${version:-0}</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Droid Link sends the Claude questions and notices of this computer to the Mac you paired it with.</string>
+  <key>NSBonjourServices</key><array><string>_claudedroid._tcp</string></array>
+  <key>NSAppleEventsUsageDescription</key><string>Droid Link types an answer given on your main Mac into the iTerm2 session of the Claude Code that asked.</string>
+</dict>
+</plist>
+PLIST
+  APP_SIGNED=""
+  # The program inside the plugin is signed first, then the app around it.
   if ensure_signing_keychain && security unlock-keychain -p "$(cat "$SIGN_DIR/keychain-pass")" "$SIGN_KEYCHAIN" 2>/dev/null \
+     && codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$plugin/bin/claude-relay" >/dev/null 2>&1 \
      && codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$app" >/dev/null 2>&1; then APP_SIGNED=own
-  else codesign --force --sign - "$app" >/dev/null 2>&1 || { echo "FAILED: could not sign $app"; return 1; }; fi
+  else
+    codesign --force --sign - "$plugin/bin/claude-relay" >/dev/null 2>&1
+    codesign --force --sign - "$app" >/dev/null 2>&1 || { echo "FAILED: could not sign $app"; return 1; }
+  fi
 }
 
 # ---------- releases: Developer ID and Apple's notarization ----------
@@ -706,13 +771,10 @@ cmd_link() {
   version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
   case "${1:-status}" in
     install)
-      ensure_ears_built || return $?
       pkill -f "Droid Link.app/Contents/MacOS/Droid Link" 2>/dev/null
       bundle_link "$LINK_APP" || return $?
       echo "INSTALLED: $LINK_APP (version ${version:-?})" ;;
     dmg)
-      ensure_ears_built || return $?
-      [ -x "$PREBUILT" ] || { echo "FAILED: no ready-built droid server (run: droidctl prebuild)"; return 1; }
       local stage="$HOME_DIR/build-dmg-link" out="$HOME_DIR/dist"
       rm -rf "$stage"; mkdir -p "$stage" "$out" || return 1
       bundle_link "$stage/Droid Link.app" || return $?
@@ -733,7 +795,6 @@ cmd_link() {
     # or opened. For the check that looks at what Droid Link carries.
     bundle)
       [ -n "${2:-}" ] || { echo "usage: droidctl link bundle FOLDER"; return 64; }
-      ensure_ears_built || return $?
       rm -rf "$2/Droid Link.app"; mkdir -p "$2" && bundle_link "$2/Droid Link.app" && echo "BUNDLED: $2/Droid Link.app" ;;
     open) open "$LINK_APP" ;;
     uninstall) pkill -f "Droid Link.app/Contents/MacOS/Droid Link" 2>/dev/null; rm -rf "$LINK_APP"; echo "REMOVED: $LINK_APP" ;;

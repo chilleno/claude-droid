@@ -3,7 +3,7 @@ resolver = "2"
 members = [
     "relay-core", "ears-core", "update-check", "pair-net", "relay-net", "phone-link", "droid-core",
     "relay-kit", "pair-kit", "forward-kit", "phone-kit", "ears-kit", "droid-kit",
-    "ears-app", "eyes-app", "r2", "uniffi-bindgen",
+    "ears-app", "eyes-app", "link-app", "relay-cli", "claude-relay", "r2", "uniffi-bindgen",
 ]
 
 [workspace.package]

@@ -1,0 +1,29 @@
+{
+  "name": "claude-relay",
+  "version": "0.14.0",
+  "license": "MIT",
+  "author": {
+    "name": "Antonio González"
+  },
+  "repository": "https://github.com/chilleno/claude-droid",
+  "description": "Hands Claude Code's questions, permissions and notices to the app on this computer (Droid Link or Droid Ears), and brings the answers back. Nothing else: no droid, no dictation.",
+  "keywords": [
+    "notifications",
+    "permissions",
+    "macos"
+  ],
+  "mcpServers": {
+    "notch": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/claude-relay",
+      "args": [
+        "channel"
+      ]
+    }
+  },
+  "channels": [
+    {
+      "server": "notch",
+      "displayName": "Droid Ears notch"
+    }
+  ]
+}

@@ -8,7 +8,7 @@
 //! window is left for this session's channel (`relay_core::sessions`), and handed to Claude
 //! Code as a channel message. Nothing is typed.
 
-use crate::switches::{app_runs, home, note_ask, settings};
+use crate::{app_runs, home, note_ask, settings};
 use relay_core::asks::{self, Ask, Kind, Reply};
 use relay_core::relay;
 use serde_json::{json, Value};
