@@ -1,5 +1,5 @@
 import AppKit
-import DroidCore
+import AppCore
 import Observation
 import SwiftUI
 

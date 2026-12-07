@@ -31,8 +31,8 @@
 mod channel;
 mod switches;
 
-use droid_core::droid::protocol::Motor;
-use droid_core::droid::service::{listen, scan, Observer, Service, ServiceConfig, Status};
+use droid_core::protocol::Motor;
+use droid_core::service::{listen, scan, Observer, Service, ServiceConfig, Status};
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};

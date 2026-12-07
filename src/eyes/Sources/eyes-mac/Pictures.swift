@@ -1,5 +1,5 @@
 import AppKit
-import DroidCore
+import AppCore
 import EyesKit
 import SwiftUI
 

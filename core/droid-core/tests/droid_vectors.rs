@@ -1,7 +1,7 @@
 //! Protocol bytes and macro parsing must match what the Swift server (src/r2.swift, 0.8.5)
 //! produced. tests/data/droid-vectors.json was written by running its functions.
-use droid_core::droid::macros::*;
-use droid_core::droid::protocol::*;
+use droid_core::macros::*;
+use droid_core::protocol::*;
 use serde_json::{json, Value};
 
 fn vectors() -> Value { serde_json::from_str(include_str!("data/droid-vectors.json")).unwrap() }

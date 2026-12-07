@@ -1,4 +1,4 @@
-import DroidCore
+import AppCore
 import SwiftUI
 
 // MARK: the screens

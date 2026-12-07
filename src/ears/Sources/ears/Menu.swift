@@ -3,7 +3,7 @@ import AppKit
 import Carbon.HIToolbox
 import CoreAudio
 import FluidAudio
-import DroidCore
+import AppCore
 import Foundation
 
 /// The menu bar icon: history, copy the last transcription, quit.

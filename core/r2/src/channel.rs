@@ -2,15 +2,15 @@
 //! output that only relays permission requests. Claude Code (started with the channel)
 //! shows its own dialog in the terminal and sends the same request here; it goes to Droid
 //! Ears (or Droid Link) as an ask, and an answer there goes back as the channel's verdict.
-//! Whichever is answered first counts. See `droid_core::relay`.
+//! Whichever is answered first counts. See `relay_core::relay`.
 //!
 //! It also carries messages into the session: what the user sends from Droid Ears' Sessions
-//! window is left for this session's channel (`droid_core::sessions`), and handed to Claude
+//! window is left for this session's channel (`relay_core::sessions`), and handed to Claude
 //! Code as a channel message. Nothing is typed.
 
 use crate::switches::{app_runs, home, note_ask, settings};
-use droid_core::asks::{self, Ask, Kind, Reply};
-use droid_core::relay;
+use relay_core::asks::{self, Ask, Kind, Reply};
+use relay_core::relay;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -46,7 +46,7 @@ pub fn run() {
             std::thread::sleep(Duration::from_millis(100));
             // Messages from the Sessions window, for this session.
             if let Some(claude) = claude {
-                for text in droid_core::sessions::take_messages(&dir, claude) {
+                for text in relay_core::sessions::take_messages(&dir, claude) {
                     send(&out, &json!({"jsonrpc": "2.0", "method": "notifications/claude/channel",
                                        "params": {"content": text, "meta": {"from": "droid-ears-sessions-window"}}}));
                 }

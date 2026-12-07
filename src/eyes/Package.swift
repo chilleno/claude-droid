@@ -8,23 +8,29 @@
 import Foundation
 import PackageDescription
 
-// The Rust core built for the iPhone and for the simulator (`droidctl eyes ios` makes it).
-// Build output: not in the repository. Without it the package still builds for the Mac.
+// libeyes_app — this app's part of the Rust core (../../core): the phone's side of its
+// connection to the Mac, and nothing of the droid. On the Mac it is a library `droidctl`
+// builds and names (DROID_CORE_LIB); for an iPhone it is a framework holding the builds for
+// the phone and for the simulator (`droidctl eyes ios` makes it; not in the repository).
+let coreLibrary = ProcessInfo.processInfo.environment["DROID_CORE_LIB"]
+    ?? NSHomeDirectory() + "/.claude-droid/build-core/lib"
 let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
-let coreForPhones = FileManager.default.fileExists(atPath: here + "/build/DroidCoreLib.xcframework")
+let coreForPhones = FileManager.default.fileExists(atPath: here + "/build/EyesAppLib.xcframework")
 
 let package = Package(
     name: "eyes",
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [.library(name: "EyesKit", targets: ["EyesKit"])],
-    dependencies: [.package(path: "../ears")],
     targets: [
-        .target(name: "EyesKit",
-                dependencies: [.product(name: "DroidCore", package: "ears")]
-                    + (coreForPhones ? [.target(name: "DroidCoreLib", condition: .when(platforms: [.iOS]))] : []),
-                path: "Sources/EyesKit",
-                // What the core needs on a phone beside Bluetooth.
-                linkerSettings: [.linkedFramework("Security", .when(platforms: [.iOS])), .linkedFramework("SystemConfiguration", .when(platforms: [.iOS]))]),
+        // The Rust core as this app sees it: the C headers, then the Swift bindings made
+        // from them. Both are build output (see `core_for` in bin/droidctl).
+        .target(name: "AppCoreFFI", path: "Sources/AppCoreFFI"),
+        .target(name: "AppCore",
+                dependencies: ["AppCoreFFI"] + (coreForPhones ? [.target(name: "EyesAppLib", condition: .when(platforms: [.iOS]))] : []),
+                path: "Sources/AppCore",
+                linkerSettings: [.unsafeFlags(["-L", coreLibrary], .when(platforms: [.macOS])),
+                                 .linkedLibrary("eyes_app", .when(platforms: [.macOS]))]),
+        .target(name: "EyesKit", dependencies: ["AppCore"], path: "Sources/EyesKit"),
         .executableTarget(name: "eyes-mac", dependencies: ["EyesKit"], path: "Sources/eyes-mac"),
-    ] + (coreForPhones ? [.binaryTarget(name: "DroidCoreLib", path: "build/DroidCoreLib.xcframework")] : [])
+    ] + (coreForPhones ? [.binaryTarget(name: "EyesAppLib", path: "build/EyesAppLib.xcframework")] : [])
 )

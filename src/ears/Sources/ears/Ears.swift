@@ -3,7 +3,7 @@ import AppKit
 import Carbon.HIToolbox
 import CoreAudio
 import FluidAudio
-import DroidCore
+import AppCore
 import Foundation
 
 // MARK: the ears

@@ -259,7 +259,7 @@ cmd_status() {
 
 # ---------- hooks (called by Claude Code; must be fast, silent, and never fail) ----------
 
-# All decisions here are taken by the droid program (core/droid-core/src/hooks.rs): which
+# All decisions here are taken by the core (core/relay-core/src/hooks.rs): which
 # reaction an event gets, the yes / no reading of a reply, and what is switched off. This
 # script only passes things on. No program yet (never built, no ready-built one): do nothing.
 
@@ -300,7 +300,7 @@ DEFAULT_NAMES="claudito"
 
 # The ears are a small Swift package (src/ears) built with the speech library FluidAudio.
 # ---------- the Rust core ----------
-# The core (core/droid-core) holds the decisions; the ears link it as a static library and
+# The core (core/) holds the decisions; each app links its part of it as a static library and
 # call it through Swift bindings generated here. Rust comes from ~/.claude-droid/rust
 # when it is there, else from PATH.
 
@@ -320,19 +320,26 @@ find_cargo() {
   case "${RUSTFLAGS:-}" in *remap-path-prefix*) ;; *) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$HOME=~" ;; esac
 }
 
-# Build the core, put its library where the Swift package links it, and write the bindings.
-build_core() {
-  find_cargo || { echo "NEED_RUST: building Droid Ears from source needs Rust (https://rustup.rs)."; return 5; }
-  local out="$HOME_DIR/build-core" src="$ROOT/src/ears"
+# Build one app's library, put it where that app's Swift package links it, and write the
+# bindings into the package. Every app has a library of its own holding only the crates it
+# uses: `ears` (Droid Ears, everything), `eyes` (the phone app: its connection to the Mac,
+# and nothing of the droid).
+#   core_for APP SWIFT_PACKAGE_FOLDER
+core_for() {
+  local app="$1" src="$2" out="$HOME_DIR/build-core"
+  find_cargo || { echo "NEED_RUST: building from source needs Rust (https://rustup.rs)."; return 5; }
   mkdir -p "$out/lib"
-  echo "building the core..."
+  echo "building the core ($app)..."
   if ! (cd "$ROOT/core" && CARGO_TARGET_DIR="$out" MACOSX_DEPLOYMENT_TARGET=14.0 \
-        nice -n 10 "$CARGO" build --release -p droid-core -p uniffi-bindgen >"$HOME_DIR/build-core.log" 2>&1); then
+        nice -n 10 "$CARGO" build --release -p "$app-app" -p uniffi-bindgen >"$HOME_DIR/build-core.log" 2>&1); then
     echo "BUILD_FAILED: see $HOME_DIR/build-core.log"; tail -5 "$HOME_DIR/build-core.log"; return 5
   fi
-  # The generator asks cargo about the workspace, so it runs there with cargo on PATH.
+  # The generator asks cargo about the workspace, so it runs there with cargo on PATH. It
+  # writes one Swift file and one header for each crate the library is made of.
+  local made="$out/bindings-$app"
+  rm -rf "$made"
   if ! (cd "$ROOT/core" && PATH="$(dirname "$CARGO"):$PATH" "$out/release/uniffi-bindgen" generate \
-        --library "$out/release/libdroid_core.dylib" --language swift --out-dir "$out/bindings" \
+        --library "$out/release/lib${app}_app.dylib" --language swift --out-dir "$made" \
         >>"$HOME_DIR/build-core.log" 2>&1); then
     echo "BUILD_FAILED: bindings — see $HOME_DIR/build-core.log"; tail -5 "$HOME_DIR/build-core.log"; return 5
   fi
@@ -340,10 +347,22 @@ build_core() {
   put() { cmp -s "$1" "$2" || cp "$1" "$2"; }
   # The static library alone in a folder of its own: beside the dynamic one the linker
   # would pick that instead.
-  put "$out/release/libdroid_core.a" "$out/lib/libdroid_core.a"
-  put "$out/bindings/droid_coreFFI.h" "$src/Sources/droid_coreFFI/include/droid_coreFFI.h"
-  put "$out/bindings/droid_core.swift" "$src/Sources/DroidCore/droid_core.swift"
+  put "$out/release/lib${app}_app.a" "$out/lib/lib${app}_app.a"
+  local headers="$src/Sources/AppCoreFFI/include" swift="$src/Sources/AppCore" file name
+  mkdir -p "$headers" "$swift"
+  for file in "$made"/*.h; do put "$file" "$headers/$(basename "$file")"; done
+  for file in "$made"/*.swift; do put "$file" "$swift/$(basename "$file")"; done
+  # What a crate no longer part of this app left behind goes.
+  for file in "$headers"/*.h "$swift"/*.swift; do
+    [ -e "$file" ] || continue
+    [ -e "$made/$(basename "$file")" ] || rm -f "$file"
+  done
+  # The C module: every header there is.
+  { echo "module AppCoreFFI {"; for file in "$headers"/*.h; do echo "    header \"$(basename "$file")\""; done; echo "    export *"; echo "}"; } >"$out/modulemap-$app"
+  put "$out/modulemap-$app" "$headers/module.modulemap"
 }
+
+build_core() { core_for ears "$ROOT/src/ears"; }
 
 # The phone app (Droid Eyes) as a Mac program: the pretend phone, for trying and checking
 # the whole path without a phone. The iPhone app itself is built with Xcode from the same
@@ -351,11 +370,11 @@ build_core() {
 EYES="$HOME_DIR/bin/eyes-mac"
 ensure_eyes_built() {
   local src="$ROOT/src/eyes"
-  if [ -x "$EYES" ] && [ -z "$(find "$src/Sources" "$src/Package.swift" "$ROOT/src/ears/Sources/DroidCore" "$ROOT/core" -type f -newer "$EYES" \
+  if [ -x "$EYES" ] && [ -z "$(find "$src/Sources" "$src/Package.swift" "$ROOT/core" -type f -newer "$EYES" \
         -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
     return 0
   fi
-  build_core || return 5
+  core_for eyes "$src" || return 5
   command -v swift >/dev/null 2>&1 || { echo "NEED_SWIFT: install Apple's command line tools: xcode-select --install"; return 5; }
   mkdir -p "$HOME_DIR/bin"
   echo "building the pretend phone..."
@@ -380,19 +399,21 @@ eyes_ios() {
   xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 || { echo "NEED_XCODE: Xcode is there but not ready (its licence: sudo xcodebuild -license; its iOS platform: Xcode > Settings > Components)"; return 5; }
   find_cargo || { echo "NEED_RUST: building the core needs Rust (https://rustup.rs)."; return 5; }
   local out="$HOME_DIR/build-core-ios" src="$ROOT/src/eyes" rustup target
+  # The phone app's own library, and its bindings in its Swift package.
+  core_for eyes "$src" || return 5
   rustup="$(dirname "$CARGO")/rustup"
   for target in aarch64-apple-ios aarch64-apple-ios-sim; do
     "$rustup" target list --installed 2>/dev/null | grep -qx "$target" || { echo "adding Rust's $target..."; "$rustup" target add "$target" >/dev/null 2>&1 || { echo "FAILED: could not add Rust's $target"; return 5; }; }
     echo "building the core for $target..."
-    (cd "$ROOT/core" && CARGO_TARGET_DIR="$out" IPHONEOS_DEPLOYMENT_TARGET=17.0 nice -n 10 "$CARGO" build --release -p droid-core --lib --target "$target" >"$HOME_DIR/build-core-ios.log" 2>&1) \
+    (cd "$ROOT/core" && CARGO_TARGET_DIR="$out" IPHONEOS_DEPLOYMENT_TARGET=17.0 nice -n 10 "$CARGO" build --release -p eyes-app --lib --target "$target" >"$HOME_DIR/build-core-ios.log" 2>&1) \
       || { echo "BUILD_FAILED: see $HOME_DIR/build-core-ios.log"; tail -5 "$HOME_DIR/build-core-ios.log"; return 5; }
   done
   # One framework holding both, where the package looks for it. Made again only when a
   # library changed, so that Xcode does not link everything anew each time.
-  local made="$src/build/DroidCoreLib.xcframework"
-  if [ ! -d "$made" ] || [ -n "$(find "$out"/aarch64-apple-ios*/release/libdroid_core.a -newer "$made/Info.plist" 2>/dev/null | head -1)" ]; then
+  local made="$src/build/EyesAppLib.xcframework"
+  if [ ! -d "$made" ] || [ -n "$(find "$out"/aarch64-apple-ios*/release/libeyes_app.a -newer "$made/Info.plist" 2>/dev/null | head -1)" ]; then
     rm -rf "$made"; mkdir -p "$src/build"
-    xcodebuild -create-xcframework -library "$out/aarch64-apple-ios/release/libdroid_core.a" -library "$out/aarch64-apple-ios-sim/release/libdroid_core.a" \
+    xcodebuild -create-xcframework -library "$out/aarch64-apple-ios/release/libeyes_app.a" -library "$out/aarch64-apple-ios-sim/release/libeyes_app.a" \
       -output "$made" >/dev/null 2>&1 || { echo "FAILED: could not put the core together for Xcode"; return 5; }
   fi
   if [ "${1:-}" = "open" ]; then

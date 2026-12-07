@@ -1,0 +1,12 @@
+[package]
+name = "pair-kit"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "What an app calls for pairing: this machine, the paired ones, pairing with a code."
+
+[dependencies]
+uniffi = "0.33"
+pair-net = { path = "../pair-net" }
+relay-core = { path = "../relay-core" }
+relay-kit = { path = "../relay-kit" }

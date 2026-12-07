@@ -1,0 +1,11 @@
+[package]
+name = "ears-kit"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "What an app calls for dictation: words, the history, the recording machine."
+
+[dependencies]
+uniffi = "0.33"
+ears-core = { path = "../ears-core" }
+relay-core = { path = "../relay-core" }

@@ -1,0 +1,26 @@
+[package]
+name = "ears-app"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "Droid Ears, the Mac's app, as far as it is Rust: the crates it is made of, and where they are joined."
+
+[lib]
+name = "ears_app"
+# lib: for the tests. staticlib: linked into the app. cdylib: only read by the bindings generator.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+uniffi = "0.33"
+relay-core = { path = "../relay-core" }
+pair-net = { path = "../pair-net" }
+relay-net = { path = "../relay-net" }
+phone-link = { path = "../phone-link" }
+droid-core = { path = "../droid-core" }
+update-check = { path = "../update-check" }
+relay-kit = { path = "../relay-kit" }
+pair-kit = { path = "../pair-kit" }
+forward-kit = { path = "../forward-kit" }
+phone-kit = { path = "../phone-kit" }
+ears-kit = { path = "../ears-kit" }
+droid-kit = { path = "../droid-kit" }

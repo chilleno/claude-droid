@@ -1,5 +1,5 @@
 import AVFoundation
-import DroidCore
+import AppCore
 import EyesKit
 import Foundation
 

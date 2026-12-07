@@ -496,22 +496,40 @@ name = "droid-core"
 version = "0.14.0"
 dependencies = [
  "btleplug",
- "caseless",
- "ears-core",
  "fastrand",
  "futures",
- "pair-net",
- "phone-link",
- "regex",
- "relay-core",
- "relay-net",
- "serde",
  "serde_json",
  "tokio",
- "unicode-normalization",
+ "uuid",
+]
+
+[[package]]
+name = "droid-kit"
+version = "0.14.0"
+dependencies = [
+ "droid-core",
+ "serde_json",
+ "tokio",
+ "uniffi",
+]
+
+[[package]]
+name = "ears-app"
+version = "0.14.0"
+dependencies = [
+ "droid-core",
+ "droid-kit",
+ "ears-kit",
+ "forward-kit",
+ "pair-kit",
+ "pair-net",
+ "phone-kit",
+ "phone-link",
+ "relay-core",
+ "relay-kit",
+ "relay-net",
  "uniffi",
  "update-check",
- "uuid",
 ]
 
 [[package]]
@@ -523,6 +541,15 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-normalization",
+]
+
+[[package]]
+name = "ears-kit"
+version = "0.14.0"
+dependencies = [
+ "ears-core",
+ "relay-core",
+ "uniffi",
 ]
 
 [[package]]
@@ -548,6 +575,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "eyes-app"
+version = "0.14.0"
+dependencies = [
+ "pair-kit",
+ "phone-kit",
+ "relay-kit",
+ "uniffi",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -558,6 +595,16 @@ name = "fiat-crypto"
 version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
+
+[[package]]
+name = "forward-kit"
+version = "0.14.0"
+dependencies = [
+ "pair-kit",
+ "relay-kit",
+ "relay-net",
+ "uniffi",
+]
 
 [[package]]
 name = "fs-err"
@@ -948,6 +995,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
+name = "pair-kit"
+version = "0.14.0"
+dependencies = [
+ "pair-net",
+ "relay-core",
+ "relay-kit",
+ "uniffi",
+]
+
+[[package]]
 name = "pair-net"
 version = "0.14.0"
 dependencies = [
@@ -975,6 +1032,18 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "phone-kit"
+version = "0.14.0"
+dependencies = [
+ "pair-kit",
+ "pair-net",
+ "phone-link",
+ "relay-core",
+ "relay-kit",
+ "uniffi",
+]
 
 [[package]]
 name = "phone-link"
@@ -1057,8 +1126,13 @@ version = "0.14.0"
 dependencies = [
  "droid-core",
  "libc",
+ "pair-net",
+ "phone-link",
+ "relay-core",
+ "relay-net",
  "serde_json",
  "tokio",
+ "update-check",
 ]
 
 [[package]]
@@ -1114,6 +1188,14 @@ version = "0.14.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "relay-kit"
+version = "0.14.0"
+dependencies = [
+ "relay-core",
+ "uniffi",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 import AVFoundation
 import AppKit
 import ApplicationServices
-import DroidCore
+import AppCore
 import FluidAudio
 import Foundation
 import Observation

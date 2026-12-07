@@ -1,0 +1,10 @@
+module AppCoreFFI {
+    header "droid_kitFFI.h"
+    header "ears_appFFI.h"
+    header "ears_kitFFI.h"
+    header "forward_kitFFI.h"
+    header "pair_kitFFI.h"
+    header "phone_kitFFI.h"
+    header "relay_kitFFI.h"
+    export *
+}

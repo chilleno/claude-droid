@@ -3,27 +3,10 @@ name = "droid-core"
 version.workspace = true
 license.workspace = true
 edition.workspace = true
-description = "Every decision and all state of Droid Ears and the droid server. No macOS interface code."
-
-[lib]
-name = "droid_core"
-# lib: for the standalone program and the tests. staticlib: linked into the app.
-# cdylib: only read by the bindings generator.
-crate-type = ["lib", "staticlib", "cdylib"]
+description = "The droid: protocol, engine, macros, sounds, the Bluetooth link and its HTTP API, following a person. Nothing else."
 
 [dependencies]
-relay-core = { path = "../relay-core" }
-ears-core = { path = "../ears-core" }
-update-check = { path = "../update-check" }
-pair-net = { path = "../pair-net" }
-relay-net = { path = "../relay-net" }
-phone-link = { path = "../phone-link" }
-uniffi = "0.33"
-caseless = "0.2"
-regex = "1"
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-unicode-normalization = "0.1"
 uuid = "1"
 fastrand = "2"
 btleplug = "0.13"

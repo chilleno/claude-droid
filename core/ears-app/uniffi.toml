@@ -1,0 +1,6 @@
+# Every app's Swift package has one C module, AppCoreFFI, holding the headers of the crates
+# that app uses. Each crate writes a header of its own name into it.
+[bindings.swift]
+ffi_module_name = "AppCoreFFI"
+ffi_module_filename = "ears_appFFI"
+generate_module_map = false

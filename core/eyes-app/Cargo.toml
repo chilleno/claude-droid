@@ -1,0 +1,17 @@
+[package]
+name = "eyes-app"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "Droid Eyes, the phone app, as far as it is Rust: the phone's side of its connection to the Mac, and Claude's questions as it shows them. Nothing of the droid, of Bluetooth, of dictation."
+
+[lib]
+name = "eyes_app"
+# lib: for the tests. staticlib: linked into the app. cdylib: only read by the bindings generator.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+uniffi = "0.33"
+relay-kit = { path = "../relay-kit" }
+pair-kit = { path = "../pair-kit" }
+phone-kit = { path = "../phone-kit" }

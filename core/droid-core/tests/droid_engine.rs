@@ -1,6 +1,6 @@
 //! The droid engine, driven with a made-up clock and no Bluetooth: what it writes to the
 //! droid and when, and what it answers over HTTP.
-use droid_core::droid::engine::*;
+use droid_core::engine::*;
 use std::path::PathBuf;
 
 struct Bench {

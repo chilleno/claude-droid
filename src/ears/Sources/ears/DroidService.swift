@@ -1,6 +1,6 @@
 import AppKit
 import CoreBluetooth
-import DroidCore
+import AppCore
 import Foundation
 
 // MARK: the droid service

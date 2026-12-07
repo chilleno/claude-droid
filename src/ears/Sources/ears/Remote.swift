@@ -1,5 +1,5 @@
 import AppKit
-import DroidCore
+import AppCore
 import Foundation
 
 /// Droid Ears' side of the network: takes questions and notices from computers running Droid

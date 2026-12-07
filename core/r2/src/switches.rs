@@ -1,16 +1,16 @@
 //! The commands that need no droid: Claude's hooks, single reactions, mute and config.
 //! They read the settings file and talk to whichever droid server answers on the port.
 
-use droid_core::droid::service::ask_running_server;
-use droid_core::hooks::{decide, mac_queue_line, muted_after, reached_a_droid, Action, Hook, MacQueued, MacReaction, MacSounds, Switches, EVENTS};
-use droid_core::notices::{tell_all, Notice, NoticePlace};
-use droid_core::session::SessionInfo;
-use droid_core::settings::Settings;
+use droid_core::service::ask_running_server;
+use relay_core::hooks::{decide, mac_queue_line, muted_after, reached_a_droid, Action, Hook, MacQueued, MacReaction, MacSounds, Switches, EVENTS};
+use relay_core::notices::{tell_all, Notice, NoticePlace};
+use relay_core::session::SessionInfo;
+use relay_core::settings::Settings;
 use std::io::Read;
 use std::path::PathBuf;
 
 pub(crate) fn home() -> PathBuf {
-    droid_core::settings::data_home(std::path::Path::new(&std::env::var("HOME").unwrap_or_default()),
+    relay_core::settings::data_home(std::path::Path::new(&std::env::var("HOME").unwrap_or_default()),
                                     std::env::var("DROID_HOME").ok().as_deref())
 }
 fn port() -> u16 { std::env::var("DROID_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8377) }
@@ -20,7 +20,7 @@ pub(crate) fn settings() -> Settings { Settings::new(home().join("config")) }
 /// own record. Empty when there was no input (run by hand).
 fn session_of(input: Option<&serde_json::Value>) -> SessionInfo {
     let home_folder = std::env::var("HOME").unwrap_or_default();
-    input.map(|input| droid_core::session::from_hook(input, std::env::var("CLAUDE_CONFIG_DIR").ok().as_deref(), &home_folder))
+    input.map(|input| relay_core::session::from_hook(input, std::env::var("CLAUDE_CONFIG_DIR").ok().as_deref(), &home_folder))
         .unwrap_or_default()
 }
 
@@ -163,7 +163,7 @@ pub fn run(args: &[String]) -> bool {
 /// settled goes from the notch. The tool ran or failed: that call's (a question: the
 /// question); a new prompt or the end of a turn: all of the session's.
 fn settle_relayed(name: &str, input: Option<&serde_json::Value>) {
-    use droid_core::relay;
+    use relay_core::relay;
     let dir = home().join("asks");
     if !matches!(name, "tool-end" | "error" | "prompt" | "done" | "session-end") || !relay::anything_shown_twice(&dir) { return }
     let Some((claude, _)) = relay::claude_above(std::process::id(), relay::ps_lookup) else { return };
@@ -171,7 +171,7 @@ fn settle_relayed(name: &str, input: Option<&serde_json::Value>) {
         ("tool-end" | "error", Some(input)) => {
             let tool = input.get("tool_name").and_then(|t| t.as_str()).unwrap_or("").to_string();
             if tool.is_empty() { (String::new(), String::new()) } else {
-                let detail = droid_core::asks::permission_detail(&tool, input.get("tool_input").unwrap_or(&serde_json::Value::Null), 600);
+                let detail = relay_core::asks::permission_detail(&tool, input.get("tool_input").unwrap_or(&serde_json::Value::Null), 600);
                 (tool, detail)
             }
         }
@@ -185,12 +185,12 @@ fn settle_relayed(name: &str, input: Option<&serde_json::Value>) {
 /// `r2 sessions [ID]`: what the app's Sessions window lists, and reads of one session.
 /// Only looks; a message is sent from the window.
 fn sessions(id: &str) {
-    use droid_core::sessions;
+    use relay_core::sessions;
     let user_home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
     let running = sessions::local(&user_home, &home().join("asks"), sessions::ps_procs);
     if id.is_empty() {
         if running.is_empty() { println!("no Claude Code session is running") }
-        let asks = droid_core::asks::pending(&home().join("asks"));
+        let asks = relay_core::asks::pending(&home().join("asks"));
         for s in &running {
             let title = if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() };
             println!("{}  {}  {}  {}  [{}]\n    {}", s.id, s.status, s.place, title, s.info.line(),
@@ -209,7 +209,7 @@ fn sessions(id: &str) {
 /// ("kitchen", "droid") or its fingerprint; "-" or nothing means the only one that is there.
 /// Droid Ears holds the connections: what is asked here is left for it.
 fn device(args: &[String]) {
-    use droid_core::remote::devices;
+    use phone_link::devices;
     let argument = |index: usize| args.get(index).map(String::as_str).unwrap_or("");
     let which = |index: usize| match argument(index) { "-" => "", other => other };
     let usage = || {
@@ -309,7 +309,7 @@ fn device(args: &[String]) {
 
 /// `r2 remote …`: pair with a Mac, list, forget, choose; and a receiver without the app.
 fn remote(args: &[String]) {
-    use droid_core::remote::{keys, receiver::Receiver, sender};
+    use pair_net::{caller, keys, receiver::Receiver};
     let argument = |index: usize| args.get(index).map(String::as_str).unwrap_or("");
     let usage = || {
         println!("usage: droidctl remote pair HOST[:PORT] CODE | list | use NAME | forget NAME | whoami | forward");
@@ -319,8 +319,8 @@ fn remote(args: &[String]) {
     match argument(0) {
         "pair" => {
             if args.len() < 3 { usage() }
-            let me = sender::computer_name(settings().get("remote_name").as_deref());
-            match sender::pair(&home, argument(1), &args[2..].join(""), &me) {
+            let me = caller::computer_name(settings().get("remote_name").as_deref());
+            match caller::pair(&home, argument(1), &args[2..].join(""), &me) {
                 Ok(name) => println!("PAIRED: while Droid Link runs here (or `droidctl remote forward`), this computer's questions and notices go to {name}."),
                 Err(e) => { println!("NOT_PAIRED: {e}"); std::process::exit(1) }
             }
@@ -350,13 +350,13 @@ fn remote(args: &[String]) {
         }
         "whoami" => {
             let me = keys::Identity::load_or_create(&home).map(|i| i.fingerprint()).unwrap_or_default();
-            println!("{}  {me}", sender::computer_name(settings().get("remote_name").as_deref()));
+            println!("{}  {me}", caller::computer_name(settings().get("remote_name").as_deref()));
         }
         // Droid Link without the app: forwards this computer's questions and notices to the
         // paired Mac until stopped. Writes link.pid, so that the hooks hand over to it.
         "forward" => {
-            use droid_core::remote::forwarder::Forwarder;
-            let name = sender::computer_name(settings().get("remote_name").as_deref());
+            use relay_net::forwarder::Forwarder;
+            let name = caller::computer_name(settings().get("remote_name").as_deref());
             let _ = std::fs::write(home.join("link.pid"), std::process::id().to_string());
             let forwarder = Forwarder::start(&home, &name);
             let mut said = String::new();
@@ -369,10 +369,10 @@ fn remote(args: &[String]) {
         // A receiver without the app, for tests: prints its port and a pairing code, then
         // serves until stopped. Questions land in the asks folder as with the app.
         "receive" => {
-            let port = argument(1).parse().unwrap_or(droid_core::remote::PORT);
+            let port = argument(1).parse().unwrap_or(pair_net::PORT);
             let me = keys::Identity::load_or_create(&home).expect("a key");
-            let name = sender::computer_name(settings().get("remote_name").as_deref());
-            let receiver = Receiver::start(&home, me, &name, port, droid_core::remote::guests()).expect("listening");
+            let name = caller::computer_name(settings().get("remote_name").as_deref());
+            let receiver = Receiver::start(&home, me, &name, port, vec![std::sync::Arc::new(relay_net::guest::Computers) as std::sync::Arc<dyn pair_net::receiver::Guest>, std::sync::Arc::new(phone_link::devices::Phones)]).expect("listening");
             println!("PORT {}", receiver.address.port());
             println!("CODE {}", receiver.open_pairing().expect("a code"));
             loop {
@@ -408,8 +408,8 @@ pub(crate) fn note_ask(kind: &str, outcome: &str) {
 /// terminal as it always did: the switch is off, the app is not running or does not take
 /// it, the user is at the terminal anyway, or the user sends it there.
 fn ask(kind: &str) {
-    use droid_core::asks::{self, Kind};
-    use droid_core::relay;
+    use relay_core::asks::{self, Kind};
+    use relay_core::relay;
     let name = kind;
     let kind = match kind { "question" => Kind::Question, "permission" => Kind::Permission, _ => return };
     // on: while another app is in front (the app decides); always: every time; off: never.
@@ -444,9 +444,9 @@ fn ask(kind: &str) {
         // A session in a terminal that answers can be typed into: the hook does not hold the
         // ask. The terminal shows it at once and the notch too; an answer at the notch is
         // typed into this session's terminal. Several-choice questions cannot be typed.
-        let terminal = droid_core::typing::terminal(std::env::var("TERM_PROGRAM").ok().as_deref(), std::env::var("LC_TERMINAL").ok().as_deref());
+        let terminal = relay_core::typing::terminal(std::env::var("TERM_PROGRAM").ok().as_deref(), std::env::var("LC_TERMINAL").ok().as_deref());
         let typeable = item.questions.iter().all(|q| !q.multi);
-        if let (Some(terminal), Some(tty), true) = (terminal, droid_core::typing::tty_of(claude), typeable) {
+        if let (Some(terminal), Some(tty), true) = (terminal, relay_core::typing::tty_of(claude), typeable) {
             if !app_runs() { return note_ask(name, "neither Droid Ears nor Droid Link is running") }
             item.id = format!("typed-{claude}-{}", (now * 1000.0) as u64);
             item.pid = claude;
@@ -504,7 +504,7 @@ fn config(args: &[String]) {
     if args.is_empty() {
         let value = |key: &str, default: &str| settings.get_or(key, default);
         let on_off = |key: &str| {
-            let switch = droid_core::settings::SWITCHES.iter().find(|s| s.key == key).expect("a known switch");
+            let switch = relay_core::settings::SWITCHES.iter().find(|s| s.key == key).expect("a known switch");
             println!("{key}={}   ({})", value(key, if switch.default_on { "on" } else { "off" }), switch.about);
         };
         for key in ["notifications", "autostart", "yesno", "working"] { on_off(key) }
@@ -515,7 +515,7 @@ fn config(args: &[String]) {
         println!();
         on_off("remote_receive");
         println!("remote_name={}   (this computer's name for the others; none: the Mac's own name)", settings.get_or("remote_name", "none"));
-        println!("mac_events={}   (which ones; chosen in Droid Ears > Settings > Droid)", droid_core::hooks::mac_events(settings.get("mac_events").as_deref()).join(","));
+        println!("mac_events={}   (which ones; chosen in Droid Ears > Settings > Droid)", relay_core::hooks::mac_events(settings.get("mac_events").as_deref()).join(","));
         println!("ears_mode={}   (session: what you say is typed into the Claude window in front; own: a separate Claude answers)", value("ears_mode", "session"));
         println!();
         for key in ["voice_banner", "voice_speak"] { on_off(key) }
@@ -531,7 +531,7 @@ fn config(args: &[String]) {
         let wanted = argument(1);
         if wanted == "none" {
             let _ = settings.set(key, "");
-        } else if droid_core::updates::feed_address(Some(wanted), "").is_empty() {
+        } else if update_check::feed_address(Some(wanted), "").is_empty() {
             println!("usage: droidctl config update_feed https://ADDRESS | none");
             std::process::exit(64);
         } else {
@@ -567,7 +567,7 @@ fn config(args: &[String]) {
             println!("usage: droidctl config ears_mode session|own");
             std::process::exit(64);
         }
-    } else if !droid_core::settings::SWITCHES.iter().any(|s| s.key == key) {
+    } else if !relay_core::settings::SWITCHES.iter().any(|s| s.key == key) {
         println!("usage: droidctl config [notifications|autostart|yesno|working|mac_sounds|mac_notch|mac_ask|remote_receive|voice_banner|voice_speak|updates on|off] | ears_mode session|own | update_feed https://ADDRESS|none");
         std::process::exit(64);
     } else if !["on", "off"].contains(&argument(1)) {

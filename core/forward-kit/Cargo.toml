@@ -1,0 +1,12 @@
+[package]
+name = "forward-kit"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "What an app calls to hand this computer's questions and notices to the paired Mac (Droid Link)."
+
+[dependencies]
+uniffi = "0.33"
+relay-net = { path = "../relay-net" }
+pair-kit = { path = "../pair-kit" }
+relay-kit = { path = "../relay-kit" }

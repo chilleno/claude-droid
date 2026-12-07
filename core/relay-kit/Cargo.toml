@@ -1,0 +1,10 @@
+[package]
+name = "relay-kit"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "What an app calls for Claude's questions, permissions and notices, the settings file, the Sessions window and saved prompts."
+
+[dependencies]
+uniffi = "0.33"
+relay-core = { path = "../relay-core" }

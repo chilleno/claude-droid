@@ -1,0 +1,7 @@
+module AppCoreFFI {
+    header "eyes_appFFI.h"
+    header "pair_kitFFI.h"
+    header "phone_kitFFI.h"
+    header "relay_kitFFI.h"
+    export *
+}
