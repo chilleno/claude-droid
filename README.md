@@ -184,10 +184,21 @@ be put right there.
 *Settings › General › Claude Code* shows where the `claude` program was found and every
 Claude Code profile on the Mac, each with *Connect* or "plugin connected". `~/.claude` and the
 folders beside it named `~/.claude-something` are found by themselves; *Add a folder…* takes
-any other, and *Choose…* points the app at a `claude` program it did not find. The plugin
-inside the app is updated with the app.
+any other, and *Choose…* points the app at a `claude` program it did not find. The plugins
+inside the app are updated with the app.
 
-Without the app, the plugin can be installed by hand:
+There are two plugins, each with one job, and *Connect* adds what you need:
+
+| Plugin | What it does | Added |
+|---|---|---|
+| `claude-relay` | Hands Claude's questions, permissions and notices to the app | Always |
+| `claude-droid` | The droid's reactions, and how Claude drives it | Only while *Settings › Droid › This Mac has a Droid Depot droid* is on |
+
+Switch the droid off and its plugin is taken out of Claude Code again; nothing of the droid
+is installed for people who have none. Droid Link only ever adds `claude-relay`.
+
+Without the app, the droid's plugin can be added by hand (`claude-relay` hands things to an
+app, so it only comes inside Droid Ears and Droid Link):
 
 ```bash
 claude plugin marketplace add chilleno/claude-droid
@@ -285,8 +296,9 @@ exact.
 
 ## Command line
 
-Claude uses one command, `droidctl`, and so can you (inside Claude Code it is on the path;
-outside it is `bin/droidctl` in this folder):
+One program per subject. `droidctl` is the droid and nothing else; Claude uses it when the
+droid's plugin is there, and so can you (inside Claude Code it is on the path; outside it is
+`bin/droidctl` in this folder):
 
 ```bash
 droidctl help
@@ -301,8 +313,16 @@ droidctl help
 | `droidctl macro list / run / test / save / delete` | Work with macros |
 | `droidctl config` | Show every switch; `droidctl config NAME on\|off` changes one |
 | `droidctl mute EVENT` / `unmute EVENT` | Switch one reaction off / back on |
-| `droidctl ears start` / `stop` | Dictation on / off |
 | `droidctl doctor` | Paths, build state and the last log lines |
+
+The others, each with its own `help`:
+
+| Program | Subject |
+|---|---|
+| `bin/earsctl` | Dictation: `start`, `stop`, `status`, `history`, key, name, replacements |
+| `bin/phonectl` | Phones running Droid Eyes: `list`, `say`, `show`, `look`, `follow` |
+| `claude-relay` | What the relay's hooks run; `remote` pairs computers, `sessions` lists them |
+| `bin/build` | Building: `app install`, `link install`, `eyes ios`, `prebuild` |
 
 ## Good to know
 
@@ -311,6 +331,11 @@ droidctl help
   Bluetooth (Droid Link: the local network), and *Open at login* has to be switched on
   again. If Accessibility is listed as on but the key does nothing, remove Droid Ears from
   that list in System Settings › Privacy & Security › Accessibility and add it again.
+- **Coming from 0.14 or older?** There was one plugin for everything, under the droid's
+  name. Droid Ears swaps it for the two above by itself when it starts — nothing to press —
+  and says so in `~/.claude-droid/ears.log`. Sessions that were already open need
+  `/reload-plugins`. On a computer with Droid Link, install the new Droid Link and press
+  *Connect* once.
 - **Coming from the old name, droid-depot?** Nothing is lost. Your data folder moves from
   `~/.droid-depot` to `~/.claude-droid` by itself (a link stays at the old place), and
   *Settings › General › Claude Code* shows each profile with the old plugin as "old version"
@@ -343,7 +368,7 @@ droidctl help
 Needs Apple's command line tools (`xcode-select --install`) and Rust (<https://rustup.rs>).
 
 ```bash
-bin/droidctl app install
+bin/build app install
 ```
 
 builds the Rust core and the Swift app and installs **Droid Ears.app** in `~/Applications`.

@@ -1,6 +1,6 @@
 {
   "name": "claude-droid",
-  "description": "claude-droid: a Droid Depot droid for Claude Code, and Claude's questions and notices handed to an app on this computer.",
+  "description": "claude-droid: a Disney Droid Depot droid as a desk companion for Claude Code. The droid only; questions and notices at the notch come with the Droid Ears app.",
   "owner": {
     "name": "Antonio González"
   },
@@ -9,11 +9,6 @@
       "name": "claude-droid",
       "source": "./",
       "description": "A Disney Droid Depot droid as a desk companion: it reacts to what Claude does, and Claude can drive it. The droid only."
-    },
-    {
-      "name": "claude-relay",
-      "source": "./plugins/claude-relay",
-      "description": "Hands Claude Code's questions, permissions and notices to Droid Ears or Droid Link, and brings the answers back. No droid, no dictation."
     }
   ]
 }

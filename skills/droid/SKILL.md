@@ -6,8 +6,10 @@ when_to_use: The user asks to move, spin or drive the droid, play a droid sound,
 
 # Droid Depot droid
 
-One command does everything: `droidctl` (already on PATH — it ships in this plugin's `bin/`).
-It talks to a small local server that holds the Bluetooth link to the droid. macOS only.
+`droidctl` is the droid's command and nothing else (already on PATH — it ships in this
+plugin's `bin/`). It talks to a small local server that holds the Bluetooth link to the
+droid. macOS only. Beside it: `earsctl` for dictation (section 5) and `phonectl` for phones
+(section 7). Claude's questions and notices are not this plugin's: `claude-relay` carries them.
 
 Run `droidctl help` for the full list. The essentials are below.
 
@@ -182,31 +184,31 @@ arrives as a normal user message; treat it as one. Speech-to-text runs on the Ma
 Only start or stop the ears when the user asks — they use the microphone.
 
 ```bash
-droidctl ears start      # LISTENING, or a first word that says what is missing
-droidctl ears stop
-droidctl ears status
-droidctl ears history [WORD]   # what was said recently
+earsctl start      # LISTENING, or a first word that says what is missing
+earsctl stop
+earsctl status
+earsctl history [WORD]   # what was said recently
 ```
 
-`ears start` answers `LISTENING` when on. Otherwise relay its message: `EARS_BLOCKED` /
+`earsctl start` answers `LISTENING` when on. Otherwise relay its message: `EARS_BLOCKED` /
 `MIC_DENIED` (microphone permission — the user must start the ears once from Terminal or allow
 their terminal app), `KEY_BLOCKED` (the key needs Accessibility permission; voice start still
 works), `NEED_SWIFT` / `BUILD_FAILED`. The first start builds the ears and downloads the
 speech library (a few minutes) and, if missing, the speech model (about 480 MB).
 
-Settings the user may ask you to change (each needs `ears stop` + `ears start` to apply):
+Settings the user may ask you to change (each needs `earsctl stop` + `earsctl start` to apply):
 
 ```bash
-droidctl ears key right_option        # or right_command, right_control, fn, f5 …
-droidctl ears press hybrid            # hold | toggle | hybrid (long press = hold, tap = toggle)
-droidctl ears wake on                 # also start by saying the name
-droidctl ears name claudito clato     # the name, then other spellings the model may write
-droidctl ears pause 3.5               # silence that ends a recording started by voice
-droidctl ears other paste             # window not recognised as Claude: paste (default) or off
+earsctl key right_option        # or right_command, right_control, fn, f5 …
+earsctl press hybrid            # hold | toggle | hybrid (long press = hold, tap = toggle)
+earsctl wake on                 # also start by saying the name
+earsctl name claudito clato     # the name, then other spellings the model may write
+earsctl pause 3.5               # silence that ends a recording started by voice
+earsctl other paste             # window not recognised as Claude: paste (default) or off
 # the waveform icon in the menu bar has the same settings: key, name on/off, start/stop button
-droidctl app install                  # make Droid Ears.app (Dock icon, own permissions); ears start then opens it
-droidctl ears media on                # pause music/video while speaking, resume after
-droidctl ears replace 'WRONG' 'RIGHT' # fix a word the speech model keeps getting wrong
+bin/build app install                 # from the source folder: make Droid Ears.app (Dock icon, own permissions); ears start then opens it
+earsctl media on                # pause music/video while speaking, resume after
+earsctl replace 'WRONG' 'RIGHT' # fix a word the speech model keeps getting wrong
 ```
 
 Speech recognition makes small mistakes ("giro" for "gira"). Go by the likely meaning; when a
@@ -220,7 +222,37 @@ grumbles when nothing was understood (`unheard`) — three more reaction macros 
 The Droid Ears app has a Droid Controls window for the user (its menu, or ⌘D in the app) — drive pad,
 sound buttons, and a timeline macro editor (drag blocks on wheels / head / sound lanes). Mention it when the user would rather click than describe.
 
-## 7. More
+## 7. Phones: a screen, a voice, ears and eyes
+
+The user may have phones on stands around the house (the Droid Eyes app), paired with
+Droid Ears. Each has a name and a place ("kitchen", "desk", "droid" for the one the droid
+carries). Questions and permissions show on them by themselves; you do the rest:
+
+```bash
+phonectl list                         # which phones there are, and which are there now
+phonectl say kitchen "The tests pass."          # speak it there
+phonectl show kitchen "42 tests pass." --title Done --seconds 30
+phonectl look kitchen                 # one photo: prints PHOTO: /path/to.jpg
+phonectl look droid wide              # back | wide | front
+phonectl follow droid                 # the droid follows the person its phone sees
+phonectl follow droid stop
+```
+
+`WHICH` is a name, a place, or `-` for the only phone that is there. Anything but success
+starts with `NOT_DONE:` and says why in words (away, camera switched off on the phone, app
+not in front): tell the user that, do not retry in a loop.
+
+- **A message that ends with `[Said aloud to the phone "NAME" …]`** was spoken to that
+  phone. Answer **there**, in a sentence or two, with `phonectl say` (and `phonectl show` for
+  anything worth reading). Keep long output in the session.
+- **A photo**: read the file to see it, then delete it (`rm`) — photos are not kept. Take
+  one only when the user asked you to look, or when what they said cannot be done without
+  seeing ("is the light on?"). The phone shows a full-screen sign while it is taken.
+- **Following** moves the droid by itself. Start it only when the user asked ("follow
+  me"), say that it is for one floor (it cannot see stairs), and that "stop" to you, a
+  touch on the phone's screen, or losing sight of them ends it.
+
+## 8. More
 
 - `droidctl doctor` — paths, build state, config, last server log lines.
 - `droidctl api '/notifies'` — raw messages from the droid; `droidctl api '/raw?hex=…'` sends
