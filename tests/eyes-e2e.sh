@@ -14,7 +14,8 @@ R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
 EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=18
 T="$(mktemp -d -t eyes-e2e)"
 failed=0
-trap 'kill $RPID $EPID 2>/dev/null; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
+RPID=0; EPID=0
+trap 'kill $RPID $EPID 2>/dev/null; wait $RPID $EPID 2>/dev/null; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/mac/asks" "$T/phone"
 printf 'remote_receive=on\nears_names=claudito,clato\n' > "$T/mac/config"
 mac() { DROID_HOME="$T/mac" "$R" "$@"; }
@@ -27,9 +28,10 @@ check() { # check NAME TEXT WANTED-PART
 # The phone's own sums and its ear for words, without a phone.
 check "the phone's own sums are right" "$("$E" --selftest 2>&1 | tail -1)" "PASS"
 
-mac remote receive 0 > "$T/receiver.out" 2>&1 &
+# Started as itself, not through the function above: what is stopped at the end must be
+# the receiver, not a shell around it (that left a receiver running after every check).
+DROID_HOME="$T/mac" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
 RPID=$!
-EPID=0
 until_line "^CODE" "$T/receiver.out" || { echo "FAIL: the receiver did not start"; exit 1; }
 PORT="$(awk '/^PORT/{print $2}' "$T/receiver.out")"; CODE="$(awk '/^CODE/{print $2}' "$T/receiver.out")"
 mkfifo "$T/in"
