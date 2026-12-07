@@ -60,7 +60,8 @@ public struct EyesView: View {
     private var heard: some View {
         VStack(spacing: 18) {
             Image(systemName: "waveform").font(.system(size: 54)).foregroundStyle(model.listening ? Look.accent : Look.quiet)
-                .symbolEffect(.variableColor.iterative, isActive: model.listening)
+                // Still in a picture: a moving sign is drawn differently each time.
+                .symbolEffect(.variableColor.iterative, isActive: model.listening && model.pretendTime == nil)
             Text(model.words.isEmpty ? "Listening…" : model.words).font(.title2).multilineTextAlignment(.center)
         }
     }
