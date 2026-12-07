@@ -58,10 +58,10 @@ if [ -x "$ROOT/bin/prebuilt/r2" ]; then
   want="r2 $(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/core/Cargo.toml" | head -1)"
   have="$("$ROOT/bin/prebuilt/r2" version 2>/dev/null)"
   newer="$(find "$ROOT/core" -type f -newer "$ROOT/bin/prebuilt/r2" -not -path '*/target/*' -not -path '*/tests/*' 2>/dev/null | head -1)"
-  if [ "$have" != "$want" ]; then fail "D0 ready-built server is $have, the source is $want (run: bin/droidctl prebuild)"
-  elif [ -n "$newer" ]; then fail "D0 ready-built server is older than ${newer#$ROOT/} (run: bin/droidctl prebuild)"
+  if [ "$have" != "$want" ]; then fail "D0 ready-built server is $have, the source is $want (run: bin/build prebuild)"
+  elif [ -n "$newer" ]; then fail "D0 ready-built server is older than ${newer#$ROOT/} (run: bin/build prebuild)"
   else pass "D0 ready-built droid server matches the source ($have)"; fi
-elif [ -d "$ROOT/core/r2" ]; then fail "D0 no ready-built droid server in bin/prebuilt (run: bin/droidctl prebuild)"; fi
+elif [ -d "$ROOT/core/r2" ]; then fail "D0 no ready-built droid server in bin/prebuilt (run: bin/build prebuild)"; fi
 
 # --- D3: the droid server answers as the Swift one did --------------------------------------
 # Needs Bluetooth permission, which only an app has: the server is run as a small test app.
@@ -95,7 +95,7 @@ if [ -d "$APP" ]; then
     else fail "P1 signing requirement changed — macOS will ask for the permissions again"; echo "      now: $req"; fi
   else skip "P1 no saved signing requirement (run with --save-baseline)"; fi
   missing=""
-  for f in "Contents/MacOS/Droid Ears" "Contents/Resources/bin/droidctl" "Contents/MacOS/ears-translate" "Contents/Info.plist" "Contents/Resources/plugin/.claude-plugin/plugin.json" "Contents/Resources/plugin/hooks/hooks.json" "Contents/Resources/plugin/bin/droidctl"; do
+  for f in "Contents/MacOS/Droid Ears" "Contents/Resources/bin/droidctl" "Contents/Resources/bin/earsctl" "Contents/Resources/bin/phonectl" "Contents/Resources/bin/lib.sh" "Contents/MacOS/ears-translate" "Contents/Info.plist" "Contents/Resources/plugin/.claude-plugin/plugin.json" "Contents/Resources/plugin/hooks/hooks.json" "Contents/Resources/plugin/bin/droidctl"; do
     [ -e "$APP/$f" ] || missing="$missing $f"
   done
   for k in NSMicrophoneUsageDescription NSBluetoothAlwaysUsageDescription; do
@@ -148,7 +148,7 @@ else skip "V1 no ears program at $EARS"; fi
 # E1: a receiver in a folder of its own and the pretend phone without a window, over a real
 # connection on this computer. V2: the phone's screens look as they did.
 EYES="$HOME_DIR/bin/eyes-mac"
-if nice -n 10 "$ROOT/bin/droidctl" eyes build >/dev/null 2>&1 && [ -x "$EYES" ]; then
+if nice -n 10 "$ROOT/bin/build" eyes build >/dev/null 2>&1 && [ -x "$EYES" ]; then
   # With the app's program: what the phone hears is understood by the speech model too.
   heard=(); [ -x "$EARS" ] && heard=("$EARS" "$ROOT/tests/data/audio/04-es-deploy-synthetic.wav" "Hola, necesito que revises")
   out="$(nice -n 10 "$ROOT/tests/eyes-e2e.sh" "$ROOT/bin/prebuilt/r2" "$EYES" "${heard[@]}" 2>&1)"
@@ -172,7 +172,7 @@ else skip "E1, V2 the pretend phone could not be built (see $HOME_DIR/build-eyes
 case "$(xcode-select -p 2>/dev/null)" in
   */Xcode*.app/*)
     if xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
-      out="$(nice -n 10 "$ROOT/bin/droidctl" eyes ios 2>&1 | tail -1)"
+      out="$(nice -n 10 "$ROOT/bin/build" eyes ios 2>&1 | tail -1)"
       case "$out" in BUILT*) pass "I1 the iPhone app builds for a phone (unsigned; not run on one)" ;; *) fail "I1 the iPhone app does not build"; echo "      $out" ;; esac
     else skip "I1 Xcode is not ready (licence or iOS platform)"; fi ;;
   *) skip "I1 no Xcode: the iPhone app is not built" ;;
@@ -182,7 +182,7 @@ esac
 # L1: Droid Link, the app for computers that only forward Claude's questions, carries
 # nothing of the droid: no droid program, no droid instructions for Claude, no Bluetooth.
 LINKDIR="$HOME_DIR/check-link"
-if nice -n 10 "$ROOT/bin/droidctl" link bundle "$LINKDIR" >/dev/null 2>&1 && [ -d "$LINKDIR/Droid Link.app" ]; then
+if nice -n 10 "$ROOT/bin/build" link bundle "$LINKDIR" >/dev/null 2>&1 && [ -d "$LINKDIR/Droid Link.app" ]; then
   link="$LINKDIR/Droid Link.app"; found=""
   for name in droidctl r2 droid-server; do
     [ -n "$(find "$link" -type f -name "$name" | head -1)" ] && found="$found; a program called $name"

@@ -12,7 +12,7 @@ pub fn device(args: &[String]) {
     let argument = |index: usize| args.get(index).map(String::as_str).unwrap_or("");
     let which = |index: usize| match argument(index) { "-" => "", other => other };
     let usage = || {
-        println!("usage: droidctl device list\n       droidctl device show WHICH TEXT [--title TITLE] [--seconds N]\n       droidctl device say WHICH TEXT\n       droidctl device look WHICH [back|wide|front]\n       droidctl device place WHICH PLACE\n       droidctl device follow WHICH [stop]");
+        println!("usage: phonectl list\n       phonectl show WHICH TEXT [--title TITLE] [--seconds N]\n       phonectl say WHICH TEXT\n       phonectl look WHICH [back|wide|front]\n       phonectl place WHICH PLACE\n       phonectl follow WHICH [stop]");
         std::process::exit(64);
     };
     let home = home();
@@ -87,7 +87,7 @@ pub fn device(args: &[String]) {
             devices::follow_tell(&home, &device.key, "");
             devices::follow_want(&home, &device.key, true);
             match wait(&|s| !s.is_empty()).as_str() {
-                "following" => println!("FOLLOWING: the droid follows the person {} sees. It stops by itself when it loses them, tips, or hears nothing from the phone; `droidctl device follow {} stop` stops it.", device.name, if which(1).is_empty() { "-" } else { which(1) }),
+                "following" => println!("FOLLOWING: the droid follows the person {} sees. It stops by itself when it loses them, tips, or hears nothing from the phone; `phonectl follow {} stop` stops it.", device.name, if which(1).is_empty() { "-" } else { which(1) }),
                 "" => { devices::follow_want(&home, &device.key, false); failed("Droid Ears did not take it up (is it running, with the droid connected to it?).".into()) }
                 ended => failed(format!("It did not start: {}.", ended.trim_start_matches("ended: "))),
             }

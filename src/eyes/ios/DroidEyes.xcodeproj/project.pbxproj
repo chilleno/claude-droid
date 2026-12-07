@@ -8,7 +8,7 @@
 
 /* The iPhone app around EyesKit: one file of its own (DroidEyesApp.swift), the sentences
    iOS shows when it asks (Info.plist), and the package one folder up. Written by hand;
-   Xcode keeps it as it is. The team that signs is not kept here: droidctl eyes ios passes
+   Xcode keeps it as it is. The team that signs is not kept here: bin/build eyes ios passes
    it, or choose it once in Xcode (Signing & Capabilities). */
 
 		DE0000000000000000000011 /* DroidEyesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE0000000000000000000021; };

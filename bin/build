@@ -1,0 +1,578 @@
+#!/bin/bash
+# bin/build — build, sign and package the apps and programs of this repository. Building,
+# and nothing else; it is never shipped. What is built is run with `droidctl` (the droid),
+# `earsctl` (dictation) and `phonectl` (phones).
+#
+# Build output goes to $DROID_HOME (default ~/.claude-droid), never into the repository,
+# except the bindings of each app's Swift package and the ready-built droid program.
+
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/bin/lib.sh"
+SELF="$ROOT/bin/build"
+
+# ---------- the Rust core ----------
+# The core (core/) holds the decisions; each app links its part of it as a static library and
+# calls it through Swift bindings generated here.
+
+# Build one app's library, put it where that app's Swift package links it, and write the
+# bindings into the package. Every app has a library of its own holding only the crates it
+# uses: `ears` (Droid Ears, everything), `eyes` (the phone app: its connection to the Mac,
+# and nothing of the droid).
+#   core_for APP SWIFT_PACKAGE_FOLDER
+core_for() {
+  local app="$1" src="$2" out="$HOME_DIR/build-core"
+  find_cargo || { echo "NEED_RUST: building from source needs Rust (https://rustup.rs)."; return 5; }
+  mkdir -p "$out/lib"
+  echo "building the core ($app)..."
+  if ! (cd "$ROOT/core" && CARGO_TARGET_DIR="$out" MACOSX_DEPLOYMENT_TARGET=14.0 \
+        nice -n 10 "$CARGO" build --release -p "$app-app" -p uniffi-bindgen >"$HOME_DIR/build-core.log" 2>&1); then
+    echo "BUILD_FAILED: see $HOME_DIR/build-core.log"; tail -5 "$HOME_DIR/build-core.log"; return 5
+  fi
+  # The generator asks cargo about the workspace, so it runs there with cargo on PATH. It
+  # writes one Swift file and one header for each crate the library is made of.
+  local made="$out/bindings-$app"
+  rm -rf "$made"
+  if ! (cd "$ROOT/core" && PATH="$(dirname "$CARGO"):$PATH" "$out/release/uniffi-bindgen" generate \
+        --library "$out/release/lib${app}_app.dylib" --language swift --out-dir "$made" \
+        >>"$HOME_DIR/build-core.log" 2>&1); then
+    echo "BUILD_FAILED: bindings — see $HOME_DIR/build-core.log"; tail -5 "$HOME_DIR/build-core.log"; return 5
+  fi
+  # Copy only what changed, so an unchanged core does not make Swift compile again.
+  put() { cmp -s "$1" "$2" || cp "$1" "$2"; }
+  # The static library alone in a folder of its own: beside the dynamic one the linker
+  # would pick that instead.
+  put "$out/release/lib${app}_app.a" "$out/lib/lib${app}_app.a"
+  local headers="$src/Sources/AppCoreFFI/include" swift="$src/Sources/AppCore" file name
+  mkdir -p "$headers" "$swift"
+  for file in "$made"/*.h; do put "$file" "$headers/$(basename "$file")"; done
+  for file in "$made"/*.swift; do put "$file" "$swift/$(basename "$file")"; done
+  # What a crate no longer part of this app left behind goes.
+  for file in "$headers"/*.h "$swift"/*.swift; do
+    [ -e "$file" ] || continue
+    [ -e "$made/$(basename "$file")" ] || rm -f "$file"
+  done
+  # The C module: every header there is.
+  { echo "module AppCoreFFI {"; for file in "$headers"/*.h; do echo "    header \"$(basename "$file")\""; done; echo "    export *"; echo "}"; } >"$out/modulemap-$app"
+  put "$out/modulemap-$app" "$headers/module.modulemap"
+}
+
+build_core() { core_for ears "$ROOT/src/ears"; }
+
+# ---------- the phone app ----------
+
+# The phone app (Droid Eyes) as a Mac program: the pretend phone, for trying and checking
+# the whole path without a phone. The iPhone app itself is built with Xcode from the same
+# package (src/eyes).
+EYES="$HOME_DIR/bin/eyes-mac"
+ensure_eyes_built() {
+  local src="$ROOT/src/eyes"
+  if [ -x "$EYES" ] && [ -z "$(find "$src/Sources" "$src/Package.swift" "$ROOT/core" -type f -newer "$EYES" \
+        -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
+    return 0
+  fi
+  core_for eyes "$src" || return 5
+  command -v swift >/dev/null 2>&1 || { echo "NEED_SWIFT: install Apple's command line tools: xcode-select --install"; return 5; }
+  mkdir -p "$HOME_DIR/bin"
+  echo "building the pretend phone..."
+  if (cd "$src" && DROID_CORE_LIB="$HOME_DIR/build-core/lib" nice -n 10 swift build -c release --scratch-path "$HOME_DIR/build-eyes" >"$HOME_DIR/build-eyes.log" 2>&1); then
+    local built
+    built="$(find "$HOME_DIR/build-eyes" -maxdepth 5 -name eyes-mac -type f -perm +111 | head -1)"
+    [ -n "$built" ] || { echo "BUILD_FAILED: no eyes-mac binary produced"; return 5; }
+    cp "$built" "$EYES.new" && mv "$EYES.new" "$EYES"
+  else
+    echo "BUILD_FAILED: see $HOME_DIR/build-eyes.log"; grep -m5 "error" "$HOME_DIR/build-eyes.log"; return 5
+  fi
+}
+
+# The iPhone app. Needs Xcode (not only the command line tools) with the iOS platform.
+#   bin/build eyes ios        build the core for iPhones, then the app, unsigned: it proves
+#                            that everything compiles and links for a phone
+#   bin/build eyes ios open   the same core, then the project in Xcode: choose your team
+#                            under Signing & Capabilities, plug the phone in, press Run
+eyes_ios() {
+  local xcode; xcode="$(xcode-select -p 2>/dev/null)"
+  case "$xcode" in */Xcode*.app/*) ;; *) echo "NEED_XCODE: the iPhone app needs Xcode (App Store), then: sudo xcode-select -s /Applications/Xcode.app && sudo xcodebuild -license"; return 5 ;; esac
+  xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 || { echo "NEED_XCODE: Xcode is there but not ready (its licence: sudo xcodebuild -license; its iOS platform: Xcode > Settings > Components)"; return 5; }
+  find_cargo || { echo "NEED_RUST: building the core needs Rust (https://rustup.rs)."; return 5; }
+  local out="$HOME_DIR/build-core-ios" src="$ROOT/src/eyes" rustup target
+  # The phone app's own library, and its bindings in its Swift package.
+  core_for eyes "$src" || return 5
+  rustup="$(dirname "$CARGO")/rustup"
+  for target in aarch64-apple-ios aarch64-apple-ios-sim; do
+    "$rustup" target list --installed 2>/dev/null | grep -qx "$target" || { echo "adding Rust's $target..."; "$rustup" target add "$target" >/dev/null 2>&1 || { echo "FAILED: could not add Rust's $target"; return 5; }; }
+    echo "building the core for $target..."
+    (cd "$ROOT/core" && CARGO_TARGET_DIR="$out" IPHONEOS_DEPLOYMENT_TARGET=17.0 nice -n 10 "$CARGO" build --release -p eyes-app --lib --target "$target" >"$HOME_DIR/build-core-ios.log" 2>&1) \
+      || { echo "BUILD_FAILED: see $HOME_DIR/build-core-ios.log"; tail -5 "$HOME_DIR/build-core-ios.log"; return 5; }
+  done
+  # One framework holding both, where the package looks for it. Made again only when a
+  # library changed, so that Xcode does not link everything anew each time.
+  local made="$src/build/EyesAppLib.xcframework"
+  if [ ! -d "$made" ] || [ -n "$(find "$out"/aarch64-apple-ios*/release/libeyes_app.a -newer "$made/Info.plist" 2>/dev/null | head -1)" ]; then
+    rm -rf "$made"; mkdir -p "$src/build"
+    xcodebuild -create-xcframework -library "$out/aarch64-apple-ios/release/libeyes_app.a" -library "$out/aarch64-apple-ios-sim/release/libeyes_app.a" \
+      -output "$made" >/dev/null 2>&1 || { echo "FAILED: could not put the core together for Xcode"; return 5; }
+  fi
+  if [ "${1:-}" = "open" ]; then
+    open "$src/ios/DroidEyes.xcodeproj"
+    echo "OPENED: the project in Xcode. Choose your team under Signing & Capabilities, plug the iPhone in, choose it at the top, press Run."
+    return 0
+  fi
+  echo "building the iPhone app (unsigned)..."
+  if (cd "$src/ios" && nice -n 10 xcodebuild -project DroidEyes.xcodeproj -scheme "Droid Eyes" -configuration Release -destination 'generic/platform=iOS' \
+        -derivedDataPath "$HOME_DIR/build-eyes-ios" CODE_SIGNING_ALLOWED=NO build >"$HOME_DIR/build-eyes-ios.log" 2>&1); then
+    echo "BUILT: $HOME_DIR/build-eyes-ios/Build/Products/Release-iphoneos/Droid Eyes.app (unsigned: it compiles and links for an iPhone; to put it on one: bin/build eyes ios open)"
+  else
+    echo "BUILD_FAILED: see $HOME_DIR/build-eyes-ios.log"; grep -m5 "error:" "$HOME_DIR/build-eyes-ios.log"; return 5
+  fi
+}
+
+cmd_eyes() {
+  case "${1:-}" in
+    build) ensure_eyes_built && echo "built: $EYES" ;;
+    # The pretend phone in a window of its own. It keeps its pairing in ~/.claude-droid/eyes-mac.
+    open) ensure_eyes_built || return $?; "$EYES" >/dev/null 2>&1 & echo "OPENED: the pretend phone (a window called Droid Eyes). Pair it with a code from Droid Ears: Settings > Notifications > Other computers > Show a code." ;;
+    pictures) ensure_eyes_built || return $?; "$EYES" --picture all "${2:-$HOME_DIR/pictures-eyes}" && echo "drawn: ${2:-$HOME_DIR/pictures-eyes}" ;;
+    ios) shift; eyes_ios "$@" ;;
+    *) echo "usage: bin/build eyes build | open | pictures [FOLDER] | ios [open]"; return 64 ;;
+  esac
+}
+
+# ---------- Droid Ears ----------
+
+ensure_ears_built() {
+  local src="$ROOT/src/ears"
+  # Up to date when no source file, Swift or Rust, is newer than the built program.
+  if [ -x "$EARS" ] && [ -z "$(find "$src/Sources" "$src/Package.swift" "$ROOT/core" -type f -newer "$EARS" \
+        -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
+    return 0
+  fi
+  build_core || return 5
+  command -v swift >/dev/null 2>&1 || { echo "NEED_SWIFT: install Apple's command line tools: xcode-select --install"; return 5; }
+  mkdir -p "$HOME_DIR/bin"
+  echo "building the ears (the first time this downloads and compiles the speech library: a few minutes)..."
+  if (cd "$src" && DROID_CORE_LIB="$HOME_DIR/build-core/lib" nice -n 10 swift build -c release --scratch-path "$HOME_DIR/build-ears" >"$HOME_DIR/build-ears.log" 2>&1); then
+    local built
+    built="$(find "$HOME_DIR/build-ears" -maxdepth 5 -name ears -type f -perm +111 | head -1)"
+    [ -n "$built" ] || { echo "BUILD_FAILED: no ears binary produced"; return 5; }
+    cp "$built" "$EARS.new" && mv "$EARS.new" "$EARS"
+    # The translator's helper sits beside it.
+    built="$(find "$HOME_DIR/build-ears" -maxdepth 5 -name ears-translate -type f -perm +111 | head -1)"
+    if [ -n "$built" ]; then
+      # The package build marks its programs as made for the oldest macOS they run on, and
+      # the Mac's translator refuses a program marked older than the system's own kit
+      # ("Unable to Translate"). So the helper is marked with the kit it was built with;
+      # it still starts on macOS 14. The app itself keeps its mark, and with it its look.
+      local kit
+      kit="$(xcrun --show-sdk-version 2>/dev/null)"
+      if [ -n "$kit" ] && command -v vtool >/dev/null 2>&1 \
+         && vtool -set-build-version macos 14.0 "$kit" -replace -output "$EARS-translate.new" "$built" >/dev/null 2>&1; then
+        codesign --force --sign - "$EARS-translate.new" >/dev/null 2>&1
+      else
+        cp "$built" "$EARS-translate.new"
+        echo "note: the translator's helper could not be marked with the system kit; translating may be unavailable"
+      fi
+      mv "$EARS-translate.new" "$EARS-translate"
+    fi
+  else
+    echo "BUILD_FAILED: see $HOME_DIR/build-ears.log"; tail -5 "$HOME_DIR/build-ears.log"; return 5
+  fi
+}
+
+# A self-signed code-signing certificate in a keychain file of its own (the login keychain is
+# not touched). It never leaves this Mac and is good for nothing but signing this app.
+SIGN_DIR="$HOME_DIR/signing"
+SIGN_KEYCHAIN="$SIGN_DIR/droid-ears.keychain-db"
+SIGN_NAME="Droid Ears Local Signing"
+ensure_signing_keychain() {
+  [ -f "$SIGN_KEYCHAIN" ] && [ -f "$SIGN_DIR/keychain-pass" ] && return 0
+  rm -rf "$SIGN_DIR"; mkdir -p "$SIGN_DIR" && chmod 700 "$SIGN_DIR" || return 1
+  (
+    cd "$SIGN_DIR" || exit 1
+    umask 077
+    pw="$(/usr/bin/openssl rand -hex 16)"; printf '%s' "$pw" >keychain-pass
+    printf '%s\n' '[req]' 'distinguished_name = dn' 'x509_extensions = ext' 'prompt = no' '[dn]' "CN = $SIGN_NAME" \
+      '[ext]' 'basicConstraints = critical,CA:false' 'keyUsage = critical,digitalSignature' \
+      'extendedKeyUsage = critical,codeSigning' >req.cnf
+    /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 3650 -config req.cnf 2>/dev/null \
+      && /usr/bin/openssl pkcs12 -export -inkey key.pem -in cert.pem -out id.p12 -passout "pass:$pw" -name "$SIGN_NAME" \
+      && security create-keychain -p "$pw" "$SIGN_KEYCHAIN" \
+      && security set-keychain-settings "$SIGN_KEYCHAIN" \
+      && security unlock-keychain -p "$pw" "$SIGN_KEYCHAIN" \
+      && security import id.p12 -k "$SIGN_KEYCHAIN" -P "$pw" -T /usr/bin/codesign >/dev/null \
+      && security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$SIGN_KEYCHAIN" >/dev/null 2>&1
+    ok=$?
+    rm -f key.pem id.p12 req.cnf
+    exit $ok
+  ) || { rm -rf "$SIGN_DIR"; return 1; }
+}
+
+# Build the app bundle at the given path, from the built ears: program, droidctl,
+# the icon, Info.plist; then sign it. Sets APP_SIGNED to "own" when it was signed with
+# this Mac's certificate.
+bundle_app() {
+  local app="$1"
+  local c="$app/Contents" version
+  version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
+  rm -rf "$app"
+  mkdir -p "$c/MacOS" "$c/Resources/bin" || { echo "FAILED: cannot write $app"; return 1; }
+  cp "$EARS" "$c/MacOS/Droid Ears"
+  [ -x "$EARS-translate" ] && cp "$EARS-translate" "$c/MacOS/ears-translate"
+  # The programs the app runs: the droid's, dictation's, the phones', and what they share.
+  cp "$ROOT/bin/droidctl" "$ROOT/bin/earsctl" "$ROOT/bin/phonectl" "$ROOT/bin/lib.sh" "$c/Resources/bin/"
+  # The droid program too: the bundled droidctl asks it for the reactions in "own" mode.
+  if [ -x "$PREBUILT" ]; then mkdir -p "$c/Resources/bin/prebuilt" && cp "$PREBUILT" "$c/Resources/bin/prebuilt/r2"; fi
+  # The plugin rides along too, as the folder Claude Code takes it from: the setup window
+  # adds it to Claude Code with one button, without a terminal and without a download.
+  # Only what the plugin needs to run — no sources.
+  local plugin="$c/Resources/plugin"
+  mkdir -p "$plugin/bin" \
+    && cp -R "$ROOT/.claude-plugin" "$ROOT/hooks" "$ROOT/skills" "$plugin/" \
+    && cp "$ROOT/bin/droidctl" "$ROOT/bin/earsctl" "$ROOT/bin/phonectl" "$ROOT/bin/lib.sh" "$plugin/bin/" \
+    && cp "$ROOT/LICENSE" "$ROOT/README.md" "$plugin/" \
+    || { echo "FAILED: could not put the plugin into $app"; return 1; }
+  if [ -x "$PREBUILT" ]; then mkdir -p "$plugin/bin/prebuilt" && cp "$PREBUILT" "$plugin/bin/prebuilt/r2"; fi
+  find "$plugin" -name .DS_Store -delete 2>/dev/null
+  # The icon is drawn by a small script, so no picture file ships with the plugin.
+  local set="$HOME_DIR/AppIcon.iconset"
+  rm -rf "$set"
+  if nice -n 10 swift "$ROOT/src/ears/icon/make-icon.swift" "$set" >/dev/null 2>&1 \
+     && iconutil -c icns "$set" -o "$c/Resources/AppIcon.icns" 2>/dev/null; then :; else echo "note: the icon could not be drawn; the app gets the standard one"; fi
+  rm -rf "$set"
+  # Where this build looks for newer versions: the builder's own update_feed setting, so a
+  # download handed to other people knows where to ask. Empty: it does not ask.
+  local feed
+  feed="$(grep '^update_feed=' "$CONFIG" 2>/dev/null | tail -1 | cut -d= -f2-)"
+  case "$feed" in https://*) ;; *) feed="" ;; esac
+  case "$feed" in *[\<\>\&\"\ ]*) feed="" ;; esac
+  APP_FEED="$feed"
+  cat >"$c/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Droid Ears</string>
+  <key>CFBundleDisplayName</key><string>Droid Ears</string>
+  <key>CFBundleIdentifier</key><string>$APP_ID</string>
+  <key>CFBundleExecutable</key><string>Droid Ears</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${version:-0}</string>
+  <key>CFBundleVersion</key><string>${version:-0}</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>DroidUpdateFeed</key><string>$feed</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Droid Ears connects to your Droid Depot droid over Bluetooth to drive it, play its sounds and let it react.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Droid Ears takes questions and notices from your other computers running Claude, when you switch that on.</string>
+  <key>NSBonjourServices</key><array><string>_claudedroid._tcp</string></array>
+  <key>NSMicrophoneUsageDescription</key><string>Droid Ears listens for the push-to-talk key and the droid's name, and turns what you say into text on this Mac.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Droid Ears types an answer you give at the notch into the iTerm2 session of the Claude Code that asked.</string>
+</dict>
+</plist>
+PLIST
+  # Sign it with a certificate that stays the same from one build to the next, so macOS
+  # keeps the app's microphone and Accessibility permission across updates.
+  APP_SIGNED=""
+  # A second program inside the app is signed first, then the app around it.
+  local helper="$c/MacOS/ears-translate"
+  if ensure_signing_keychain \
+     && security unlock-keychain -p "$(cat "$SIGN_DIR/keychain-pass")" "$SIGN_KEYCHAIN" 2>/dev/null \
+     && { [ ! -e "$helper" ] || codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$helper" >/dev/null 2>&1; } \
+     && codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$app" >/dev/null 2>&1; then
+    APP_SIGNED=own
+  else
+    [ -e "$helper" ] && codesign --force --sign - "$helper" >/dev/null 2>&1
+    codesign --force --sign - "$app" >/dev/null 2>&1 || { echo "FAILED: could not sign $app"; return 1; }
+  fi
+}
+
+# ---------- Droid Link ----------
+
+# Droid Link: a small app of its own for the computers where Claude runs but nobody sits.
+# Its own program (src/link), its own part of the core, and one program for Claude's hooks
+# (claude-relay). Nothing of the droid, of Bluetooth, of dictation: only the local network.
+LINK_APP="${DROID_LINK_APP:-$HOME/Applications/Droid Link.app}"
+LINK_ID="local.claude-droid.link"
+LINK_BIN="$HOME_DIR/bin/link"
+RELAY_BIN="$HOME_DIR/build-core/release/claude-relay"
+
+ensure_link_built() {
+  local src="$ROOT/src/link"
+  if [ -x "$LINK_BIN" ] && [ -x "$RELAY_BIN" ] && [ -z "$(find "$src/Sources" "$src/Package.swift" "$ROOT/src/common" "$ROOT/core" -type f \( -newer "$LINK_BIN" -o -newer "$RELAY_BIN" \) \
+        -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
+    return 0
+  fi
+  core_for link "$src" || return 5
+  # The one program Claude's hooks run on such a computer.
+  if ! (cd "$ROOT/core" && CARGO_TARGET_DIR="$HOME_DIR/build-core" MACOSX_DEPLOYMENT_TARGET=14.0 \
+        nice -n 10 "$CARGO" build --release -p claude-relay >>"$HOME_DIR/build-core.log" 2>&1); then
+    echo "BUILD_FAILED: see $HOME_DIR/build-core.log"; tail -5 "$HOME_DIR/build-core.log"; return 5
+  fi
+  command -v swift >/dev/null 2>&1 || { echo "NEED_SWIFT: install Apple's command line tools: xcode-select --install"; return 5; }
+  mkdir -p "$HOME_DIR/bin"
+  echo "building Droid Link..."
+  if (cd "$src" && DROID_CORE_LIB="$HOME_DIR/build-core/lib" nice -n 10 swift build -c release --scratch-path "$HOME_DIR/build-link" >"$HOME_DIR/build-link.log" 2>&1); then
+    local built
+    built="$(find "$HOME_DIR/build-link" -maxdepth 5 -name link -type f -perm +111 | head -1)"
+    [ -n "$built" ] || { echo "BUILD_FAILED: no link binary produced"; return 5; }
+    cp "$built" "$LINK_BIN.new" && mv "$LINK_BIN.new" "$LINK_BIN"
+  else
+    echo "BUILD_FAILED: see $HOME_DIR/build-link.log"; grep -m5 "error" "$HOME_DIR/build-link.log"; return 5
+  fi
+}
+
+bundle_link() {
+  local app="$1" c="$1/Contents" version
+  ensure_link_built || return $?
+  version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
+  rm -rf "$app"
+  mkdir -p "$c/MacOS" "$c/Resources" || { echo "FAILED: cannot write $app"; return 1; }
+  cp "$LINK_BIN" "$c/MacOS/Droid Link"
+  # The plugin Droid Link adds to Claude Code, as the folder Claude Code takes it from: the
+  # relay's hooks and the one program they run. No droid program, no droid instructions.
+  local plugin="$c/Resources/plugin"
+  mkdir -p "$plugin/bin" \
+    && cp -R "$ROOT/plugins/claude-relay/.claude-plugin" "$ROOT/plugins/claude-relay/hooks" "$plugin/" \
+    && cp "$RELAY_BIN" "$plugin/bin/claude-relay" \
+    && cp "$ROOT/LICENSE" "$plugin/" \
+    || { echo "FAILED: could not put the plugin into $app"; return 1; }
+  find "$plugin" -name .DS_Store -delete 2>/dev/null
+  local set="$HOME_DIR/AppIcon.iconset"
+  rm -rf "$set"
+  if nice -n 10 swift "$ROOT/src/ears/icon/make-icon.swift" "$set" >/dev/null 2>&1 \
+     && iconutil -c icns "$set" -o "$c/Resources/AppIcon.icns" 2>/dev/null; then :; else echo "note: the icon could not be drawn; the app gets the standard one"; fi
+  rm -rf "$set"
+  cat >"$c/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Droid Link</string>
+  <key>CFBundleDisplayName</key><string>Droid Link</string>
+  <key>CFBundleIdentifier</key><string>$LINK_ID</string>
+  <key>CFBundleExecutable</key><string>Droid Link</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${version:-0}</string>
+  <key>CFBundleVersion</key><string>${version:-0}</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Droid Link sends the Claude questions and notices of this computer to the Mac you paired it with.</string>
+  <key>NSBonjourServices</key><array><string>_claudedroid._tcp</string></array>
+  <key>NSAppleEventsUsageDescription</key><string>Droid Link types an answer given on your main Mac into the iTerm2 session of the Claude Code that asked.</string>
+</dict>
+</plist>
+PLIST
+  APP_SIGNED=""
+  # The program inside the plugin is signed first, then the app around it.
+  if ensure_signing_keychain && security unlock-keychain -p "$(cat "$SIGN_DIR/keychain-pass")" "$SIGN_KEYCHAIN" 2>/dev/null \
+     && codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$plugin/bin/claude-relay" >/dev/null 2>&1 \
+     && codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$app" >/dev/null 2>&1; then APP_SIGNED=own
+  else
+    codesign --force --sign - "$plugin/bin/claude-relay" >/dev/null 2>&1
+    codesign --force --sign - "$app" >/dev/null 2>&1 || { echo "FAILED: could not sign $app"; return 1; }
+  fi
+}
+
+# ---------- releases: Developer ID and Apple's notarization ----------
+
+# With a "Developer ID Application" certificate (Apple Developer Program) in the login
+# keychain, the disk images for other people are signed with it and checked by Apple
+# (notarized), so macOS opens them without "Open Anyway". Without one, nothing changes.
+# The local install (app install) keeps this Mac's own certificate either way.
+NOTARY_PROFILE="${DROID_NOTARY_PROFILE:-claude-droid-notary}"
+# The certificate's name, or nothing.
+developer_id() {
+  [ -n "${DROID_SIGN_IDENTITY:-}" ] && { echo "$DROID_SIGN_IDENTITY"; return 0; }
+  security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1
+}
+
+# Sign every program in the app, then the app, with the hardened runtime Apple requires.
+# The app may use the microphone and send Apple events (to type an answer into iTerm2).
+release_sign() {
+  local app="$1" identity="$2" entitlements
+  entitlements="$(mktemp -t droid-entitlements).plist"
+  cat >"$entitlements" <<'ENT'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>com.apple.security.device.audio-input</key><true/>
+  <key>com.apple.security.automation.apple-events</key><true/>
+</dict></plist>
+ENT
+  local program
+  while IFS= read -r program; do
+    [ "$program" = "$app/Contents/MacOS/$(basename "$app" .app)" ] && continue
+    codesign --force --options runtime --timestamp --sign "$identity" "$program" >/dev/null 2>&1 \
+      || { echo "FAILED: could not sign $program with $identity"; rm -f "$entitlements"; return 1; }
+  done < <(find "$app/Contents" -type f -perm +111 -exec sh -c 'file "$1" | grep -q Mach-O && echo "$1"' _ {} \;)
+  codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$identity" "$app" >/dev/null 2>&1 \
+    || { echo "FAILED: could not sign $app with $identity"; rm -f "$entitlements"; return 1; }
+  rm -f "$entitlements"
+  codesign --verify --deep --strict "$app" 2>/dev/null || { echo "FAILED: the signature of $app does not hold"; return 1; }
+  APP_SIGNED=developer
+}
+
+# Sign the disk image, send it to Apple, and staple Apple's approval to it.
+notarize_image() {
+  local image="$1" identity="$2"
+  codesign --force --timestamp --sign "$identity" "$image" >/dev/null 2>&1 || { echo "FAILED: could not sign $image"; return 1; }
+  if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+    echo "NOT NOTARIZED: no notary login stored. Once, in Terminal (it asks for an app-specific password from account.apple.com):"
+    echo "  xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id YOUR_APPLE_ID --team-id YOUR_TEAM_ID"
+    return 1
+  fi
+  echo "Sending $(basename "$image") to Apple for notarization (a few minutes)..."
+  local log="$HOME_DIR/build-notary.log"
+  xcrun notarytool submit "$image" --keychain-profile "$NOTARY_PROFILE" --wait >"$log" 2>&1
+  if ! grep -q "status: Accepted" "$log"; then
+    local id; id="$(grep -m1 -oE 'id: [0-9a-f-]{36}' "$log" | cut -d' ' -f2)"
+    if grep -qE "status: (Invalid|Rejected)" "$log"; then
+      echo "FAILED: Apple did not accept it — see $log (xcrun notarytool log ${id:-ID} --keychain-profile $NOTARY_PROFILE shows why)"
+    elif [ -n "$id" ]; then
+      # Apple has it but has not answered: the wait was cut off (the network, or a long queue).
+      echo "NOT NOTARIZED YET: Apple has the image but has not answered; the wait was cut off. Do not make the image again (Apple's approval is for this exact file). Later:"
+      echo "  xcrun notarytool wait $id --keychain-profile $NOTARY_PROFILE"
+      echo "  xcrun stapler staple \"$image\""
+    else
+      echo "FAILED: the image did not reach Apple — see $log"
+    fi
+    tail -c 400 "$log"; echo; return 1
+  fi
+  xcrun stapler staple "$image" >/dev/null 2>&1 || { echo "FAILED: could not staple the approval to $image"; return 1; }
+  spctl --assess --type open --context context:primary-signature "$image" 2>/dev/null \
+    && echo "NOTARIZED: $(basename "$image") opens without Open Anyway." || echo "NOTARIZED, but Gatekeeper's own check did not pass yet: spctl -a -vvv -t open --context context:primary-signature $image"
+}
+
+cmd_link() {
+  local version
+  version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
+  case "${1:-status}" in
+    install)
+      pkill -f "Droid Link.app/Contents/MacOS/Droid Link" 2>/dev/null
+      bundle_link "$LINK_APP" || return $?
+      echo "INSTALLED: $LINK_APP (version ${version:-?})" ;;
+    dmg)
+      local stage="$HOME_DIR/build-dmg-link" out="$HOME_DIR/dist"
+      rm -rf "$stage"; mkdir -p "$stage" "$out" || return 1
+      bundle_link "$stage/Droid Link.app" || return $?
+      local identity; identity="$(developer_id)"
+      if [ -n "$identity" ]; then release_sign "$stage/Droid Link.app" "$identity" || return 1; fi
+      ln -s /Applications "$stage/Applications"
+      cp "$ROOT/docs/INSTALL-LINK.txt" "$stage/Read me first.txt"
+      local image="$out/Droid-Link-$version.dmg"
+      rm -f "$image"
+      if ! hdiutil create -volname "Droid Link $version" -srcfolder "$stage" -ov -format UDZO "$image" >"$HOME_DIR/build-dmg.log" 2>&1; then
+        echo "FAILED: could not make the disk image — see $HOME_DIR/build-dmg.log"; return 1
+      fi
+      rm -rf "$stage"
+      echo "DMG: $image ($(du -h "$image" | cut -f1 | tr -d ' '), version $version, Apple silicon, macOS 14 or later)"
+      if [ -n "$identity" ]; then notarize_image "$image" "$identity" || return 1
+      else echo "Not notarized (no Developer ID certificate): the first time, people allow it under System Settings > Privacy & Security."; fi ;;
+    # Only put together, at a place of the caller's choosing: nothing is stopped, installed
+    # or opened. For the check that looks at what Droid Link carries.
+    bundle)
+      [ -n "${2:-}" ] || { echo "usage: bin/build link bundle FOLDER"; return 64; }
+      rm -rf "$2/Droid Link.app"; mkdir -p "$2" && bundle_link "$2/Droid Link.app" && echo "BUNDLED: $2/Droid Link.app" ;;
+    open) open "$LINK_APP" ;;
+    uninstall) pkill -f "Droid Link.app/Contents/MacOS/Droid Link" 2>/dev/null; rm -rf "$LINK_APP"; echo "REMOVED: $LINK_APP" ;;
+    status) [ -d "$LINK_APP" ] && echo "installed: $LINK_APP" || echo "not installed (bin/build link install)" ;;
+    *) echo "usage: bin/build link install|open|uninstall|status|dmg"; return 64 ;;
+  esac
+}
+
+cmd_app() {
+  case "${1:-status}" in
+    install)
+      ensure_ears_built || return $?
+      local was_running=""; ears_running && was_running=yes
+      [ -n "$was_running" ] && "$ROOT/bin/earsctl" stop >/dev/null
+      local version
+      version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
+      bundle_app "$APP" || return $?
+      local signed="$APP_SIGNED"
+      touch "$APP"
+      echo "INSTALLED: $APP (version ${version:-?})"
+      if [ "$signed" = own ]; then echo "Signed with this Mac's own certificate ($SIGN_DIR): permissions given once stay across updates."
+      else echo "Signed without a certificate: after each update macOS asks again for the microphone and Accessibility."; fi
+      echo "Open it from Finder, Spotlight or Launchpad; keep it in the Dock with right-click > Options > Keep in Dock."
+      [ -n "$was_running" ] && "$ROOT/bin/earsctl" open
+      return 0 ;;
+    dmg)
+      # A ready-built download for other people: the app in a disk image, with a link to
+      # Applications and a note on how to open it the first time.
+      ensure_ears_built || return $?
+      [ -x "$PREBUILT" ] || { echo "FAILED: no ready-built droid server (run: bin/build prebuild)"; return 1; }
+      local version stage out
+      version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
+      stage="$HOME_DIR/build-dmg"; out="$HOME_DIR/dist"
+      rm -rf "$stage"; mkdir -p "$stage" "$out" || return 1
+      bundle_app "$stage/Droid Ears.app" || return $?
+      local identity; identity="$(developer_id)"
+      if [ -n "$identity" ]; then release_sign "$stage/Droid Ears.app" "$identity" || return 1; fi
+      ln -s /Applications "$stage/Applications"
+      cp "$ROOT/docs/INSTALL-APP.txt" "$stage/Read me first.txt"
+      local image="$out/Droid-Ears-$version.dmg"
+      rm -f "$image"
+      if ! hdiutil create -volname "Droid Ears $version" -srcfolder "$stage" -ov -format UDZO "$image" >"$HOME_DIR/build-dmg.log" 2>&1; then
+        echo "FAILED: could not make the disk image — see $HOME_DIR/build-dmg.log"; tail -3 "$HOME_DIR/build-dmg.log"; return 1
+      fi
+      rm -rf "$stage"
+      echo "DMG: $image ($(du -h "$image" | cut -f1 | tr -d ' '), version $version, Apple silicon, macOS 14 or later)"
+      if [ "$APP_SIGNED" = developer ]; then echo "Signed with $identity: people keep their permissions from one release to the next."
+      elif [ "$APP_SIGNED" = own ]; then echo "Signed with this Mac's own certificate: people keep their permissions from one release to the next, as long as every release is made on this Mac."
+      else echo "Signed without a certificate: after each update macOS asks people again for the microphone and Accessibility."; fi
+      # The few lines the update check reads. They go where update_feed points, once the
+      # download address is filled in.
+      printf 'version=%s\nurl=https://PUT-THE-DOWNLOAD-ADDRESS-OF-THE-DMG-HERE\nnotes=\n' "$version" >"$out/latest.txt"
+      if [ -n "$APP_FEED" ]; then echo "Update check: this build asks $APP_FEED — put $out/latest.txt there, with the download address filled in."
+      else echo "Update check: this build asks nowhere (no update_feed set). To switch it on: droidctl config update_feed https://ADDRESS, make the image again, and put $out/latest.txt at that address with the download address filled in."; fi
+      if [ -n "$identity" ]; then notarize_image "$image" "$identity" || return 1
+      else echo "Not notarized by Apple (no Developer ID certificate): the first time, people must allow it under System Settings > Privacy & Security (the note in the image says how)."; fi ;;
+    uninstall)
+      app_installed || { echo "NOT_INSTALLED"; return 0; }
+      ears_running && "$ROOT/bin/earsctl" stop >/dev/null
+      rm -rf "$APP"; echo "REMOVED: $APP" ;;
+    status)
+      if app_installed; then echo "installed: $APP ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null))"
+      else echo "not installed (bin/build app install)"; fi ;;
+    *) echo "usage: bin/build app install|uninstall|status|dmg"; return 64 ;;
+  esac
+}
+
+usage() {
+  cat <<'EOF'
+bin/build — build, sign and package
+
+  bin/build server              build the droid's program from source
+  bin/build prebuild            for a release: refresh the ready-built one shipped with the plugin
+  bin/build ears                build the ears' program (no app)
+  bin/build app install         make "Droid Ears.app" in ~/Applications: Dock icon, own permissions
+  bin/build app dmg             the disk image for other people (signed and notarized with a Developer ID)
+  bin/build app uninstall       remove the app (settings and history stay)
+  bin/build link install        make "Droid Link.app": the small app for computers running Claude
+  bin/build link dmg            its disk image
+  bin/build link bundle FOLDER  put it together somewhere, for the checks
+  bin/build eyes build          the phone app as a Mac program (a pretend phone)
+  bin/build eyes open           open that pretend phone
+  bin/build eyes ios [open]     build the iPhone app (needs Xcode); open: the project in Xcode
+EOF
+}
+
+command="${1:-help}"
+[ $# -gt 0 ] && shift
+case "$command" in
+  server) build && echo "built: $BIN" ;;
+  prebuild)  # for a release: refresh the ready-built droid program that ships with the plugin
+    find_cargo || { echo "NEED_RUST: prebuild needs Rust"; exit 5; }
+    # Put beside it and moved over it: written over in place, a program that ran before is
+    # killed by macOS when it is started again (its signature no longer fits what was cached).
+    build && mkdir -p "$(dirname "$PREBUILT")" && cp "$BIN" "$PREBUILT.new" && mv -f "$PREBUILT.new" "$PREBUILT" && echo "ready-built server: $PREBUILT ($("$PREBUILT" version))" ;;
+  ears) ensure_ears_built ;;
+  app) cmd_app "$@" ;;
+  link) cmd_link "$@" ;;
+  eyes) cmd_eyes "$@" ;;
+  help|-h|--help) usage ;;
+  *) echo "unknown command: $command"; usage; exit 64 ;;
+esac

@@ -260,8 +260,8 @@ pub fn notify(home: &Path, event: &str, session: &relay_core::session::SessionIn
 /// came from, so that Claude answers there.
 pub fn said_message(text: &str, name: &str, place: &str) -> String {
     let wher = if place.trim().is_empty() { format!("the phone \"{name}\"") } else { format!("the phone \"{name}\" ({})", place.trim()) };
-    format!("{}\n\n[Said aloud to {wher}, not typed. Answer there, in a sentence or two: `droidctl device say \"{name}\" \"…\"` speaks it, \
-             `droidctl device show \"{name}\" \"…\"` shows it. Longer work goes on here as usual.]", text.trim())
+    format!("{}\n\n[Said aloud to {wher}, not typed. Answer there, in a sentence or two: `phonectl say \"{name}\" \"…\"` speaks it, \
+             `phonectl show \"{name}\" \"…\"` shows it. Longer work goes on here as usual.]", text.trim())
 }
 
 /// The session a phone talks to: the one chosen (`device_session` in the settings) when it
@@ -669,7 +669,7 @@ mod tests {
     fn what_is_said_to_a_phone_tells_claude_where_to_answer() {
         let message = said_message("  run the tests again ", "Kitchen phone", "kitchen");
         assert!(message.starts_with("run the tests again\n\n[Said aloud to the phone \"Kitchen phone\" (kitchen)"));
-        assert!(message.contains("droidctl device say \"Kitchen phone\""));
+        assert!(message.contains("phonectl say \"Kitchen phone\""));
         assert!(said_message("hi", "Desk", " ").contains("the phone \"Desk\", not typed"));
     }
 

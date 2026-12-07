@@ -596,7 +596,7 @@ public protocol FollowMeProtocol: AnyObject, Sendable {
     
     /**
      * Called by the app twice a second: start following with the device it was asked of
-     * (`droidctl device follow`), and clear up when it is over. Answers how it stands:
+     * (`phonectl follow`), and clear up when it is over. Answers how it stands:
      * "", "following", or "ended: why".
      */
     func sync()  -> String
@@ -669,7 +669,7 @@ public convenience init(host: DroidHost) {
     
     /**
      * Called by the app twice a second: start following with the device it was asked of
-     * (`droidctl device follow`), and clear up when it is over. Answers how it stands:
+     * (`phonectl follow`), and clear up when it is over. Answers how it stands:
      * "", "following", or "ended: why".
      */
 open func sync() -> String  {
@@ -1150,7 +1150,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_ears_app_checksum_func_update_judge() != 4374) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ears_app_checksum_method_followme_sync() != 34815) {
+    if (uniffi_ears_app_checksum_method_followme_sync() != 38205) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_app_checksum_method_receiving_close_pairing() != 60081) {

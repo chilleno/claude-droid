@@ -1,0 +1,28 @@
+#!/bin/bash
+# phonectl — the phones that are a screen, a voice, ears and eyes for Claude on this Mac
+# (the Droid Eyes app, paired with Droid Ears). Phones, and nothing else.
+#
+# WHICH is a phone's name, its place ("kitchen", "droid") or `-` for the only one that is
+# there. Anything but success starts with NOT_DONE: and says why in words.
+
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/bin/lib.sh"
+
+usage() {
+  cat <<'EOF'
+phonectl — phones as a screen, a voice, ears and eyes
+
+  phonectl list                                      the phones paired as devices, and which are there
+  phonectl show WHICH TEXT [--title T] [--seconds N] show text on one (WHICH: name, place, or - for the only one)
+  phonectl say WHICH TEXT                            have one say it aloud
+  phonectl look WHICH [back|wide|front]              take one photo with it; prints the picture's file
+  phonectl place WHICH PLACE                         where one stands: a room, or "droid"
+  phonectl follow WHICH [stop]                       the droid follows the person its phone sees (the phone rides on the droid)
+EOF
+}
+
+case "${1:-help}" in
+  help|-h|--help) usage ;;
+  *) r2 device "$@"; exit $? ;;
+esac

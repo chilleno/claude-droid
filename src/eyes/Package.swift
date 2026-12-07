@@ -11,7 +11,7 @@ import PackageDescription
 // libeyes_app — this app's part of the Rust core (../../core): the phone's side of its
 // connection to the Mac, and nothing of the droid. On the Mac it is a library `droidctl`
 // builds and names (DROID_CORE_LIB); for an iPhone it is a framework holding the builds for
-// the phone and for the simulator (`droidctl eyes ios` makes it; not in the repository).
+// the phone and for the simulator (`bin/build eyes ios` makes it; not in the repository).
 let coreLibrary = ProcessInfo.processInfo.environment["DROID_CORE_LIB"]
     ?? NSHomeDirectory() + "/.claude-droid/build-core/lib"
 let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path

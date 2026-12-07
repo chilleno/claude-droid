@@ -6,7 +6,7 @@ import Foundation
 // What a phone hears after its name comes here as sound. This Mac understands it with its
 // own speech model, shows the words on the phone, and hands them to a Claude session as a
 // message; the phone is told where they went. Claude answers on the phone with
-// `droidctl device say` and `droidctl device show`.
+// `phonectl say` and `phonectl show`.
 
 final class Devices {
     private unowned let ears: Ears

@@ -34,7 +34,7 @@
 //                              which differ from the pictures of the same name in KEPT
 //   ears check                 report microphone and Accessibility permission, and the model
 //
-// As an app: the same program inside "Droid Ears.app" (made by `droidctl app install`), started
+// As an app: the same program inside "Droid Ears.app" (made by `bin/build app install`), started
 // with no arguments — from the Dock, Finder or `open`. It then reads its settings from
 // ~/.claude-droid/config, writes its log to ~/.claude-droid/ears.log, shows a Dock icon, and asks
 // for the microphone and Accessibility under its own name.
@@ -110,7 +110,7 @@ func appArguments() -> [String] {
         "--model", config["ears_model"] ?? SpeechModel.standard.id,
     ]
     // The app pastes the words itself. Only the old "own" mode still hands them to the script.
-    if config["ears_mode"] == "own" { options += ["--handler", (Bundle.main.resourcePath ?? "") + "/bin/droidctl"] }
+    if config["ears_mode"] == "own" { options += ["--handler", (Bundle.main.resourcePath ?? "") + "/bin/earsctl"] }
     setupWanted = CommandLine.arguments.contains("--setup")
         || (config["setup_done"] != "1"
             && (AVCaptureDevice.authorizationStatus(for: .audio) != .authorized

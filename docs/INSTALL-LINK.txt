@@ -41,9 +41,18 @@ PAIRING WITH YOUR MAC
 CLAUDE CODE ON THIS COMPUTER
 
   Droid Link's window lists Claude Code's profiles here. Press "Connect" next to each:
-  it adds the claude-droid plugin. Claude Code sessions started afterwards send their
+  it adds the claude-relay plugin. Claude Code sessions started afterwards send their
   questions on while Droid Link runs. When your Mac cannot be reached, Claude simply
   asks here, in its own window, as usual.
+
+  That plugin is small and does one thing: it hands Claude's questions, permissions and
+  notices to Droid Link. It holds nothing that starts or drives a droid, and nothing that
+  uses Bluetooth.
+
+  Had Droid Link 0.14 or older here? Its plugin was the whole toolkit, and it started a
+  droid server by itself. Press "Update" next to each profile: the old plugin is taken
+  away and the small one put in its place. A droid server it left running is stopped when
+  Droid Link starts. Then close and open your Claude Code sessions once.
 
 
 ON THIS COMPUTER TOO?

@@ -248,7 +248,7 @@ impl EarsCore {
         }
     }
 
-    /// The settings file changed on disk (`droidctl ears …`): take over what is different.
+    /// The settings file changed on disk (`earsctl …`): take over what is different.
     fn reload(state: &mut EarsState) -> Vec<EarsEffect> {
         let Some(settings) = &state.settings else { return vec![] };
         let stamp = std::fs::metadata(settings.path()).and_then(|m| m.modified()).ok();

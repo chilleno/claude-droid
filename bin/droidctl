@@ -1,39 +1,17 @@
 #!/bin/bash
-# droidctl — start, stop and talk to the Droid Depot droid server (macOS).
+# droidctl — start, stop and talk to the Droid Depot droid server (macOS). The droid, and
+# nothing else: dictation is `earsctl`, phones are `phonectl`, building is `bin/build`.
 #
-# The server (`r2 serve`: the Rust core in core/, ready-built in bin/prebuilt/r2 — or the same
-# service inside the Droid Ears app) holds the Bluetooth link to the droid and serves an HTTP
-# API on 127.0.0.1. This script is the one entry
-# point for Claude, for the plugin's hooks and for people. Run `droidctl help` for the commands.
-#
-# Everything it writes lives in one folder: $DROID_HOME, default ~/.claude-droid
-#   bin/r2        the built server        macros.json   saved macros
-#   server.log    output of the server    config        notifications / autostart / yesno / working switches
+# The server (`r2 serve`: ready-built in bin/prebuilt/r2 — or the same service inside the
+# Droid Ears app) holds the Bluetooth link to the droid and serves an HTTP API on 127.0.0.1.
+# Run `droidctl help` for the commands.
 #
 # Exit codes: 0 ok · 1 server not running or request failed · 2 server up, no droid connected
 #             3 macOS blocked Bluetooth · 4 Bluetooth is off · 5 cannot build · 64 bad usage
 
 set -u
-
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# The project was called droid-depot before: its folder is moved to the new name the first
-# time, and a link is left at the old place so that older sessions keep working.
-if [ -z "${DROID_HOME:-}" ] && [ -d "$HOME/.droid-depot" ] && [ ! -L "$HOME/.droid-depot" ] && [ ! -e "$HOME/.claude-droid" ]; then
-  mv "$HOME/.droid-depot" "$HOME/.claude-droid" 2>/dev/null && ln -s "$HOME/.claude-droid" "$HOME/.droid-depot"
-fi
-HOME_DIR="${DROID_HOME:-$HOME/.claude-droid}"
-# The move could not be made: the old folder as it is.
-if [ -z "${DROID_HOME:-}" ] && [ ! -e "$HOME_DIR" ] && [ -d "$HOME/.droid-depot" ]; then HOME_DIR="$HOME/.droid-depot"; fi
-PORT="${DROID_PORT:-8377}"
-BASE="http://127.0.0.1:$PORT"
-BIN="$HOME_DIR/bin/r2"
-LOG="$HOME_DIR/server.log"
-PIDFILE="$HOME_DIR/server.pid"
-CONFIG="$HOME_DIR/config"
-BLOCKED="$HOME_DIR/bluetooth-blocked"
-EARS="$HOME_DIR/bin/ears"
-EARS_LOG="$HOME_DIR/ears.log"
-EARS_PID="$HOME_DIR/ears.pid"
+. "$ROOT/bin/lib.sh"
 SELF="$ROOT/bin/droidctl"
 
 # ---------- small helpers ----------
@@ -69,60 +47,13 @@ show() {
   esac
 }
 
-cfg() {  # cfg KEY DEFAULT
-  local value=""
-  [ -f "$CONFIG" ] && value="$(grep -m1 "^$1=" "$CONFIG" | cut -d= -f2)"
-  echo "${value:-$2}"
-}
-
-# ---------- build ----------
-
-# The droid server (core/r2, Rust). Built from source when Rust is here; otherwise the
-# ready-built one that ships with the plugin (bin/prebuilt/r2, Apple silicon) is used.
-PREBUILT="$ROOT/bin/prebuilt/r2"
-
-build() {
-  mkdir -p "$HOME_DIR/bin"
-  if ! find_cargo; then
-    if [ -x "$PREBUILT" ]; then
-      echo "using the ready-built droid server (no Rust here to build it from source)"
-      cp "$PREBUILT" "$BIN.new" && mv "$BIN.new" "$BIN"
-      return 0
-    fi
-    echo "NEED_RUST: no ready-built droid server for this Mac, and building it needs Rust (https://rustup.rs)."
-    return 5
-  fi
-  echo "building the droid server (first run or after an update, about a minute)..."
-  if (cd "$ROOT/core" && CARGO_TARGET_DIR="$HOME_DIR/build-core" MACOSX_DEPLOYMENT_TARGET=14.0 \
-        nice -n 10 "$CARGO" build --release -p r2 >"$HOME_DIR/build.log" 2>&1); then
-    cp "$HOME_DIR/build-core/release/r2" "$BIN.new" && mv "$BIN.new" "$BIN"
-  else
-    echo "BUILD_FAILED: see $HOME_DIR/build.log"
-    tail -5 "$HOME_DIR/build.log"
-    return 5
-  fi
-}
-
-# Up to date when no source file of the core is newer than the built server. Without Rust
-# the ready-built server is the source.
-ensure_built() {
-  if [ -x "$BIN" ]; then
-    if find_cargo; then
-      [ -z "$(find "$ROOT/core" -type f -newer "$BIN" -not -path '*/target/*' 2>/dev/null | head -1)" ] && return 0
-    else
-      [ ! "$PREBUILT" -nt "$BIN" ] && return 0
-    fi
-  fi
-  build
-}
-
-# ---------- start / stop / status ----------
-
 report_connected() {
   local status="$1"
   echo "CONNECTED: droid is linked. personality id $(echo "$status" | field chip)," \
        "volume $(echo "$status" | field volume). Panel: $BASE/"
 }
+
+# ---------- the server ----------
 
 cmd_start() {
   local wait=25
@@ -257,27 +188,7 @@ cmd_status() {
   return 1
 }
 
-# ---------- hooks (called by Claude Code; must be fast, silent, and never fail) ----------
-
-# All decisions here are taken by the core (core/relay-core/src/hooks.rs): which
-# reaction an event gets, the yes / no reading of a reply, and what is switched off. This
-# script only passes things on. No program yet (never built, no ready-built one): do nothing.
-
-# The droid program, without building anything: hooks must be fast.
-r2() {
-  local program="$BIN"
-  # After an update the ready-built program is newer than the one built or copied earlier.
-  if [ -x "$PREBUILT" ] && { [ ! -x "$BIN" ] || [ "$PREBUILT" -nt "$BIN" ]; }; then program="$PREBUILT"; fi
-  [ -x "$program" ] || return 0
-  DROID_HOME="$HOME_DIR" DROID_PORT="$PORT" "$program" "$@"
-}
-
-# Play the reaction for an event, unless reactions are off or this one is muted.
-send_event() { r2 event "$1" >/dev/null 2>&1; }
-
-# Tell the server Claude is busy for the next $1 seconds ($2 = "force": even right after a
-# turn ended).
-keep_working() { r2 working "$1" "${2:-}" >/dev/null 2>&1; }
+# ---------- Claude's hooks, reactions, settings ----------
 
 cmd_hook() {
   # Claude Code's JSON arrives on standard input and goes straight through.
@@ -289,867 +200,11 @@ cmd_hook() {
   return 0
 }
 
-EVENTS="done yes no permission question idle hello goodbye connect prompt error agent-start agent-done compact working listening heard unheard"
-
 cmd_mute() { r2 "$@"; }     # mute EVENT | unmute EVENT
+
 cmd_config() { r2 config "$@"; }
 
-# ---------- ears: wake name + spoken instruction -> Claude ----------
-
-DEFAULT_NAMES="claudito"
-
-# The ears are a small Swift package (src/ears) built with the speech library FluidAudio.
-# ---------- the Rust core ----------
-# The core (core/) holds the decisions; each app links its part of it as a static library and
-# call it through Swift bindings generated here. Rust comes from ~/.claude-droid/rust
-# when it is there, else from PATH.
-
-find_cargo() {
-  # A toolchain of our own, kept with the build folders and outside the plugin folder (which
-  # is copied whole on every plugin install).
-  if [ -x "$HOME_DIR/rust/cargo/bin/cargo" ]; then
-    export RUSTUP_HOME="$HOME_DIR/rust/rustup" CARGO_HOME="$HOME_DIR/rust/cargo"
-    CARGO="$CARGO_HOME/bin/cargo"
-  elif command -v cargo >/dev/null 2>&1; then
-    CARGO="$(command -v cargo)"
-  else
-    return 1
-  fi
-  # Built programs hold the paths of their sources. Without this, the ready-built server
-  # would carry the builder's home folder (and so their user name) into the repo.
-  case "${RUSTFLAGS:-}" in *remap-path-prefix*) ;; *) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$HOME=~" ;; esac
-}
-
-# Build one app's library, put it where that app's Swift package links it, and write the
-# bindings into the package. Every app has a library of its own holding only the crates it
-# uses: `ears` (Droid Ears, everything), `eyes` (the phone app: its connection to the Mac,
-# and nothing of the droid).
-#   core_for APP SWIFT_PACKAGE_FOLDER
-core_for() {
-  local app="$1" src="$2" out="$HOME_DIR/build-core"
-  find_cargo || { echo "NEED_RUST: building from source needs Rust (https://rustup.rs)."; return 5; }
-  mkdir -p "$out/lib"
-  echo "building the core ($app)..."
-  if ! (cd "$ROOT/core" && CARGO_TARGET_DIR="$out" MACOSX_DEPLOYMENT_TARGET=14.0 \
-        nice -n 10 "$CARGO" build --release -p "$app-app" -p uniffi-bindgen >"$HOME_DIR/build-core.log" 2>&1); then
-    echo "BUILD_FAILED: see $HOME_DIR/build-core.log"; tail -5 "$HOME_DIR/build-core.log"; return 5
-  fi
-  # The generator asks cargo about the workspace, so it runs there with cargo on PATH. It
-  # writes one Swift file and one header for each crate the library is made of.
-  local made="$out/bindings-$app"
-  rm -rf "$made"
-  if ! (cd "$ROOT/core" && PATH="$(dirname "$CARGO"):$PATH" "$out/release/uniffi-bindgen" generate \
-        --library "$out/release/lib${app}_app.dylib" --language swift --out-dir "$made" \
-        >>"$HOME_DIR/build-core.log" 2>&1); then
-    echo "BUILD_FAILED: bindings — see $HOME_DIR/build-core.log"; tail -5 "$HOME_DIR/build-core.log"; return 5
-  fi
-  # Copy only what changed, so an unchanged core does not make Swift compile again.
-  put() { cmp -s "$1" "$2" || cp "$1" "$2"; }
-  # The static library alone in a folder of its own: beside the dynamic one the linker
-  # would pick that instead.
-  put "$out/release/lib${app}_app.a" "$out/lib/lib${app}_app.a"
-  local headers="$src/Sources/AppCoreFFI/include" swift="$src/Sources/AppCore" file name
-  mkdir -p "$headers" "$swift"
-  for file in "$made"/*.h; do put "$file" "$headers/$(basename "$file")"; done
-  for file in "$made"/*.swift; do put "$file" "$swift/$(basename "$file")"; done
-  # What a crate no longer part of this app left behind goes.
-  for file in "$headers"/*.h "$swift"/*.swift; do
-    [ -e "$file" ] || continue
-    [ -e "$made/$(basename "$file")" ] || rm -f "$file"
-  done
-  # The C module: every header there is.
-  { echo "module AppCoreFFI {"; for file in "$headers"/*.h; do echo "    header \"$(basename "$file")\""; done; echo "    export *"; echo "}"; } >"$out/modulemap-$app"
-  put "$out/modulemap-$app" "$headers/module.modulemap"
-}
-
-build_core() { core_for ears "$ROOT/src/ears"; }
-
-# The phone app (Droid Eyes) as a Mac program: the pretend phone, for trying and checking
-# the whole path without a phone. The iPhone app itself is built with Xcode from the same
-# package (src/eyes).
-EYES="$HOME_DIR/bin/eyes-mac"
-ensure_eyes_built() {
-  local src="$ROOT/src/eyes"
-  if [ -x "$EYES" ] && [ -z "$(find "$src/Sources" "$src/Package.swift" "$ROOT/core" -type f -newer "$EYES" \
-        -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
-    return 0
-  fi
-  core_for eyes "$src" || return 5
-  command -v swift >/dev/null 2>&1 || { echo "NEED_SWIFT: install Apple's command line tools: xcode-select --install"; return 5; }
-  mkdir -p "$HOME_DIR/bin"
-  echo "building the pretend phone..."
-  if (cd "$src" && DROID_CORE_LIB="$HOME_DIR/build-core/lib" nice -n 10 swift build -c release --scratch-path "$HOME_DIR/build-eyes" >"$HOME_DIR/build-eyes.log" 2>&1); then
-    local built
-    built="$(find "$HOME_DIR/build-eyes" -maxdepth 5 -name eyes-mac -type f -perm +111 | head -1)"
-    [ -n "$built" ] || { echo "BUILD_FAILED: no eyes-mac binary produced"; return 5; }
-    cp "$built" "$EYES.new" && mv "$EYES.new" "$EYES"
-  else
-    echo "BUILD_FAILED: see $HOME_DIR/build-eyes.log"; grep -m5 "error" "$HOME_DIR/build-eyes.log"; return 5
-  fi
-}
-
-# The iPhone app. Needs Xcode (not only the command line tools) with the iOS platform.
-#   droidctl eyes ios        build the core for iPhones, then the app, unsigned: it proves
-#                            that everything compiles and links for a phone
-#   droidctl eyes ios open   the same core, then the project in Xcode: choose your team
-#                            under Signing & Capabilities, plug the phone in, press Run
-eyes_ios() {
-  local xcode; xcode="$(xcode-select -p 2>/dev/null)"
-  case "$xcode" in */Xcode*.app/*) ;; *) echo "NEED_XCODE: the iPhone app needs Xcode (App Store), then: sudo xcode-select -s /Applications/Xcode.app && sudo xcodebuild -license"; return 5 ;; esac
-  xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 || { echo "NEED_XCODE: Xcode is there but not ready (its licence: sudo xcodebuild -license; its iOS platform: Xcode > Settings > Components)"; return 5; }
-  find_cargo || { echo "NEED_RUST: building the core needs Rust (https://rustup.rs)."; return 5; }
-  local out="$HOME_DIR/build-core-ios" src="$ROOT/src/eyes" rustup target
-  # The phone app's own library, and its bindings in its Swift package.
-  core_for eyes "$src" || return 5
-  rustup="$(dirname "$CARGO")/rustup"
-  for target in aarch64-apple-ios aarch64-apple-ios-sim; do
-    "$rustup" target list --installed 2>/dev/null | grep -qx "$target" || { echo "adding Rust's $target..."; "$rustup" target add "$target" >/dev/null 2>&1 || { echo "FAILED: could not add Rust's $target"; return 5; }; }
-    echo "building the core for $target..."
-    (cd "$ROOT/core" && CARGO_TARGET_DIR="$out" IPHONEOS_DEPLOYMENT_TARGET=17.0 nice -n 10 "$CARGO" build --release -p eyes-app --lib --target "$target" >"$HOME_DIR/build-core-ios.log" 2>&1) \
-      || { echo "BUILD_FAILED: see $HOME_DIR/build-core-ios.log"; tail -5 "$HOME_DIR/build-core-ios.log"; return 5; }
-  done
-  # One framework holding both, where the package looks for it. Made again only when a
-  # library changed, so that Xcode does not link everything anew each time.
-  local made="$src/build/EyesAppLib.xcframework"
-  if [ ! -d "$made" ] || [ -n "$(find "$out"/aarch64-apple-ios*/release/libeyes_app.a -newer "$made/Info.plist" 2>/dev/null | head -1)" ]; then
-    rm -rf "$made"; mkdir -p "$src/build"
-    xcodebuild -create-xcframework -library "$out/aarch64-apple-ios/release/libeyes_app.a" -library "$out/aarch64-apple-ios-sim/release/libeyes_app.a" \
-      -output "$made" >/dev/null 2>&1 || { echo "FAILED: could not put the core together for Xcode"; return 5; }
-  fi
-  if [ "${1:-}" = "open" ]; then
-    open "$src/ios/DroidEyes.xcodeproj"
-    echo "OPENED: the project in Xcode. Choose your team under Signing & Capabilities, plug the iPhone in, choose it at the top, press Run."
-    return 0
-  fi
-  echo "building the iPhone app (unsigned)..."
-  if (cd "$src/ios" && nice -n 10 xcodebuild -project DroidEyes.xcodeproj -scheme "Droid Eyes" -configuration Release -destination 'generic/platform=iOS' \
-        -derivedDataPath "$HOME_DIR/build-eyes-ios" CODE_SIGNING_ALLOWED=NO build >"$HOME_DIR/build-eyes-ios.log" 2>&1); then
-    echo "BUILT: $HOME_DIR/build-eyes-ios/Build/Products/Release-iphoneos/Droid Eyes.app (unsigned: it compiles and links for an iPhone; to put it on one: droidctl eyes ios open)"
-  else
-    echo "BUILD_FAILED: see $HOME_DIR/build-eyes-ios.log"; grep -m5 "error:" "$HOME_DIR/build-eyes-ios.log"; return 5
-  fi
-}
-
-cmd_eyes() {
-  case "${1:-}" in
-    build) ensure_eyes_built && echo "built: $EYES" ;;
-    # The pretend phone in a window of its own. It keeps its pairing in ~/.claude-droid/eyes-mac.
-    open) ensure_eyes_built || return $?; "$EYES" >/dev/null 2>&1 & echo "OPENED: the pretend phone (a window called Droid Eyes). Pair it with a code from Droid Ears: Settings > Notifications > Other computers > Show a code." ;;
-    pictures) ensure_eyes_built || return $?; "$EYES" --picture all "${2:-$HOME_DIR/pictures-eyes}" && echo "drawn: ${2:-$HOME_DIR/pictures-eyes}" ;;
-    ios) shift; eyes_ios "$@" ;;
-    *) echo "usage: droidctl eyes build | open | pictures [FOLDER] | ios [open]"; return 64 ;;
-  esac
-}
-
-ensure_ears_built() {
-  local src="$ROOT/src/ears"
-  # Up to date when no source file, Swift or Rust, is newer than the built program.
-  if [ -x "$EARS" ] && [ -z "$(find "$src/Sources" "$src/Package.swift" "$ROOT/core" -type f -newer "$EARS" \
-        -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
-    return 0
-  fi
-  build_core || return 5
-  command -v swift >/dev/null 2>&1 || { echo "NEED_SWIFT: install Apple's command line tools: xcode-select --install"; return 5; }
-  mkdir -p "$HOME_DIR/bin"
-  echo "building the ears (the first time this downloads and compiles the speech library: a few minutes)..."
-  if (cd "$src" && DROID_CORE_LIB="$HOME_DIR/build-core/lib" nice -n 10 swift build -c release --scratch-path "$HOME_DIR/build-ears" >"$HOME_DIR/build-ears.log" 2>&1); then
-    local built
-    built="$(find "$HOME_DIR/build-ears" -maxdepth 5 -name ears -type f -perm +111 | head -1)"
-    [ -n "$built" ] || { echo "BUILD_FAILED: no ears binary produced"; return 5; }
-    cp "$built" "$EARS.new" && mv "$EARS.new" "$EARS"
-    # The translator's helper sits beside it.
-    built="$(find "$HOME_DIR/build-ears" -maxdepth 5 -name ears-translate -type f -perm +111 | head -1)"
-    if [ -n "$built" ]; then
-      # The package build marks its programs as made for the oldest macOS they run on, and
-      # the Mac's translator refuses a program marked older than the system's own kit
-      # ("Unable to Translate"). So the helper is marked with the kit it was built with;
-      # it still starts on macOS 14. The app itself keeps its mark, and with it its look.
-      local kit
-      kit="$(xcrun --show-sdk-version 2>/dev/null)"
-      if [ -n "$kit" ] && command -v vtool >/dev/null 2>&1 \
-         && vtool -set-build-version macos 14.0 "$kit" -replace -output "$EARS-translate.new" "$built" >/dev/null 2>&1; then
-        codesign --force --sign - "$EARS-translate.new" >/dev/null 2>&1
-      else
-        cp "$built" "$EARS-translate.new"
-        echo "note: the translator's helper could not be marked with the system kit; translating may be unavailable"
-      fi
-      mv "$EARS-translate.new" "$EARS-translate"
-    fi
-  else
-    echo "BUILD_FAILED: see $HOME_DIR/build-ears.log"; tail -5 "$HOME_DIR/build-ears.log"; return 5
-  fi
-}
-
-# The Droid Ears app (not the terminal ears) is running.
-app_running() { [ -f "$EARS_PID" ] && ps -p "$(cat "$EARS_PID")" -o command= 2>/dev/null | grep -q "Droid Ears.app"; }
-ears_running() { [ -f "$EARS_PID" ] && ps -p "$(cat "$EARS_PID")" -o command= 2>/dev/null | grep -q "ears run\|Droid Ears.app"; }
-
-# ---------- the ears as an app: Dock icon, its own microphone and Accessibility permission ----------
-
-APP="${DROID_APP:-$HOME/Applications/Droid Ears.app}"
-APP_ID="local.claude-droid.ears"
-
-# A self-signed code-signing certificate in a keychain file of its own (the login keychain is
-# not touched). It never leaves this Mac and is good for nothing but signing this app.
-SIGN_DIR="$HOME_DIR/signing"
-SIGN_KEYCHAIN="$SIGN_DIR/droid-ears.keychain-db"
-SIGN_NAME="Droid Ears Local Signing"
-
-ensure_signing_keychain() {
-  [ -f "$SIGN_KEYCHAIN" ] && [ -f "$SIGN_DIR/keychain-pass" ] && return 0
-  rm -rf "$SIGN_DIR"; mkdir -p "$SIGN_DIR" && chmod 700 "$SIGN_DIR" || return 1
-  (
-    cd "$SIGN_DIR" || exit 1
-    umask 077
-    pw="$(/usr/bin/openssl rand -hex 16)"; printf '%s' "$pw" >keychain-pass
-    printf '%s\n' '[req]' 'distinguished_name = dn' 'x509_extensions = ext' 'prompt = no' '[dn]' "CN = $SIGN_NAME" \
-      '[ext]' 'basicConstraints = critical,CA:false' 'keyUsage = critical,digitalSignature' \
-      'extendedKeyUsage = critical,codeSigning' >req.cnf
-    /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 3650 -config req.cnf 2>/dev/null \
-      && /usr/bin/openssl pkcs12 -export -inkey key.pem -in cert.pem -out id.p12 -passout "pass:$pw" -name "$SIGN_NAME" \
-      && security create-keychain -p "$pw" "$SIGN_KEYCHAIN" \
-      && security set-keychain-settings "$SIGN_KEYCHAIN" \
-      && security unlock-keychain -p "$pw" "$SIGN_KEYCHAIN" \
-      && security import id.p12 -k "$SIGN_KEYCHAIN" -P "$pw" -T /usr/bin/codesign >/dev/null \
-      && security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$SIGN_KEYCHAIN" >/dev/null 2>&1
-    ok=$?
-    rm -f key.pem id.p12 req.cnf
-    exit $ok
-  ) || { rm -rf "$SIGN_DIR"; return 1; }
-}
-
-app_installed() { [ -x "$APP/Contents/MacOS/Droid Ears" ]; }
-
-# Wait for the ears to say they are ready (the log is theirs).
-wait_ears_ready() {
-  local i=0
-  while [ "$i" -lt 40 ]; do
-    grep -q "EARS READY" "$EARS_LOG" 2>/dev/null && return 0
-    grep -q "MIC_DENIED" "$EARS_LOG" 2>/dev/null && return 1
-    sleep 0.5; i=$((i + 1))
-  done
-  return 1
-}
-
-# Build the app bundle at the given path, from the built ears: program, droidctl,
-# the icon, Info.plist; then sign it. Sets APP_SIGNED to "own" when it was signed with
-# this Mac's certificate.
-bundle_app() {
-  local app="$1"
-  local c="$app/Contents" version
-  version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
-  rm -rf "$app"
-  mkdir -p "$c/MacOS" "$c/Resources/bin" || { echo "FAILED: cannot write $app"; return 1; }
-  cp "$EARS" "$c/MacOS/Droid Ears"
-  [ -x "$EARS-translate" ] && cp "$EARS-translate" "$c/MacOS/ears-translate"
-  cp "$ROOT/bin/droidctl" "$c/Resources/bin/droidctl"
-  # The droid program too: the bundled droidctl asks it for the reactions in "own" mode.
-  if [ -x "$PREBUILT" ]; then mkdir -p "$c/Resources/bin/prebuilt" && cp "$PREBUILT" "$c/Resources/bin/prebuilt/r2"; fi
-  # The plugin rides along too, as the folder Claude Code takes it from: the setup window
-  # adds it to Claude Code with one button, without a terminal and without a download.
-  # Only what the plugin needs to run — no sources.
-  local plugin="$c/Resources/plugin"
-  mkdir -p "$plugin/bin" \
-    && cp -R "$ROOT/.claude-plugin" "$ROOT/hooks" "$ROOT/skills" "$plugin/" \
-    && cp "$ROOT/bin/droidctl" "$plugin/bin/droidctl" \
-    && cp "$ROOT/LICENSE" "$ROOT/README.md" "$plugin/" \
-    || { echo "FAILED: could not put the plugin into $app"; return 1; }
-  if [ -x "$PREBUILT" ]; then mkdir -p "$plugin/bin/prebuilt" && cp "$PREBUILT" "$plugin/bin/prebuilt/r2"; fi
-  find "$plugin" -name .DS_Store -delete 2>/dev/null
-  # The icon is drawn by a small script, so no picture file ships with the plugin.
-  local set="$HOME_DIR/AppIcon.iconset"
-  rm -rf "$set"
-  if nice -n 10 swift "$ROOT/src/ears/icon/make-icon.swift" "$set" >/dev/null 2>&1 \
-     && iconutil -c icns "$set" -o "$c/Resources/AppIcon.icns" 2>/dev/null; then :; else echo "note: the icon could not be drawn; the app gets the standard one"; fi
-  rm -rf "$set"
-  # Where this build looks for newer versions: the builder's own update_feed setting, so a
-  # download handed to other people knows where to ask. Empty: it does not ask.
-  local feed
-  feed="$(grep '^update_feed=' "$CONFIG" 2>/dev/null | tail -1 | cut -d= -f2-)"
-  case "$feed" in https://*) ;; *) feed="" ;; esac
-  case "$feed" in *[\<\>\&\"\ ]*) feed="" ;; esac
-  APP_FEED="$feed"
-  cat >"$c/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key><string>Droid Ears</string>
-  <key>CFBundleDisplayName</key><string>Droid Ears</string>
-  <key>CFBundleIdentifier</key><string>$APP_ID</string>
-  <key>CFBundleExecutable</key><string>Droid Ears</string>
-  <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${version:-0}</string>
-  <key>CFBundleVersion</key><string>${version:-0}</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
-  <key>NSHighResolutionCapable</key><true/>
-  <key>DroidUpdateFeed</key><string>$feed</string>
-  <key>NSBluetoothAlwaysUsageDescription</key><string>Droid Ears connects to your Droid Depot droid over Bluetooth to drive it, play its sounds and let it react.</string>
-  <key>NSLocalNetworkUsageDescription</key><string>Droid Ears takes questions and notices from your other computers running Claude, when you switch that on.</string>
-  <key>NSBonjourServices</key><array><string>_claudedroid._tcp</string></array>
-  <key>NSMicrophoneUsageDescription</key><string>Droid Ears listens for the push-to-talk key and the droid's name, and turns what you say into text on this Mac.</string>
-  <key>NSAppleEventsUsageDescription</key><string>Droid Ears types an answer you give at the notch into the iTerm2 session of the Claude Code that asked.</string>
-</dict>
-</plist>
-PLIST
-  # Sign it with a certificate that stays the same from one build to the next, so macOS
-  # keeps the app's microphone and Accessibility permission across updates.
-  APP_SIGNED=""
-  # A second program inside the app is signed first, then the app around it.
-  local helper="$c/MacOS/ears-translate"
-  if ensure_signing_keychain \
-     && security unlock-keychain -p "$(cat "$SIGN_DIR/keychain-pass")" "$SIGN_KEYCHAIN" 2>/dev/null \
-     && { [ ! -e "$helper" ] || codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$helper" >/dev/null 2>&1; } \
-     && codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$app" >/dev/null 2>&1; then
-    APP_SIGNED=own
-  else
-    [ -e "$helper" ] && codesign --force --sign - "$helper" >/dev/null 2>&1
-    codesign --force --sign - "$app" >/dev/null 2>&1 || { echo "FAILED: could not sign $app"; return 1; }
-  fi
-}
-
-# Droid Link: a small app of its own for the computers where Claude runs but nobody sits.
-# Its own program (src/link), its own part of the core, and one program for Claude's hooks
-# (claude-relay). Nothing of the droid, of Bluetooth, of dictation: only the local network.
-LINK_APP="${DROID_LINK_APP:-$HOME/Applications/Droid Link.app}"
-LINK_ID="local.claude-droid.link"
-LINK_BIN="$HOME_DIR/bin/link"
-RELAY_BIN="$HOME_DIR/build-core/release/claude-relay"
-
-ensure_link_built() {
-  local src="$ROOT/src/link"
-  if [ -x "$LINK_BIN" ] && [ -x "$RELAY_BIN" ] && [ -z "$(find "$src/Sources" "$src/Package.swift" "$ROOT/src/common" "$ROOT/core" -type f \( -newer "$LINK_BIN" -o -newer "$RELAY_BIN" \) \
-        -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
-    return 0
-  fi
-  core_for link "$src" || return 5
-  # The one program Claude's hooks run on such a computer.
-  if ! (cd "$ROOT/core" && CARGO_TARGET_DIR="$HOME_DIR/build-core" MACOSX_DEPLOYMENT_TARGET=14.0 \
-        nice -n 10 "$CARGO" build --release -p claude-relay >>"$HOME_DIR/build-core.log" 2>&1); then
-    echo "BUILD_FAILED: see $HOME_DIR/build-core.log"; tail -5 "$HOME_DIR/build-core.log"; return 5
-  fi
-  command -v swift >/dev/null 2>&1 || { echo "NEED_SWIFT: install Apple's command line tools: xcode-select --install"; return 5; }
-  mkdir -p "$HOME_DIR/bin"
-  echo "building Droid Link..."
-  if (cd "$src" && DROID_CORE_LIB="$HOME_DIR/build-core/lib" nice -n 10 swift build -c release --scratch-path "$HOME_DIR/build-link" >"$HOME_DIR/build-link.log" 2>&1); then
-    local built
-    built="$(find "$HOME_DIR/build-link" -maxdepth 5 -name link -type f -perm +111 | head -1)"
-    [ -n "$built" ] || { echo "BUILD_FAILED: no link binary produced"; return 5; }
-    cp "$built" "$LINK_BIN.new" && mv "$LINK_BIN.new" "$LINK_BIN"
-  else
-    echo "BUILD_FAILED: see $HOME_DIR/build-link.log"; grep -m5 "error" "$HOME_DIR/build-link.log"; return 5
-  fi
-}
-
-bundle_link() {
-  local app="$1" c="$1/Contents" version
-  ensure_link_built || return $?
-  version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
-  rm -rf "$app"
-  mkdir -p "$c/MacOS" "$c/Resources" || { echo "FAILED: cannot write $app"; return 1; }
-  cp "$LINK_BIN" "$c/MacOS/Droid Link"
-  # The plugin Droid Link adds to Claude Code, as the folder Claude Code takes it from: the
-  # relay's hooks and the one program they run. No droid program, no droid instructions.
-  local plugin="$c/Resources/plugin"
-  mkdir -p "$plugin/bin" \
-    && cp -R "$ROOT/plugins/claude-relay/.claude-plugin" "$ROOT/plugins/claude-relay/hooks" "$plugin/" \
-    && cp "$RELAY_BIN" "$plugin/bin/claude-relay" \
-    && cp "$ROOT/LICENSE" "$plugin/" \
-    || { echo "FAILED: could not put the plugin into $app"; return 1; }
-  find "$plugin" -name .DS_Store -delete 2>/dev/null
-  local set="$HOME_DIR/AppIcon.iconset"
-  rm -rf "$set"
-  if nice -n 10 swift "$ROOT/src/ears/icon/make-icon.swift" "$set" >/dev/null 2>&1 \
-     && iconutil -c icns "$set" -o "$c/Resources/AppIcon.icns" 2>/dev/null; then :; else echo "note: the icon could not be drawn; the app gets the standard one"; fi
-  rm -rf "$set"
-  cat >"$c/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key><string>Droid Link</string>
-  <key>CFBundleDisplayName</key><string>Droid Link</string>
-  <key>CFBundleIdentifier</key><string>$LINK_ID</string>
-  <key>CFBundleExecutable</key><string>Droid Link</string>
-  <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${version:-0}</string>
-  <key>CFBundleVersion</key><string>${version:-0}</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
-  <key>LSUIElement</key><true/>
-  <key>NSHighResolutionCapable</key><true/>
-  <key>NSLocalNetworkUsageDescription</key><string>Droid Link sends the Claude questions and notices of this computer to the Mac you paired it with.</string>
-  <key>NSBonjourServices</key><array><string>_claudedroid._tcp</string></array>
-  <key>NSAppleEventsUsageDescription</key><string>Droid Link types an answer given on your main Mac into the iTerm2 session of the Claude Code that asked.</string>
-</dict>
-</plist>
-PLIST
-  APP_SIGNED=""
-  # The program inside the plugin is signed first, then the app around it.
-  if ensure_signing_keychain && security unlock-keychain -p "$(cat "$SIGN_DIR/keychain-pass")" "$SIGN_KEYCHAIN" 2>/dev/null \
-     && codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$plugin/bin/claude-relay" >/dev/null 2>&1 \
-     && codesign --force --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_NAME" "$app" >/dev/null 2>&1; then APP_SIGNED=own
-  else
-    codesign --force --sign - "$plugin/bin/claude-relay" >/dev/null 2>&1
-    codesign --force --sign - "$app" >/dev/null 2>&1 || { echo "FAILED: could not sign $app"; return 1; }
-  fi
-}
-
-# ---------- releases: Developer ID and Apple's notarization ----------
-# With a "Developer ID Application" certificate (Apple Developer Program) in the login
-# keychain, the disk images for other people are signed with it and checked by Apple
-# (notarized), so macOS opens them without "Open Anyway". Without one, nothing changes.
-# The local install (app install) keeps this Mac's own certificate either way.
-NOTARY_PROFILE="${DROID_NOTARY_PROFILE:-claude-droid-notary}"
-
-# The certificate's name, or nothing.
-developer_id() {
-  [ -n "${DROID_SIGN_IDENTITY:-}" ] && { echo "$DROID_SIGN_IDENTITY"; return 0; }
-  security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1
-}
-
-# Sign every program in the app, then the app, with the hardened runtime Apple requires.
-# The app may use the microphone and send Apple events (to type an answer into iTerm2).
-release_sign() {
-  local app="$1" identity="$2" entitlements
-  entitlements="$(mktemp -t droid-entitlements).plist"
-  cat >"$entitlements" <<'ENT'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>com.apple.security.device.audio-input</key><true/>
-  <key>com.apple.security.automation.apple-events</key><true/>
-</dict></plist>
-ENT
-  local program
-  while IFS= read -r program; do
-    [ "$program" = "$app/Contents/MacOS/$(basename "$app" .app)" ] && continue
-    codesign --force --options runtime --timestamp --sign "$identity" "$program" >/dev/null 2>&1 \
-      || { echo "FAILED: could not sign $program with $identity"; rm -f "$entitlements"; return 1; }
-  done < <(find "$app/Contents" -type f -perm +111 -exec sh -c 'file "$1" | grep -q Mach-O && echo "$1"' _ {} \;)
-  codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$identity" "$app" >/dev/null 2>&1 \
-    || { echo "FAILED: could not sign $app with $identity"; rm -f "$entitlements"; return 1; }
-  rm -f "$entitlements"
-  codesign --verify --deep --strict "$app" 2>/dev/null || { echo "FAILED: the signature of $app does not hold"; return 1; }
-  APP_SIGNED=developer
-}
-
-# Sign the disk image, send it to Apple, and staple Apple's approval to it.
-notarize_image() {
-  local image="$1" identity="$2"
-  codesign --force --timestamp --sign "$identity" "$image" >/dev/null 2>&1 || { echo "FAILED: could not sign $image"; return 1; }
-  if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
-    echo "NOT NOTARIZED: no notary login stored. Once, in Terminal (it asks for an app-specific password from account.apple.com):"
-    echo "  xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id YOUR_APPLE_ID --team-id YOUR_TEAM_ID"
-    return 1
-  fi
-  echo "Sending $(basename "$image") to Apple for notarization (a few minutes)..."
-  local log="$HOME_DIR/build-notary.log"
-  xcrun notarytool submit "$image" --keychain-profile "$NOTARY_PROFILE" --wait >"$log" 2>&1
-  if ! grep -q "status: Accepted" "$log"; then
-    local id; id="$(grep -m1 -oE 'id: [0-9a-f-]{36}' "$log" | cut -d' ' -f2)"
-    if grep -qE "status: (Invalid|Rejected)" "$log"; then
-      echo "FAILED: Apple did not accept it — see $log (xcrun notarytool log ${id:-ID} --keychain-profile $NOTARY_PROFILE shows why)"
-    elif [ -n "$id" ]; then
-      # Apple has it but has not answered: the wait was cut off (the network, or a long queue).
-      echo "NOT NOTARIZED YET: Apple has the image but has not answered; the wait was cut off. Do not make the image again (Apple's approval is for this exact file). Later:"
-      echo "  xcrun notarytool wait $id --keychain-profile $NOTARY_PROFILE"
-      echo "  xcrun stapler staple \"$image\""
-    else
-      echo "FAILED: the image did not reach Apple — see $log"
-    fi
-    tail -c 400 "$log"; echo; return 1
-  fi
-  xcrun stapler staple "$image" >/dev/null 2>&1 || { echo "FAILED: could not staple the approval to $image"; return 1; }
-  spctl --assess --type open --context context:primary-signature "$image" 2>/dev/null \
-    && echo "NOTARIZED: $(basename "$image") opens without Open Anyway." || echo "NOTARIZED, but Gatekeeper's own check did not pass yet: spctl -a -vvv -t open --context context:primary-signature $image"
-}
-
-cmd_link() {
-  local version
-  version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
-  case "${1:-status}" in
-    install)
-      pkill -f "Droid Link.app/Contents/MacOS/Droid Link" 2>/dev/null
-      bundle_link "$LINK_APP" || return $?
-      echo "INSTALLED: $LINK_APP (version ${version:-?})" ;;
-    dmg)
-      local stage="$HOME_DIR/build-dmg-link" out="$HOME_DIR/dist"
-      rm -rf "$stage"; mkdir -p "$stage" "$out" || return 1
-      bundle_link "$stage/Droid Link.app" || return $?
-      local identity; identity="$(developer_id)"
-      if [ -n "$identity" ]; then release_sign "$stage/Droid Link.app" "$identity" || return 1; fi
-      ln -s /Applications "$stage/Applications"
-      cp "$ROOT/docs/INSTALL-LINK.txt" "$stage/Read me first.txt"
-      local image="$out/Droid-Link-$version.dmg"
-      rm -f "$image"
-      if ! hdiutil create -volname "Droid Link $version" -srcfolder "$stage" -ov -format UDZO "$image" >"$HOME_DIR/build-dmg.log" 2>&1; then
-        echo "FAILED: could not make the disk image — see $HOME_DIR/build-dmg.log"; return 1
-      fi
-      rm -rf "$stage"
-      echo "DMG: $image ($(du -h "$image" | cut -f1 | tr -d ' '), version $version, Apple silicon, macOS 14 or later)"
-      if [ -n "$identity" ]; then notarize_image "$image" "$identity" || return 1
-      else echo "Not notarized (no Developer ID certificate): the first time, people allow it under System Settings > Privacy & Security."; fi ;;
-    # Only put together, at a place of the caller's choosing: nothing is stopped, installed
-    # or opened. For the check that looks at what Droid Link carries.
-    bundle)
-      [ -n "${2:-}" ] || { echo "usage: droidctl link bundle FOLDER"; return 64; }
-      rm -rf "$2/Droid Link.app"; mkdir -p "$2" && bundle_link "$2/Droid Link.app" && echo "BUNDLED: $2/Droid Link.app" ;;
-    open) open "$LINK_APP" ;;
-    uninstall) pkill -f "Droid Link.app/Contents/MacOS/Droid Link" 2>/dev/null; rm -rf "$LINK_APP"; echo "REMOVED: $LINK_APP" ;;
-    status) [ -d "$LINK_APP" ] && echo "installed: $LINK_APP" || echo "not installed (droidctl link install)" ;;
-    *) echo "usage: droidctl link install|open|uninstall|status|dmg"; return 64 ;;
-  esac
-}
-
-cmd_app() {
-  case "${1:-status}" in
-    install)
-      ensure_ears_built || return $?
-      local was_running=""; ears_running && was_running=yes
-      [ -n "$was_running" ] && cmd_ears stop >/dev/null
-      local version
-      version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
-      bundle_app "$APP" || return $?
-      local signed="$APP_SIGNED"
-      touch "$APP"
-      echo "INSTALLED: $APP (version ${version:-?})"
-      if [ "$signed" = own ]; then echo "Signed with this Mac's own certificate ($SIGN_DIR): permissions given once stay across updates."
-      else echo "Signed without a certificate: after each update macOS asks again for the microphone and Accessibility."; fi
-      echo "Open it from Finder, Spotlight or Launchpad; keep it in the Dock with right-click > Options > Keep in Dock."
-      [ -n "$was_running" ] && cmd_app open
-      return 0 ;;
-    dmg)
-      # A ready-built download for other people: the app in a disk image, with a link to
-      # Applications and a note on how to open it the first time.
-      ensure_ears_built || return $?
-      [ -x "$PREBUILT" ] || { echo "FAILED: no ready-built droid server (run: droidctl prebuild)"; return 1; }
-      local version stage out
-      version="$(grep -o '"version": *"[^"]*"' "$ROOT/.claude-plugin/plugin.json" | cut -d'"' -f4)"
-      stage="$HOME_DIR/build-dmg"; out="$HOME_DIR/dist"
-      rm -rf "$stage"; mkdir -p "$stage" "$out" || return 1
-      bundle_app "$stage/Droid Ears.app" || return $?
-      local identity; identity="$(developer_id)"
-      if [ -n "$identity" ]; then release_sign "$stage/Droid Ears.app" "$identity" || return 1; fi
-      ln -s /Applications "$stage/Applications"
-      cp "$ROOT/docs/INSTALL-APP.txt" "$stage/Read me first.txt"
-      local image="$out/Droid-Ears-$version.dmg"
-      rm -f "$image"
-      if ! hdiutil create -volname "Droid Ears $version" -srcfolder "$stage" -ov -format UDZO "$image" >"$HOME_DIR/build-dmg.log" 2>&1; then
-        echo "FAILED: could not make the disk image — see $HOME_DIR/build-dmg.log"; tail -3 "$HOME_DIR/build-dmg.log"; return 1
-      fi
-      rm -rf "$stage"
-      echo "DMG: $image ($(du -h "$image" | cut -f1 | tr -d ' '), version $version, Apple silicon, macOS 14 or later)"
-      if [ "$APP_SIGNED" = developer ]; then echo "Signed with $identity: people keep their permissions from one release to the next."
-      elif [ "$APP_SIGNED" = own ]; then echo "Signed with this Mac's own certificate: people keep their permissions from one release to the next, as long as every release is made on this Mac."
-      else echo "Signed without a certificate: after each update macOS asks people again for the microphone and Accessibility."; fi
-      # The few lines the update check reads. They go where update_feed points, once the
-      # download address is filled in.
-      printf 'version=%s\nurl=https://PUT-THE-DOWNLOAD-ADDRESS-OF-THE-DMG-HERE\nnotes=\n' "$version" >"$out/latest.txt"
-      if [ -n "$APP_FEED" ]; then echo "Update check: this build asks $APP_FEED — put $out/latest.txt there, with the download address filled in."
-      else echo "Update check: this build asks nowhere (no update_feed set). To switch it on: droidctl config update_feed https://ADDRESS, make the image again, and put $out/latest.txt at that address with the download address filled in."; fi
-      if [ -n "$identity" ]; then notarize_image "$image" "$identity" || return 1
-      else echo "Not notarized by Apple (no Developer ID certificate): the first time, people must allow it under System Settings > Privacy & Security (the note in the image says how)."; fi ;;
-    open)
-      app_installed || { echo "NOT_INSTALLED: run droidctl app install first."; return 1; }
-      if ears_running; then cmd_ears stop >/dev/null; fi
-      : >"$EARS_LOG"
-      open "$APP" || { echo "FAILED: could not open $APP"; return 1; }
-      if wait_ears_ready; then echo "LISTENING: Droid Ears is open."; ears_summary
-      else echo "OPENED: Droid Ears is not listening yet — it is probably waiting for you to allow the microphone or Accessibility. Look for its dialogs."; tail -3 "$EARS_LOG" 2>/dev/null; fi ;;
-    uninstall)
-      app_installed || { echo "NOT_INSTALLED"; return 0; }
-      ears_running && cmd_ears stop >/dev/null
-      rm -rf "$APP"; echo "REMOVED: $APP" ;;
-    status)
-      if app_installed; then echo "installed: $APP ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null))"
-      else echo "not installed (droidctl app install)"; fi ;;
-    *) echo "usage: droidctl app install|open|uninstall|status|dmg"; return 64 ;;
-  esac
-}
-
-set_cfg() {  # set_cfg KEY VALUE
-  mkdir -p "$HOME_DIR"
-  local other
-  other="$(grep -v "^$1=" "$CONFIG" 2>/dev/null)"
-  { [ -n "$other" ] && echo "$other"; echo "$1=$2"; } >"$CONFIG"
-}
-
-# Options for `ears run`, from the config.
-ears_options() {
-  # The name is always passed; --wake says whether it starts a recording (the menu can flip it).
-  EARS_ARGS=(--key "$(cfg ears_key right_option)" --mode "$(cfg ears_press hybrid)"
-             --names "$(cfg ears_names "$DEFAULT_NAMES")" --wake "$(cfg ears_wake on)" --config "$CONFIG"
-             --port "$PORT" --replacements "$HOME_DIR/replacements.txt"
-             --pause "$(cfg ears_pause 2.5)" --history "$HOME_DIR/voice-history.jsonl")
-  # Pausing what is playing needs the "mediaremote-adapter" helper; VoiceInk ships one.
-  local helper
-  helper="$(media_helper)"
-  EARS_ARGS+=(--quiet "$(quiet_mode)")
-  if [ -n "$helper" ]; then EARS_ARGS+=(--media "$helper"); fi
-}
-
-# mute | pause | off — what happens to the Mac's sound while recording.
-quiet_mode() {
-  case "$(cfg ears_media mute)" in pause|on) echo pause ;; off) echo off ;; *) echo mute ;; esac
-}
-
-# "SCRIPT,LIB" of a mediaremote-adapter install, or nothing.
-media_helper() {
-  local base script lib
-  for base in "$HOME_DIR/mediaremote-adapter" "/Applications/VoiceInk.app/Contents"; do
-    script="$(find "$base" -name run.pl -path "*MediaRemoteAdapter*" 2>/dev/null | head -1)"
-    [ -n "$script" ] || script="$(ls "$base/run.pl" 2>/dev/null)"
-    lib="$(ls "$base/Frameworks/MediaRemoteAdapter.framework/MediaRemoteAdapter" "$base/MediaRemoteAdapter.framework/MediaRemoteAdapter" 2>/dev/null | head -1)"
-    if [ -n "$script" ] && [ -n "$lib" ]; then echo "$script,$lib"; return; fi
-  done
-}
-
-ears_summary() {
-  local key press names
-  key="$(cfg ears_key right_option)"; press="$(cfg ears_press hybrid)"; names="$(cfg ears_names "$DEFAULT_NAMES")"
-  case "$press" in
-    hold) echo "Key: hold $key while you speak, release to paste." ;;
-    toggle) echo "Key: press $key to start, press again to paste." ;;
-    *) echo "Key: hold $key while you speak (release pastes), or tap it to start and tap again to paste." ;;
-  esac
-  if [ "$(cfg ears_wake on)" = on ]; then echo "Voice: say \"${names%%,*}\" and go on speaking; it pastes after $(cfg ears_pause 2.5) s of silence. Names: $names"
-  else echo "Voice start is off (droidctl ears wake on)."; fi
-  echo "Esc twice cancels. A small box shows the words while you speak."
-  echo "The words are pasted where your cursor is. Return is never pressed: you send it yourself."
-  echo "Every transcription stays on the clipboard and in the history (menu bar icon > Voice history)."
-  case "$(quiet_mode)" in
-    mute) echo "The Mac's sound is muted while you speak and comes back after." ;;
-    pause) if [ -n "$(media_helper)" ]; then echo "Music or video that macOS shows as playing is paused while you speak and resumed after."
-           else echo "Pausing playback needs the media helper, which is missing: sound is left alone."; fi ;;
-    off) echo "The Mac's sound is left alone while recording (droidctl ears media mute)." ;;
-  esac
-}
-
-cmd_ears() {
-  case "${1:-status}" in
-    start|test)
-      if [ "$1" = start ] && ears_running; then echo "LISTENING: the ears are already on."; ears_summary; return 0; fi
-      if [ "$1" = start ] && app_installed; then cmd_app open; return $?; fi
-      ensure_ears_built || return $?
-      ears_options
-      if [ "$1" = test ]; then
-        echo "Test mode: what you say is printed, nothing is typed. Ctrl-C to stop."; ears_summary
-        "$EARS" run "${EARS_ARGS[@]}" --print-only
-        return $?
-      fi
-      mkdir -p "$HOME_DIR"
-      : >"$EARS_LOG"
-      nohup "$EARS" run "${EARS_ARGS[@]}" --handler "$SELF" >>"$EARS_LOG" 2>&1 </dev/null &
-      local pid=$!
-      echo "$pid" >"$EARS_PID"
-      disown "$pid" 2>/dev/null
-      local i=0
-      while [ "$i" -lt 30 ]; do
-        if grep -q "EARS READY" "$EARS_LOG" 2>/dev/null; then
-          echo "LISTENING: the ears are on."; ears_summary
-          if grep -q "KEY_BLOCKED" "$EARS_LOG"; then grep "KEY_BLOCKED" "$EARS_LOG" | head -1; fi
-          return 0
-        fi
-        kill -0 "$pid" 2>/dev/null || break
-        sleep 0.5; i=$((i + 1))
-      done
-      rm -f "$EARS_PID"
-      if grep -q "_DENIED" "$EARS_LOG" 2>/dev/null; then grep "_DENIED" "$EARS_LOG" | head -1; return 3; fi
-      if [ ! -s "$EARS_LOG" ]; then
-        echo "EARS_BLOCKED: macOS stopped the ears before they could use the microphone. This happens"
-        echo "when the app Claude runs in has no microphone permission. Ask the user to run this once in"
-        echo "Terminal or iTerm and to allow the microphone when macOS asks:"
-        echo "  \"$SELF\" ears start"
-        return 3
-      fi
-      echo "FAILED: the ears stopped. Last lines of $EARS_LOG:"; tail -5 "$EARS_LOG"; return 1 ;;
-    stop)
-      if ears_running; then kill "$(cat "$EARS_PID")" 2>/dev/null; rm -f "$EARS_PID"; echo "STOPPED: the ears are off; the microphone is no longer used."
-      else rm -f "$EARS_PID"; echo "NOT_RUNNING: the ears were not on."; fi ;;
-    status)
-      if ears_running; then echo "LISTENING: ears on."; ears_summary; else echo "OFF: ears not running. Start with: droidctl ears start"; return 1; fi ;;
-    log) tail -"${2:-25}" "$EARS_LOG" 2>/dev/null || echo "no ears log yet" ;;
-    key)
-      case "${2:-}" in
-        right_option|right_command|right_control|right_shift|fn|f[1-9]|f1[0-9]|none) set_cfg ears_key "$2"; echo "key: $2" ;;
-        *) echo "key: $(cfg ears_key right_option)"; echo "usage: droidctl ears key right_option|right_command|right_control|right_shift|fn|f1…f19|none   (also in the menu bar icon)" ;;
-      esac ;;
-    press)
-      case "${2:-}" in
-        hold|toggle|hybrid) set_cfg ears_press "$2"; echo "press: $2" ;;
-        *) echo "press: $(cfg ears_press hybrid)"; echo "usage: droidctl ears press hold|toggle|hybrid" ;;
-      esac ;;
-    wake)
-      case "${2:-}" in
-        on|off) set_cfg ears_wake "$2"; echo "voice start: $2" ;;
-        *) echo "voice start: $(cfg ears_wake on)"; echo "usage: droidctl ears wake on|off" ;;
-      esac ;;
-    name)
-      shift
-      if [ $# -eq 0 ]; then echo "names: $(cfg ears_names "$DEFAULT_NAMES")"; echo "usage: droidctl ears name NAME [ALIAS...]   (first one is the main name)"; return 0; fi
-      local list="" item
-      for item in "$@"; do list="$list,$(printf '%s' "$item" | tr '[:upper:]' '[:lower:]' | tr -d ',=')"; done
-      set_cfg ears_names "${list#,}"
-      echo "names: ${list#,}" ;;
-    media)
-      case "${2:-}" in
-        mute|pause|off) set_cfg ears_media "$2"; echo "sound while recording: $2" ;;
-        *) echo "sound while recording: $(quiet_mode)"
-           echo "usage: droidctl ears media mute|pause|off"
-           echo "  mute: silence the Mac while you speak (works with everything, also live streams)"
-           echo "  pause: pause what macOS shows as playing, resume after (misses some browser tabs)" ;;
-      esac ;;
-    pause)
-      case "${2:-}" in
-        [0-9]|[0-9].[0-9]|[0-9][0-9]) set_cfg ears_pause "$2"; echo "pause: $2 s" ;;
-        *) echo "pause: $(cfg ears_pause 2.5) s of silence end a recording started by voice"; echo "usage: droidctl ears pause SECONDS" ;;
-      esac ;;
-    other)
-      case "${2:-}" in
-        paste|off) set_cfg ears_other "$2"; echo "other windows: $2" ;;
-        *) echo "other windows: $(other_mode)"
-           echo "What happens when the window in front is not recognised as Claude or a terminal:"
-           echo "  paste  paste the words there (default)"
-           echo "  off    paste nothing; the words stay on the clipboard and in the history"
-           echo "Return is never pressed for you, anywhere."
-           echo "usage: droidctl ears other paste|off" ;;
-      esac ;;
-    history)
-      # The last transcriptions, newest last; with a word, only those containing it.
-      local file="$HOME_DIR/voice-history.jsonl"
-      [ -f "$file" ] || { echo "no voice history yet"; return 0; }
-      if [ -n "${2:-}" ]; then grep -i -- "$2" "$file" | tail -20; else tail -20 "$file"; fi ;;
-    replace)
-      # A fixed correction for a word the speech model keeps getting wrong.
-      if [ $# -ne 3 ]; then
-        echo "usage: droidctl ears replace 'WRONG' 'RIGHT'"; echo "current:"; cat "$HOME_DIR/replacements.txt" 2>/dev/null || echo "  (none)"
-        return 0
-      fi
-      mkdir -p "$HOME_DIR"; echo "$2 => $3" >>"$HOME_DIR/replacements.txt"
-      echo "added: $2 => $3 (restart the ears to use it)" ;;
-    *) echo "usage: droidctl ears start | stop | status | log | test | key NAME | press hold|toggle|hybrid | wake on|off | pause SECONDS | media mute|pause|off | history [WORD] | name NAME [ALIAS...] | replace 'WRONG' 'RIGHT'"; return 64 ;;
-  esac
-}
-
-# Bundle id of the app whose window is in front (needs no special permission).
-# paste | off — what happens in a window that is not recognised. (An older "send" counts as paste.)
-other_mode() { case "$(cfg ears_other paste)" in off) echo off ;; *) echo paste ;; esac; }
-
-front_app() { lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null | grep -o 'bundleID="[^"]*"' | cut -d'"' -f2; }
-
-notice() {  # notice TITLE TEXT — a Mac notification
-  osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' \
-    "$1" "$2" >/dev/null 2>&1
-}
-
-# The ears heard an instruction. Default ("session" mode): type it into the Claude window that
-# is in front, so it becomes a message in the session the user is working in — that session's
-# own hooks then make the droid react. "own" mode runs a separate headless Claude instead.
-cmd_heard() {
-  local text="$1" answer="" event name title
-  name="$(cfg ears_names "$DEFAULT_NAMES")"; name="${name%%,*}"
-  mkdir -p "$HOME_DIR/voice"
-  echo "$(date '+%Y-%m-%d %H:%M:%S') heard: $text" >>"$HOME_DIR/voice.log"
-
-  if [ "$(cfg ears_mode session)" = session ]; then
-    # The words are only ever pasted. Return is never pressed: the user reads what was
-    # understood and sends it themself, so nothing goes out by mistake — in Claude or in a chat.
-    local app result
-    app="$(front_app)"
-    case "$app" in
-      com.anthropic.claudefordesktop|com.apple.Terminal|com.googlecode.iterm2|dev.warp.Warp-Stable|com.mitchellh.ghostty|net.kovidgoyal.kitty|org.alacritty|com.github.wez.wezterm|com.microsoft.VSCode|com.todesktop.230313mzl4w4u92|dev.zed.Zed) ;;
-      *)
-        # Not a window we recognise — it may be Claude all the same (a remote desktop showing
-        # another computer, a browser tab), so the words are pasted there too unless switched off.
-        if [ "$(other_mode)" = off ]; then
-          echo "$(date '+%Y-%m-%d %H:%M:%S') not pasted: front app is ${app:-unknown}" >>"$HOME_DIR/voice.log"
-          send_event unheard
-          notice "$name heard you" "No Claude window in front. Copied — paste it with Cmd-V: $text"
-          echo "NOT_TYPED: the window in front ($app) is not Claude or a terminal."
-          return 1
-        fi
-        app="${app:-unknown} (not recognised as Claude)" ;;
-    esac
-    # Started as the app, the ears paste by themselves (under the app's own permission).
-    if [ -n "${DROID_EARS_INPROCESS:-}" ]; then
-      echo "$(date '+%Y-%m-%d %H:%M:%S') pasted into $app (by the app)" >>"$HOME_DIR/voice.log"
-      echo "PASTE_HERE $app"; return 0
-    fi
-    result="$("$EARS" type "$text" 2>&1)"
-    case "$result" in
-      *TYPED*)
-        echo "$(date '+%Y-%m-%d %H:%M:%S') pasted into $app" >>"$HOME_DIR/voice.log"
-        echo "pasted into $app — press Return to send"; return 0 ;;
-      *ACCESSIBILITY_NEEDED*)
-        echo "$(date '+%Y-%m-%d %H:%M:%S') ACCESSIBILITY_NEEDED" >>"$HOME_DIR/voice.log"
-        send_event error
-        notice "Droid ears" "Allow the app that started the ears under System Settings > Privacy & Security > Accessibility, so it can type what you say."
-        echo "$result"; return 3 ;;
-      *) send_event error; echo "FAILED: $result"; return 1 ;;
-    esac
-  fi
-
-  if ! command -v claude >/dev/null 2>&1; then
-    echo "claude command not found"; send_event unheard; return 1
-  fi
-  keep_working 120 force
-  local prompt="You are the brain of the user's Droid Depot droid, called $name. The user just spoke to the droid; \
-the words were transcribed by speech recognition and may contain small errors, so go by the likely meaning. \
-The droid can only beep and turn its head; your text reply is shown to the user as a short notification. \
-Rules: reply in the language the user spoke, in one or two short sentences, plain text, no markdown. \
-For a yes/no question start with Yes or No (Sí or No in Spanish). \
-To make the droid do something run droidctl with the Bash tool: \
-'droidctl macro list' and 'droidctl macro run NAME' (saved moves), 'droidctl sound BANK TRACK' (bank 0-11, track 0-3), \
-'droidctl move q MS' / 'droidctl move e MS' (head left / right, 400-1500 ms), 'droidctl center', \
-'droidctl volume 0-100', 'droidctl halt'. Never drive the wheels (move w, s, a, d) unless the user clearly \
-asks the droid to drive, and then stay under 1500 ms. Do not start or stop the droid server or the ears. \
-If the request is not about the droid, just answer it briefly."
-  # Keep the conversation going when the last instruction was a few minutes ago at most.
-  local continue_flag=""
-  if [ -f "$HOME_DIR/voice/last" ] && [ $(( $(date +%s) - $(cat "$HOME_DIR/voice/last") )) -lt 300 ]; then
-    continue_flag="--continue"
-  fi
-  local status=0
-  answer="$(cd "$HOME_DIR/voice" && DROID_VOICE=1 PATH="$ROOT/bin:$PATH" claude -p "$text" $continue_flag \
-    --model "$(cfg voice_model haiku)" --allowedTools "Bash(droidctl *)" "Bash(droidctl:*)" \
-    --append-system-prompt "$prompt" 2>/dev/null)" || status=$?
-  if { [ -z "$answer" ] || [ "$status" -ne 0 ]; } && [ -n "$continue_flag" ]; then
-    status=0
-    answer="$(cd "$HOME_DIR/voice" && DROID_VOICE=1 PATH="$ROOT/bin:$PATH" claude -p "$text" \
-      --model "$(cfg voice_model haiku)" --allowedTools "Bash(droidctl *)" "Bash(droidctl:*)" \
-      --append-system-prompt "$prompt" 2>/dev/null)" || status=$?
-  fi
-  date +%s >"$HOME_DIR/voice/last"
-  # Claude could not run (not logged in, no network, ...): that text is not an answer.
-  case "$answer" in
-    *"Failed to authenticate"*|*"OAuth"*|*"/login"*|*"Invalid API key"*)
-      echo "$(date '+%Y-%m-%d %H:%M:%S') CLAUDE_LOGIN_NEEDED: $answer" >>"$HOME_DIR/voice.log"
-      send_event error
-      # Say so once per hour at most, not after every sentence.
-      if [ ! -f "$HOME_DIR/voice/login-warned" ] || [ $(( $(date +%s) - $(cat "$HOME_DIR/voice/login-warned") )) -gt 3600 ]; then
-        date +%s >"$HOME_DIR/voice/login-warned"
-        osascript -e 'display notification "Claude Code in the terminal is logged out. Run: claude  then /login" with title "Droid ears"' >/dev/null 2>&1
-      fi
-      echo "CLAUDE_LOGIN_NEEDED: the claude command is logged out. Run claude in a terminal and use /login."
-      return 1 ;;
-  esac
-  if [ -z "$answer" ] || [ "$status" -ne 0 ]; then
-    echo "$(date '+%Y-%m-%d %H:%M:%S') (Claude failed, exit $status) $answer" >>"$HOME_DIR/voice.log"
-    send_event error; return 1
-  fi
-  rm -f "$HOME_DIR/voice/login-warned"
-  echo "$(date '+%Y-%m-%d %H:%M:%S') answer: $answer" >>"$HOME_DIR/voice.log"
-  r2 reply "$answer" >/dev/null 2>&1   # the yes / no / done reaction
-  if [ "$(cfg voice_banner on)" = on ]; then
-    title="$name"
-    osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title (item 2 of argv)' -e 'end run' \
-      "$answer" "$title" >/dev/null 2>&1
-  fi
-  [ "$(cfg voice_speak off)" = on ] && say "$answer" >/dev/null 2>&1 &
-  echo "$answer"
-}
+# ---------- macros, and what is the matter ----------
 
 cmd_macro() {
   case "${1:-}" in
@@ -1188,7 +243,6 @@ droidctl — control a Droid Depot droid
   droidctl stop                 stop motors, close the link, stop the server
   droidctl status               CONNECTED / NO_DROID / NOT_RUNNING, plus the state as JSON
   droidctl doctor               paths, build state, config, last log lines
-
   droidctl sound BANK TRACK     play a sound (bank 0-11, track 0-98, both zero-based)
   droidctl volume N             0-100
   droidctl move DIR MS [SPEED]  DIR: w forward, s back, a spin left, d spin right,
@@ -1196,7 +250,6 @@ droidctl — control a Droid Depot droid
   droidctl center               turn the head back to the middle
   droidctl halt                 stop all motors and any running macro
   droidctl speed left=N right=N head=N     per-motor default speed (or all=N)
-
   droidctl macro list
   droidctl macro run NAME
   droidctl macro test 'STEPS'           run steps without saving
@@ -1208,7 +261,6 @@ droidctl — control a Droid Depot droid
         snd:BANK:TRACK          play a sound             wait:MS     pause
         rt[:PERCENT]            return: drive the wheel moves so far backwards (approximate)
       e.g.  droidctl macro save "happy" 'sr:1500:150+snd:1:3,wait:400,hc'
-
   droidctl notify EVENT         play the reaction for EVENT: macro notify-EVENT, else built-in
       events: done yes no · permission question idle (Claude needs you) · hello goodbye
               connect · prompt error agent-start agent-done compact
@@ -1221,39 +273,12 @@ droidctl — control a Droid Depot droid
                                 while another app is in front, always = also with Claude
                                 in front
                                 (which reactions: Droid Ears > Settings > Droid > On this Mac)
-
-  droidctl ears start           dictation for Claude: hold a key (or say the droid's name), speak,
-                                watch the words in a small box; the text is typed into the
-                                window in front; you press Return (speech stays on this Mac)
-  droidctl ears stop | status | log
-  droidctl ears key NAME        the key: right_option, right_command, right_control, fn, f5 …
-  droidctl ears press MODE      hold | toggle | hybrid (long press = hold, tap = toggle)
-  droidctl ears wake on|off     start by saying the droid's name too
-  droidctl ears name NAME [ALIAS...]   the name, and other spellings of it
-  droidctl ears replace 'WRONG' 'RIGHT'   fix a word the speech model keeps getting wrong
-  droidctl ears pause SECONDS   silence that ends a recording started by voice (default 2.5)
-  droidctl ears other MODE      window not recognised as Claude: paste (default) or off
-  droidctl app install          make "Droid Ears.app" in ~/Applications: Dock icon, own permissions
-  droidctl link install         make "Droid Link.app": the small app for computers running Claude,
-                                which sends their questions and notices to your Mac (link dmg: download)
-  droidctl remote list | use NAME | forget NAME | whoami    the paired computers
-  droidctl device list                                      the phones paired as devices, and which are there
-  droidctl device show WHICH TEXT [--title T] [--seconds N] show text on one (WHICH: name, place, or - for the only one)
-  droidctl device say WHICH TEXT                            have one say it aloud
-  droidctl device look WHICH [back|wide|front]              take one photo with it; prints the picture's file
-  droidctl device place WHICH PLACE                         where one stands: a room, or "droid"
-  droidctl device follow WHICH [stop]                       the droid follows the person its phone sees (the phone rides on the droid)
-  droidctl eyes open            the phone app in a Mac window (a pretend phone), to try it without a phone
-  droidctl eyes ios [open]      build the iPhone app (needs Xcode); open: the project in Xcode, to put it on a phone
-  droidctl sessions [ID]        the Claude Code sessions running here; with an id, the last messages
-  droidctl app open             open it (ears start does this once the app is installed)
-  droidctl app uninstall        remove the app (settings and history stay)
-  droidctl ears media MODE      sound while you speak: mute (default) | pause | off
-  droidctl ears history [WORD]  the last transcriptions (also: menu bar icon > Voice history)
-  droidctl ears test            print what is heard, without typing it
-  droidctl heard 'TEXT'         act on an instruction as if it had been spoken
   droidctl api '/path?query'    any other server call, e.g. /notifies or /raw?hex=...
-  droidctl build                rebuild the server
+
+  droidctl remote list | use NAME | forget NAME | whoami    the paired computers
+  droidctl sessions [ID]        the Claude Code sessions running here; with an id, the last messages
+
+Dictation: earsctl help.  Phones: phonectl help.  Building the apps: bin/build help (in the repository).
 EOF
 }
 
@@ -1266,17 +291,9 @@ case "$command" in
   stop) cmd_stop ;;
   status) cmd_status ;;
   doctor) cmd_doctor ;;
-  build) build && echo "built: $BIN" ;;
-  prebuild)  # for a release: refresh the ready-built server that ships with the plugin
-    find_cargo || { echo "NEED_RUST: prebuild needs Rust"; exit 5; }
-    # Put beside it and moved over it: written over in place, a program that ran before is
-    # killed by macOS when it is started again (its signature no longer fits what was cached).
-    build && mkdir -p "$(dirname "$PREBUILT")" && cp "$BIN" "$PREBUILT.new" && mv -f "$PREBUILT.new" "$PREBUILT" && echo "ready-built server: $PREBUILT ($("$PREBUILT" version))" ;;
   hook) cmd_hook "$@" ;;
   # Questions and notices to a Mac on the network: pair, list, choose, forget.
   remote) r2 remote "$@"; exit $? ;;
-  # The phones that are a screen, a voice, ears and eyes for this Mac.
-  device) r2 device "$@"; exit $? ;;
   sessions) r2 sessions "$@"; exit $? ;;
   # A question or a permission of Claude's, to be answered in Droid Ears. What the core
   # program prints is the answer for Claude Code, so it goes straight through.
@@ -1287,12 +304,6 @@ case "$command" in
   mute|unmute) cmd_mute "$command" "$@" ;;
   config) cmd_config "$@" ;;
   macro) cmd_macro "$@" ;;
-  ears) cmd_ears "$@" ;;
-  app) cmd_app "$@" ;;
-  eyes) cmd_eyes "$@" ;;
-  link) cmd_link "$@" ;;
-  heard) [ $# -eq 1 ] || { echo "usage: droidctl heard 'TEXT'"; exit 64; }
-         cmd_heard "$1" ;;
   sound) [ $# -eq 2 ] || { echo "usage: droidctl sound BANK TRACK"; exit 64; }
          show "$(get /sound "bank=$1" "track=$2")" ;;
   volume) [ $# -eq 1 ] || { echo "usage: droidctl volume 0-100"; exit 64; }
@@ -1308,6 +319,12 @@ case "$command" in
           show "$(get /notify "event=$1")" ;;
   api) [ $# -eq 1 ] || { echo "usage: droidctl api '/path?query'"; exit 64; }
        show "$(api "$1")" ;;
+  # These moved to programs of their own; said once, so that nobody looks for them here.
+  ears) echo "Dictation is earsctl now: earsctl $*"; exit 64 ;;
+  heard) echo "Dictation is earsctl now: earsctl heard ..."; exit 64 ;;
+  device) echo "Phones are phonectl now: phonectl $*"; exit 64 ;;
+  app|link|eyes|prebuild) echo "Building is bin/build now (in the repository): bin/build $command $*"; exit 64 ;;
+  build) echo "Building is bin/build now (in the repository): bin/build server"; exit 64 ;;
   help|-h|--help) usage ;;
   *) echo "unknown command: $command"; usage; exit 64 ;;
 esac

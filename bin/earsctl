@@ -1,0 +1,334 @@
+#!/bin/bash
+# earsctl — dictation for Claude: start and stop the ears, their key, name and settings, and
+# what is done with an instruction that was spoken. Dictation, and nothing else: the droid is
+# `droidctl`, phones are `phonectl`.
+#
+# The ears are the Droid Ears app (or, without it, a program built from the sources). Speech
+# is understood on this Mac; the words are pasted where the cursor is, and Return is never
+# pressed. Run `earsctl help` for the commands.
+
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/bin/lib.sh"
+SELF="$ROOT/bin/earsctl"
+DEFAULT_NAMES="claudito"
+
+# Options for `ears run`, from the config.
+ears_options() {
+  # The name is always passed; --wake says whether it starts a recording (the menu can flip it).
+  EARS_ARGS=(--key "$(cfg ears_key right_option)" --mode "$(cfg ears_press hybrid)"
+             --names "$(cfg ears_names "$DEFAULT_NAMES")" --wake "$(cfg ears_wake on)" --config "$CONFIG"
+             --port "$PORT" --replacements "$HOME_DIR/replacements.txt"
+             --pause "$(cfg ears_pause 2.5)" --history "$HOME_DIR/voice-history.jsonl")
+  # Pausing what is playing needs the "mediaremote-adapter" helper; VoiceInk ships one.
+  local helper
+  helper="$(media_helper)"
+  EARS_ARGS+=(--quiet "$(quiet_mode)")
+  if [ -n "$helper" ]; then EARS_ARGS+=(--media "$helper"); fi
+}
+
+# mute | pause | off — what happens to the Mac's sound while recording.
+quiet_mode() {
+  case "$(cfg ears_media mute)" in pause|on) echo pause ;; off) echo off ;; *) echo mute ;; esac
+}
+
+# "SCRIPT,LIB" of a mediaremote-adapter install, or nothing.
+media_helper() {
+  local base script lib
+  for base in "$HOME_DIR/mediaremote-adapter" "/Applications/VoiceInk.app/Contents"; do
+    script="$(find "$base" -name run.pl -path "*MediaRemoteAdapter*" 2>/dev/null | head -1)"
+    [ -n "$script" ] || script="$(ls "$base/run.pl" 2>/dev/null)"
+    lib="$(ls "$base/Frameworks/MediaRemoteAdapter.framework/MediaRemoteAdapter" "$base/MediaRemoteAdapter.framework/MediaRemoteAdapter" 2>/dev/null | head -1)"
+    if [ -n "$script" ] && [ -n "$lib" ]; then echo "$script,$lib"; return; fi
+  done
+}
+
+ears_summary() {
+  local key press names
+  key="$(cfg ears_key right_option)"; press="$(cfg ears_press hybrid)"; names="$(cfg ears_names "$DEFAULT_NAMES")"
+  case "$press" in
+    hold) echo "Key: hold $key while you speak, release to paste." ;;
+    toggle) echo "Key: press $key to start, press again to paste." ;;
+    *) echo "Key: hold $key while you speak (release pastes), or tap it to start and tap again to paste." ;;
+  esac
+  if [ "$(cfg ears_wake on)" = on ]; then echo "Voice: say \"${names%%,*}\" and go on speaking; it pastes after $(cfg ears_pause 2.5) s of silence. Names: $names"
+  else echo "Voice start is off (earsctl wake on)."; fi
+  echo "Esc twice cancels. A small box shows the words while you speak."
+  echo "The words are pasted where your cursor is. Return is never pressed: you send it yourself."
+  echo "Every transcription stays on the clipboard and in the history (menu bar icon > Voice history)."
+  case "$(quiet_mode)" in
+    mute) echo "The Mac's sound is muted while you speak and comes back after." ;;
+    pause) if [ -n "$(media_helper)" ]; then echo "Music or video that macOS shows as playing is paused while you speak and resumed after."
+           else echo "Pausing playback needs the media helper, which is missing: sound is left alone."; fi ;;
+    off) echo "The Mac's sound is left alone while recording (earsctl media mute)." ;;
+  esac
+}
+
+# Open the app (it listens once it has the microphone and Accessibility).
+ears_open() {
+  app_installed || { echo "NOT_INSTALLED: install Droid Ears from its disk image, or build it (bin/build app install)."; return 1; }
+  if ears_running; then cmd_ears stop >/dev/null; fi
+  : >"$EARS_LOG"
+  open "$APP" || { echo "FAILED: could not open $APP"; return 1; }
+  if wait_ears_ready; then echo "LISTENING: Droid Ears is open."; ears_summary
+  else echo "OPENED: Droid Ears is not listening yet — it is probably waiting for you to allow the microphone or Accessibility. Look for its dialogs."; tail -3 "$EARS_LOG" 2>/dev/null; fi
+}
+
+cmd_ears() {
+  case "${1:-status}" in
+    start|test)
+      if [ "$1" = start ] && ears_running; then echo "LISTENING: the ears are already on."; ears_summary; return 0; fi
+      if [ "$1" = start ] && app_installed; then ears_open; return $?; fi
+      # Without the app, the ears are a program built from the sources (in the repository).
+      if [ -x "$ROOT/bin/build" ]; then "$ROOT/bin/build" ears || return $?
+      elif [ ! -x "$EARS" ]; then echo "NOT_INSTALLED: install Droid Ears from its disk image, or build it from the repository (bin/build app install)."; return 5; fi
+      ears_options
+      if [ "$1" = test ]; then
+        echo "Test mode: what you say is printed, nothing is typed. Ctrl-C to stop."; ears_summary
+        "$EARS" run "${EARS_ARGS[@]}" --print-only
+        return $?
+      fi
+      mkdir -p "$HOME_DIR"
+      : >"$EARS_LOG"
+      nohup "$EARS" run "${EARS_ARGS[@]}" --handler "$SELF" >>"$EARS_LOG" 2>&1 </dev/null &
+      local pid=$!
+      echo "$pid" >"$EARS_PID"
+      disown "$pid" 2>/dev/null
+      local i=0
+      while [ "$i" -lt 30 ]; do
+        if grep -q "EARS READY" "$EARS_LOG" 2>/dev/null; then
+          echo "LISTENING: the ears are on."; ears_summary
+          if grep -q "KEY_BLOCKED" "$EARS_LOG"; then grep "KEY_BLOCKED" "$EARS_LOG" | head -1; fi
+          return 0
+        fi
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.5; i=$((i + 1))
+      done
+      rm -f "$EARS_PID"
+      if grep -q "_DENIED" "$EARS_LOG" 2>/dev/null; then grep "_DENIED" "$EARS_LOG" | head -1; return 3; fi
+      if [ ! -s "$EARS_LOG" ]; then
+        echo "EARS_BLOCKED: macOS stopped the ears before they could use the microphone. This happens"
+        echo "when the app Claude runs in has no microphone permission. Ask the user to run this once in"
+        echo "Terminal or iTerm and to allow the microphone when macOS asks:"
+        echo "  \"$SELF\" start"
+        return 3
+      fi
+      echo "FAILED: the ears stopped. Last lines of $EARS_LOG:"; tail -5 "$EARS_LOG"; return 1 ;;
+    stop)
+      if ears_running; then kill "$(cat "$EARS_PID")" 2>/dev/null; rm -f "$EARS_PID"; echo "STOPPED: the ears are off; the microphone is no longer used."
+      else rm -f "$EARS_PID"; echo "NOT_RUNNING: the ears were not on."; fi ;;
+    status)
+      if ears_running; then echo "LISTENING: ears on."; ears_summary; else echo "OFF: ears not running. Start with: earsctl start"; return 1; fi ;;
+    log) tail -"${2:-25}" "$EARS_LOG" 2>/dev/null || echo "no ears log yet" ;;
+    key)
+      case "${2:-}" in
+        right_option|right_command|right_control|right_shift|fn|f[1-9]|f1[0-9]|none) set_cfg ears_key "$2"; echo "key: $2" ;;
+        *) echo "key: $(cfg ears_key right_option)"; echo "usage: earsctl key right_option|right_command|right_control|right_shift|fn|f1…f19|none   (also in the menu bar icon)" ;;
+      esac ;;
+    press)
+      case "${2:-}" in
+        hold|toggle|hybrid) set_cfg ears_press "$2"; echo "press: $2" ;;
+        *) echo "press: $(cfg ears_press hybrid)"; echo "usage: earsctl press hold|toggle|hybrid" ;;
+      esac ;;
+    wake)
+      case "${2:-}" in
+        on|off) set_cfg ears_wake "$2"; echo "voice start: $2" ;;
+        *) echo "voice start: $(cfg ears_wake on)"; echo "usage: earsctl wake on|off" ;;
+      esac ;;
+    name)
+      shift
+      if [ $# -eq 0 ]; then echo "names: $(cfg ears_names "$DEFAULT_NAMES")"; echo "usage: earsctl name NAME [ALIAS...]   (first one is the main name)"; return 0; fi
+      local list="" item
+      for item in "$@"; do list="$list,$(printf '%s' "$item" | tr '[:upper:]' '[:lower:]' | tr -d ',=')"; done
+      set_cfg ears_names "${list#,}"
+      echo "names: ${list#,}" ;;
+    media)
+      case "${2:-}" in
+        mute|pause|off) set_cfg ears_media "$2"; echo "sound while recording: $2" ;;
+        *) echo "sound while recording: $(quiet_mode)"
+           echo "usage: earsctl media mute|pause|off"
+           echo "  mute: silence the Mac while you speak (works with everything, also live streams)"
+           echo "  pause: pause what macOS shows as playing, resume after (misses some browser tabs)" ;;
+      esac ;;
+    pause)
+      case "${2:-}" in
+        [0-9]|[0-9].[0-9]|[0-9][0-9]) set_cfg ears_pause "$2"; echo "pause: $2 s" ;;
+        *) echo "pause: $(cfg ears_pause 2.5) s of silence end a recording started by voice"; echo "usage: earsctl pause SECONDS" ;;
+      esac ;;
+    other)
+      case "${2:-}" in
+        paste|off) set_cfg ears_other "$2"; echo "other windows: $2" ;;
+        *) echo "other windows: $(other_mode)"
+           echo "What happens when the window in front is not recognised as Claude or a terminal:"
+           echo "  paste  paste the words there (default)"
+           echo "  off    paste nothing; the words stay on the clipboard and in the history"
+           echo "Return is never pressed for you, anywhere."
+           echo "usage: earsctl other paste|off" ;;
+      esac ;;
+    history)
+      # The last transcriptions, newest last; with a word, only those containing it.
+      local file="$HOME_DIR/voice-history.jsonl"
+      [ -f "$file" ] || { echo "no voice history yet"; return 0; }
+      if [ -n "${2:-}" ]; then grep -i -- "$2" "$file" | tail -20; else tail -20 "$file"; fi ;;
+    replace)
+      # A fixed correction for a word the speech model keeps getting wrong.
+      if [ $# -ne 3 ]; then
+        echo "usage: earsctl replace 'WRONG' 'RIGHT'"; echo "current:"; cat "$HOME_DIR/replacements.txt" 2>/dev/null || echo "  (none)"
+        return 0
+      fi
+      mkdir -p "$HOME_DIR"; echo "$2 => $3" >>"$HOME_DIR/replacements.txt"
+      echo "added: $2 => $3 (restart the ears to use it)" ;;
+    *) echo "usage: earsctl start | stop | status | log | test | key NAME | press hold|toggle|hybrid | wake on|off | pause SECONDS | media mute|pause|off | history [WORD] | name NAME [ALIAS...] | replace 'WRONG' 'RIGHT'"; return 64 ;;
+  esac
+}
+
+# Bundle id of the app whose window is in front (needs no special permission).
+# paste | off — what happens in a window that is not recognised. (An older "send" counts as paste.)
+other_mode() { case "$(cfg ears_other paste)" in off) echo off ;; *) echo paste ;; esac; }
+
+front_app() { lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null | grep -o 'bundleID="[^"]*"' | cut -d'"' -f2; }
+
+notice() {  # notice TITLE TEXT — a Mac notification
+  osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' \
+    "$1" "$2" >/dev/null 2>&1
+}
+
+# The ears heard an instruction. Default ("session" mode): type it into the Claude window that
+# is in front, so it becomes a message in the session the user is working in — that session's
+# own hooks then make the droid react. "own" mode runs a separate headless Claude instead.
+cmd_heard() {
+  local text="$1" answer="" event name title
+  name="$(cfg ears_names "$DEFAULT_NAMES")"; name="${name%%,*}"
+  mkdir -p "$HOME_DIR/voice"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') heard: $text" >>"$HOME_DIR/voice.log"
+
+  if [ "$(cfg ears_mode session)" = session ]; then
+    # The words are only ever pasted. Return is never pressed: the user reads what was
+    # understood and sends it themself, so nothing goes out by mistake — in Claude or in a chat.
+    local app result
+    app="$(front_app)"
+    case "$app" in
+      com.anthropic.claudefordesktop|com.apple.Terminal|com.googlecode.iterm2|dev.warp.Warp-Stable|com.mitchellh.ghostty|net.kovidgoyal.kitty|org.alacritty|com.github.wez.wezterm|com.microsoft.VSCode|com.todesktop.230313mzl4w4u92|dev.zed.Zed) ;;
+      *)
+        # Not a window we recognise — it may be Claude all the same (a remote desktop showing
+        # another computer, a browser tab), so the words are pasted there too unless switched off.
+        if [ "$(other_mode)" = off ]; then
+          echo "$(date '+%Y-%m-%d %H:%M:%S') not pasted: front app is ${app:-unknown}" >>"$HOME_DIR/voice.log"
+          send_event unheard
+          notice "$name heard you" "No Claude window in front. Copied — paste it with Cmd-V: $text"
+          echo "NOT_TYPED: the window in front ($app) is not Claude or a terminal."
+          return 1
+        fi
+        app="${app:-unknown} (not recognised as Claude)" ;;
+    esac
+    # Started as the app, the ears paste by themselves (under the app's own permission).
+    if [ -n "${DROID_EARS_INPROCESS:-}" ]; then
+      echo "$(date '+%Y-%m-%d %H:%M:%S') pasted into $app (by the app)" >>"$HOME_DIR/voice.log"
+      echo "PASTE_HERE $app"; return 0
+    fi
+    result="$("$EARS" type "$text" 2>&1)"
+    case "$result" in
+      *TYPED*)
+        echo "$(date '+%Y-%m-%d %H:%M:%S') pasted into $app" >>"$HOME_DIR/voice.log"
+        echo "pasted into $app — press Return to send"; return 0 ;;
+      *ACCESSIBILITY_NEEDED*)
+        echo "$(date '+%Y-%m-%d %H:%M:%S') ACCESSIBILITY_NEEDED" >>"$HOME_DIR/voice.log"
+        send_event error
+        notice "Droid ears" "Allow the app that started the ears under System Settings > Privacy & Security > Accessibility, so it can type what you say."
+        echo "$result"; return 3 ;;
+      *) send_event error; echo "FAILED: $result"; return 1 ;;
+    esac
+  fi
+
+  if ! command -v claude >/dev/null 2>&1; then
+    echo "claude command not found"; send_event unheard; return 1
+  fi
+  keep_working 120 force
+  local prompt="You are the brain of the user's Droid Depot droid, called $name. The user just spoke to the droid; \
+the words were transcribed by speech recognition and may contain small errors, so go by the likely meaning. \
+The droid can only beep and turn its head; your text reply is shown to the user as a short notification. \
+Rules: reply in the language the user spoke, in one or two short sentences, plain text, no markdown. \
+For a yes/no question start with Yes or No (Sí or No in Spanish). \
+To make the droid do something run droidctl with the Bash tool: \
+'droidctl macro list' and 'droidctl macro run NAME' (saved moves), 'droidctl sound BANK TRACK' (bank 0-11, track 0-3), \
+'droidctl move q MS' / 'droidctl move e MS' (head left / right, 400-1500 ms), 'droidctl center', \
+'droidctl volume 0-100', 'droidctl halt'. Never drive the wheels (move w, s, a, d) unless the user clearly \
+asks the droid to drive, and then stay under 1500 ms. Do not start or stop the droid server or the ears. \
+If the request is not about the droid, just answer it briefly."
+  # Keep the conversation going when the last instruction was a few minutes ago at most.
+  local continue_flag=""
+  if [ -f "$HOME_DIR/voice/last" ] && [ $(( $(date +%s) - $(cat "$HOME_DIR/voice/last") )) -lt 300 ]; then
+    continue_flag="--continue"
+  fi
+  local status=0
+  answer="$(cd "$HOME_DIR/voice" && DROID_VOICE=1 PATH="$ROOT/bin:$PATH" claude -p "$text" $continue_flag \
+    --model "$(cfg voice_model haiku)" --allowedTools "Bash(droidctl *)" "Bash(droidctl:*)" \
+    --append-system-prompt "$prompt" 2>/dev/null)" || status=$?
+  if { [ -z "$answer" ] || [ "$status" -ne 0 ]; } && [ -n "$continue_flag" ]; then
+    status=0
+    answer="$(cd "$HOME_DIR/voice" && DROID_VOICE=1 PATH="$ROOT/bin:$PATH" claude -p "$text" \
+      --model "$(cfg voice_model haiku)" --allowedTools "Bash(droidctl *)" "Bash(droidctl:*)" \
+      --append-system-prompt "$prompt" 2>/dev/null)" || status=$?
+  fi
+  date +%s >"$HOME_DIR/voice/last"
+  # Claude could not run (not logged in, no network, ...): that text is not an answer.
+  case "$answer" in
+    *"Failed to authenticate"*|*"OAuth"*|*"/login"*|*"Invalid API key"*)
+      echo "$(date '+%Y-%m-%d %H:%M:%S') CLAUDE_LOGIN_NEEDED: $answer" >>"$HOME_DIR/voice.log"
+      send_event error
+      # Say so once per hour at most, not after every sentence.
+      if [ ! -f "$HOME_DIR/voice/login-warned" ] || [ $(( $(date +%s) - $(cat "$HOME_DIR/voice/login-warned") )) -gt 3600 ]; then
+        date +%s >"$HOME_DIR/voice/login-warned"
+        osascript -e 'display notification "Claude Code in the terminal is logged out. Run: claude  then /login" with title "Droid ears"' >/dev/null 2>&1
+      fi
+      echo "CLAUDE_LOGIN_NEEDED: the claude command is logged out. Run claude in a terminal and use /login."
+      return 1 ;;
+  esac
+  if [ -z "$answer" ] || [ "$status" -ne 0 ]; then
+    echo "$(date '+%Y-%m-%d %H:%M:%S') (Claude failed, exit $status) $answer" >>"$HOME_DIR/voice.log"
+    send_event error; return 1
+  fi
+  rm -f "$HOME_DIR/voice/login-warned"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') answer: $answer" >>"$HOME_DIR/voice.log"
+  r2 reply "$answer" >/dev/null 2>&1   # the yes / no / done reaction
+  if [ "$(cfg voice_banner on)" = on ]; then
+    title="$name"
+    osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title (item 2 of argv)' -e 'end run' \
+      "$answer" "$title" >/dev/null 2>&1
+  fi
+  [ "$(cfg voice_speak off)" = on ] && say "$answer" >/dev/null 2>&1 &
+  echo "$answer"
+}
+
+usage() {
+  cat <<'EOF'
+earsctl — dictation for Claude
+
+  earsctl start           dictation for Claude: hold a key (or say the droid's name), speak,
+                                watch the words in a small box; the text is typed into the
+                                window in front; you press Return (speech stays on this Mac)
+  earsctl stop | status | log
+  earsctl key NAME        the key: right_option, right_command, right_control, fn, f5 …
+  earsctl press MODE      hold | toggle | hybrid (long press = hold, tap = toggle)
+  earsctl wake on|off     start by saying the droid's name too
+  earsctl name NAME [ALIAS...]   the name, and other spellings of it
+  earsctl replace 'WRONG' 'RIGHT'   fix a word the speech model keeps getting wrong
+  earsctl pause SECONDS   silence that ends a recording started by voice (default 2.5)
+  earsctl other MODE      window not recognised as Claude: paste (default) or off
+  earsctl media MODE      sound while you speak: mute (default) | pause | off
+  earsctl history [WORD]  the last transcriptions (also: menu bar icon > Voice history)
+  earsctl test            print what is heard, without typing it
+  earsctl heard 'TEXT'         act on an instruction as if it had been spoken
+  earsctl open                  open the Droid Ears app (start does this once the app is installed)
+EOF
+}
+
+command="${1:-help}"
+[ $# -gt 0 ] && shift
+case "$command" in
+  heard) [ $# -eq 1 ] || { echo "usage: earsctl heard 'TEXT'"; exit 64; }
+         cmd_heard "$1" ;;
+  open) ears_open ;;
+  help|-h|--help) usage ;;
+  *) cmd_ears "$command" "$@" ;;
+esac

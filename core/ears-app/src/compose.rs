@@ -79,7 +79,7 @@ impl FollowMe {
     pub fn new(host: Arc<DroidHost>) -> Arc<Self> { Arc::new(Self { host, current: Mutex::new(None) }) }
 
     /// Called by the app twice a second: start following with the device it was asked of
-    /// (`droidctl device follow`), and clear up when it is over. Answers how it stands:
+    /// (`phonectl follow`), and clear up when it is over. Answers how it stands:
     /// "", "following", or "ended: why".
     pub fn sync(&self) -> String {
         use droid_core::follow;
