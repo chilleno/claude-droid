@@ -11,18 +11,21 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=16
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=18
 T="$(mktemp -d -t eyes-e2e)"
 failed=0
 trap 'kill $RPID $EPID 2>/dev/null; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/mac/asks" "$T/phone"
-echo "remote_receive=on" > "$T/mac/config"
+printf 'remote_receive=on\nears_names=claudito,clato\n' > "$T/mac/config"
 mac() { DROID_HOME="$T/mac" "$R" "$@"; }
 until_line() { local i; for i in $(seq 1 "${3:-80}"); do grep -q "$1" "$2" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
 check() { # check NAME TEXT WANTED-PART
   case "$2" in *"$3"*) [ -n "$VERBOSE" ] && echo "  ok: $1"; return 0 ;; esac
   echo "FAIL: $1 — wanted \"$3\", got: $2"; failed=1
 }
+
+# The phone's own sums and its ear for words, without a phone.
+check "the phone's own sums are right" "$("$E" --selftest 2>&1 | tail -1)" "PASS"
 
 mac remote receive 0 > "$T/receiver.out" 2>&1 &
 RPID=$!
@@ -35,6 +38,7 @@ EYES_HOME="$T/phone" EYES_NAME="Kitchen phone" EYES_PAIR="127.0.0.1:$PORT $CODE"
 EPID=$!
 until_line "^THERE" "$T/phone.out" || { echo "FAIL: the phone did not connect"; cat "$T/phone.out"; exit 1; }
 
+until_line "^NAMES claudito,clato" "$T/phone.out" 30 || { echo "FAIL: the phone was not told the names it answers to"; failed=1; }
 check "the phone is listed as there" "$(mac device list)" "Kitchen phone"
 check "its switches are told" "$(mac device list)" "there  (camera, messages)"
 check "text is shown" "$(mac device show - 'The tests pass.' --title Done --seconds 30)" "SHOWN: on Kitchen phone."
@@ -74,7 +78,7 @@ if [ -n "$EARS" ] && [ -f "$RECORDING" ]; then
   until_line "^SENT_SOUND" "$T/phone.out" 30 || { echo "FAIL: the phone did not send the sound"; failed=1; }
   check "the Mac understands what the phone heard" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null | grep '^HEARD')" "HEARD Kitchen phone: $WORDS"
   until_line "^WORDS $WORDS" "$T/phone.out" 30 || { echo "FAIL: the words did not show on the phone"; failed=1; }
-  steps=19
+  steps=21
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -93,5 +97,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 19 ] && echo ' and is heard') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 21 ] && echo ' and is heard') ($steps steps over a real connection)"
 exit "$failed"

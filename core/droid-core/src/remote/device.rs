@@ -31,6 +31,8 @@ pub enum Event {
     Look { id: String, camera: String },
     Words { id: String, text: String },
     Follow { on: bool },
+    /// The names the device answers to.
+    Names { names: Vec<String> },
 }
 
 struct Shared {
@@ -210,6 +212,7 @@ fn talk(shared: &Shared, peer: &super::keys::Peer) -> io::Result<()> {
             Message::Look { id, camera } => tell(shared, Event::Look { id, camera }),
             Message::Words { id, text } => tell(shared, Event::Words { id, text }),
             Message::Follow { on } => tell(shared, Event::Follow { on }),
+            Message::Names { names } => tell(shared, Event::Names { names }),
             Message::Refused { reason } => return Err(io::Error::other(reason)),
             _ => {}
         }
@@ -277,8 +280,10 @@ mod tests {
     #[test]
     fn a_phone_shows_what_the_mac_asks_and_its_answer_counts() {
         let (mac, phone, receiver) = paired("asks");
+        crate::settings::Settings::new(mac.join("config")).set("ears_names", "claudito, clato").unwrap();
         let link = Link::start(&phone, "Kitchen phone", all_on());
         let taking = Taking { link: &link, seen: Default::default() };
+        assert_eq!(taking.next("the names it answers to", |e| match e { Event::Names { names } => Some(names.clone()), _ => None }), vec!["claudito", "clato"]);
         assert_eq!(taking.next("the connection", |e| match e { Event::Connected { mac } => Some(mac.clone()), _ => None }), "Studio");
         // It is a device now, and it is there.
         let device = wait("the device in the list", || devices::list(&mac, now()).into_iter().find(|d| d.here));
@@ -413,6 +418,14 @@ mod tests {
         assert_eq!((said.id.as_str(), said.sound.len()), ("h-1", sound.len()));
         assert_eq!(said.sound, sound);
         assert!(devices::take_said(&mac).is_empty());
+
+        // Following ended on the phone itself: the Mac no longer wants it.
+        crate::droid::follow::want(&mac, &devices::list(&mac, now())[0].key, true);
+        link.set_state(DeviceState { following: true, ..all_on() });
+        wait("following known on the Mac", || devices::list(&mac, now())[0].state.following.then_some(()));
+        assert!(crate::droid::follow::wanted(&mac, &devices::list(&mac, now())[0].key));
+        link.set_state(all_on());
+        wait("following no longer wanted", || (!crate::droid::follow::wanted(&mac, &devices::list(&mac, now())[0].key)).then_some(()));
 
         // Where the person is, for the one who steers: fresh, then stale.
         link.target(-20.0, 2.5, 0.8);

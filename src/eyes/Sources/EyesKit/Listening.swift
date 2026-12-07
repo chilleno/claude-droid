@@ -12,6 +12,11 @@ public final class Listening {
     var onHeard: (String) -> Void = { _ in }
     var onSound: (String, [Float]) -> Void = { _, _ in }
     var onEnd: (String) -> Void = { _ in }
+    /// While the droid follows: "stop" is heard here, on the droid itself, and acted on at
+    /// once, without the Mac.
+    var watchForStop = false
+    var onStop: () -> Void = {}
+    public static let stopWords = ["stop", "para", "alto", "quieto", "halt"]
 
     private let engine = AVAudioEngine()
     private var recognizer: SFSpeechRecognizer?
@@ -106,12 +111,19 @@ public final class Listening {
     }
 
     /// True when what was understood ends on the name, or holds it in its last words.
-    static func hasName(_ text: String, names: [String]) -> Bool {
-        let words = plain(text).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).suffix(6).joined(separator: " ")
-        return names.map(plain).contains { !$0.isEmpty && words.contains($0) }
+    public static func hasName(_ text: String, names: [String]) -> Bool {
+        let last = plain(text).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).suffix(6).map(String.init)
+        let words = " " + last.joined(separator: " ") + " "
+        // Whole words only: "stop" is not heard in "stopwatch", nor "para" in "parallel".
+        return names.map(plain).contains { !$0.isEmpty && words.contains(" " + $0 + " ") }
     }
 
     private func said(_ text: String) {
+        if running, watchForStop, Listening.hasName(text, names: Listening.stopWords) {
+            DispatchQueue.main.async { self.onStop() }
+            look()
+            return
+        }
         guard running, sending == nil, !muted, Listening.hasName(text, names: names) else { return }
         let id = UUID().uuidString
         sending = (id, Date(), Date())

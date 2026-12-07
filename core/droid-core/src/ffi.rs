@@ -519,6 +519,7 @@ pub enum DeviceEvent {
     Look { id: String, camera: String },
     Words { id: String, text: String },
     Follow { on: bool },
+    Names { names: Vec<String> },
 }
 
 /// The device's side (the phone app): one connection to the paired Mac, kept open.
@@ -580,6 +581,7 @@ impl DeviceLink {
             Event::Look { id, camera } => DeviceEvent::Look { id, camera },
             Event::Words { id, text } => DeviceEvent::Words { id, text },
             Event::Follow { on } => DeviceEvent::Follow { on },
+            Event::Names { names } => DeviceEvent::Names { names },
         }).collect()
     }
 

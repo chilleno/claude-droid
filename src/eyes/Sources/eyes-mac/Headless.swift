@@ -20,6 +20,7 @@ final class PretendCamera: Camera {
 ///   target BEARING DISTANCE SURE    as if the person to follow were there
 ///   pose X Y HEADING TILT
 ///   switch camera|microphone|messages on|off
+///   touch                           a touch on the screen (stops following)
 ///   quit
 /// EYES_PAIR="HOST:PORT CODE" pairs first when it is not paired yet.
 enum Headless {
@@ -30,6 +31,7 @@ enum Headless {
         store.set(false, forKey: "microphone")
         let eyes = Eyes(home: home, platform: platform, store: store, camera: PretendCamera())
         eyes.setSilent(true)
+        eyes.findsPeople = false
         let model = eyes.model
         if model.mac == nil, let pair = ProcessInfo.processInfo.environment["EYES_PAIR"]?.split(separator: " "), pair.count == 2 {
             model.chosen = "typed"; model.typedAddress = String(pair[0]); model.code = String(pair[1])
@@ -49,6 +51,7 @@ enum Headless {
             tell("speaking", model.speaking ? "SPEAKING" : "")
             tell("looking", model.looking ? "LOOKING" : "")
             tell("words", model.words.isEmpty ? "" : "WORDS \(model.words)")
+            tell("names", model.names.isEmpty ? "" : "NAMES \(model.names.joined(separator: ","))")
             tell("following", model.following ? "FOLLOWING" : (said["following"] == nil ? "" : "NOT_FOLLOWING"))
         }
         DispatchQueue.global().async {
@@ -78,6 +81,7 @@ enum Headless {
                         switch words[1] { case "camera": model.cameraOn = on; case "microphone": model.microphoneOn = on; case "messages": model.messagesOn = on; default: break }
                         model.onSwitches()
                         print("SWITCHED \(words[1]) \(words[2])")
+                    case "touch": if model.following { model.onStopFollowing(); print("TOUCHED") }
                     case "quit": eyes.stop(); exit(0)
                     default: break
                     }

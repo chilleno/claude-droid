@@ -12,6 +12,7 @@ enum Pictures {
         let model = EyesModel()
         model.fingerprint = "51c2-0d9e"
         model.name = "Kitchen phone"
+        model.names = ["claudito"]
         model.pretendTime = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 9, minute: 41))
         if name == "pair" {
             model.found = [FoundMac(id: "MacBook Pro", name: "MacBook Pro", address: "macbook.local:8378"), FoundMac(id: "Studio", name: "Studio", address: "")]

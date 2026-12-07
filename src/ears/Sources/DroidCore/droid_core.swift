@@ -6135,6 +6135,8 @@ public enum DeviceEvent: Equatable, Hashable {
     )
     case follow(on: Bool
     )
+    case names(names: [String]
+    )
 
 
 
@@ -6181,6 +6183,9 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         )
         
         case 9: return .follow(on: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 10: return .names(names: try FfiConverterSequenceString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -6240,6 +6245,11 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case let .follow(on):
             writeInt(&buf, Int32(9))
             FfiConverterBool.write(on, into: &buf)
+            
+        
+        case let .names(names):
+            writeInt(&buf, Int32(10))
+            FfiConverterSequenceString.write(names, into: &buf)
             
         }
     }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The keys the iPhone app needs, for the Xcode project that is still to be made. Each
+     sentence is what iOS shows when it asks; it must say what really happens. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key><string>Droid Eyes</string>
+  <key>NSCameraUsageDescription</key><string>Droid Eyes takes one photo when Claude on your Mac asks for it, and shows on screen that it does. While the droid follows you, the camera finds you; those pictures never leave this device.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Droid Eyes listens for its name. Only what you say after the name is sent, to your own Mac, which understands it there.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Droid Eyes recognises its name on this device. Nothing is sent to Apple.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Droid Eyes talks to Droid Ears on your Mac, on your own network, encrypted.</string>
+  <key>NSBonjourServices</key><array><string>_claudedroid._tcp</string></array>
+  <key>UIRequiresPersistentWiFi</key><true/>
+</dict>
+</plist>

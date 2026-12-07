@@ -338,11 +338,19 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
     let mut pinged: Option<Instant> = None;
     let mut peer_read = Instant::now() - Duration::from_secs(60);
     let mut peer = Peer::computer("", &[]);
+    let mut names_told: Option<Vec<String>> = None;
     while !stop.load(Ordering::SeqCst) {
         // The switches for this device, as the user last set them; forgotten: goodbye.
         if peer_read.elapsed() >= Duration::from_secs(1) {
             peer_read = Instant::now();
             match Peers::load(home).list.into_iter().find(|p| p.key == key) { Some(p) => peer = p, None => return Ok(()) }
+            // The names it answers to are this Mac's.
+            let names = crate::settings::Settings::new(home.join("config")).get("ears_names")
+                .map(|list| list.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect::<Vec<_>>()).filter(|n| !n.is_empty());
+            if names.is_some() && names != names_told {
+                channel.send(&Message::Names { names: names.clone().unwrap_or_default() })?;
+                names_told = names;
+            }
         }
         // Questions and permissions: shown here too; gone from this Mac, gone from there.
         let pending = if peer.asks && state.messages { asks::pending(&asks_dir) } else { vec![] };
@@ -396,7 +404,12 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
         heard_from = Instant::now();
         pinged = None;
         match message {
-            Message::Device { state: new } => { *state = new; touched = Instant::now(); keep(home, key, state, now()); }
+            Message::Device { state: new } => {
+                // Following switched off on the phone itself (a touch, "stop", its camera
+                // switch): the droid is told to stop following.
+                if state.following && !new.following { crate::droid::follow::want(home, key, false); }
+                *state = new; touched = Instant::now(); keep(home, key, state, now());
+            }
             Message::Reply { id, reply } => {
                 // Only what is shown there can be answered there, and once. It stays "shown"
                 // until it is gone from this Mac: then the device is told to clear it.

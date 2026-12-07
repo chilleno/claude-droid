@@ -78,6 +78,9 @@ pub enum Message {
     Pose { x: f32, y: f32, heading: f32, tilt: f32 },
     /// To the device: start or stop finding the person to follow.
     Follow { on: bool },
+    /// To the device: the names it answers to (the same as the Mac's), at the start and
+    /// whenever they change.
+    Names { names: Vec<String> },
 }
 
 /// What a device says of itself.
@@ -187,6 +190,7 @@ mod tests {
             Message::Target { bearing: -12.5, distance: 1.8, sure: 0.9 },
             Message::Pose { x: 1.0, y: -2.0, heading: 90.0, tilt: 3.0 },
             Message::Follow { on: true },
+            Message::Names { names: vec!["claudito".into(), "clato".into()] },
         ];
         for message in all { assert_eq!(Message::from_bytes(&message.to_bytes()).unwrap(), message) }
         assert!(Message::from_bytes(b"{\"kind\":\"format_disk\"}").is_err());

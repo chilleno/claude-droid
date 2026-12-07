@@ -18,6 +18,7 @@ if arguments.first == "--picture" {
     let list = Array(arguments.dropFirst())
     exit(Pictures.draw(list.first ?? "", to: list.dropFirst().first ?? "") ? 0 : 1)
 }
+if arguments.first == "--selftest" { exit(SelfTest.run() ? 0 : 1) }
 if arguments.first == "--headless" {
     Headless.run(home: home, platform: platform)
 }

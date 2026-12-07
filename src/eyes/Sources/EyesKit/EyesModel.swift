@@ -68,6 +68,8 @@ public struct ShownText: Equatable {
 
     // The switches on the phone itself: off here wins over anything the Mac asks.
     public var name = ""
+    /// The names it answers to, as the Mac said.
+    public var names: [String] = []
     public var cameraOn = true
     public var microphoneOn = true
     public var messagesOn = true
@@ -80,6 +82,7 @@ public struct ShownText: Equatable {
     @ObservationIgnored public var onSwitches: () -> Void = {}
     @ObservationIgnored public var onAnswer: (AskItem, AskReply) -> Void = { _, _ in }
     @ObservationIgnored public var onDismissShown: () -> Void = {}
+    @ObservationIgnored public var onStopFollowing: () -> Void = {}
 }
 
 // MARK: the phone's own things, different on an iPhone and on a Mac
@@ -114,6 +117,8 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
     private var timer: Timer?
     private var shownUntil: Date?
     private var lastStatus: DeviceStatus?
+    /// False where no camera may be opened (the checks): following is then only pretended.
+    public var findsPeople = true
     /// What to do when Claude wants to be heard: the app may play a sound of its own.
     public var onNotice: () -> Void = {}
 
@@ -144,6 +149,8 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
             model.asks.removeAll { $0.id == ask.id }
         }
         model.onDismissShown = { [unowned self] in model.shown = nil; shownUntil = nil }
+        model.onStopFollowing = { [unowned self] in setFollowing(false); tick() }
+        listening.onStop = { [weak self] in if self?.model.following == true { self?.model.onStopFollowing() } }
         voice.onSpeaking = { [weak self] on in self?.model.speaking = on; self?.listening.muted = on }
         listening.onHeard = { [weak self] id in self?.link.heard(id: id); self?.model.listening = true; self?.model.words = "" }
         listening.onSound = { [weak self] id, samples in self?.link.sound(id: id, samples: samples) }
@@ -196,7 +203,8 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
     private func setFollowing(_ on: Bool) {
         let can = on && model.cameraOn && platform.front()
         model.following = can
-        if can { finder.start() } else { finder.stop() }
+        listening.watchForStop = can
+        if can, findsPeople { finder.start() } else { finder.stop() }
     }
 
     /// Five times a second: the phone's state to the Mac, and what the Mac sent.
@@ -240,6 +248,9 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
             model.words = text
         case .follow(let on):
             setFollowing(on)
+        case .names(let names):
+            model.names = names
+            setNames(names)
         }
     }
 
