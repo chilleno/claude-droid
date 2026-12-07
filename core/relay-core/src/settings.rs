@@ -16,6 +16,8 @@ pub struct Switch {
 /// Every on / off setting of the droid's side and the update check. `droidctl config` and the
 /// app's Settings window both go by this list, so neither knows a switch the other does not.
 pub const SWITCHES: &[Switch] = &[
+    // Off until the user says so: with it off nothing of the droid starts or is asked for.
+    Switch { key: "droid", default_on: false, about: "this Mac has a Droid Depot droid: its server may start, and the droid reacts to Claude" },
     Switch { key: "notifications", default_on: true, about: "droid reacts when Claude finishes or needs you" },
     Switch { key: "autostart", default_on: true, about: "server starts when a Claude session starts" },
     Switch { key: "yesno", default_on: true, about: "a reply that starts with yes / no runs notify-yes / notify-no" },

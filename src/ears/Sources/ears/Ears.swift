@@ -275,8 +275,8 @@ final class Ears {
             case .log(let line):
                 print(line)
             case .react(let event):
-                // The droid reacts to being listened to, when this app holds one.
-                if port > 0 { droid.host.notify(event: event) }
+                // The droid reacts to being listened to, when there is one.
+                if port > 0, SettingsFile(path: dataHome + "/config").get(key: "droid") == "on" { droid.host.notify(event: event) }
             }
         }
     }

@@ -126,6 +126,7 @@ let pressModes: [(String, String)] = [
 
 /// The settings-file words for the on / off switches, said for people.
 private let switchTitles: [String: String] = [
+    "droid": "This Mac has a Droid Depot droid",
     "notifications": "React when Claude finishes or needs you",
     "working": "Look around and beep while Claude is working",
     "yesno": "A reply that starts with yes or no gets its own reaction",
@@ -517,7 +518,10 @@ struct SettingsView: View {
                         get: { model.on[item.key] ?? item.defaultOn },
                         set: { model.on[item.key] = $0; model.onSet(item.key, $0 ? "on" : "off") }))
                 }
-            } header: { Text("With Claude Code") }
+            } header: { Text("With Claude Code") } footer: {
+                Text("Without a droid, leave the first switch off: Droid Ears then starts nothing of the droid and does not use Bluetooth. Everything else on this page only matters with it on.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
                     ForEach(model.events, id: \.self) { event in
@@ -885,6 +889,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             // As droidctl writes them: commas, no spaces around.
             let names = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             _ = file.set(key: key, value: names.joined(separator: ","))
+        case "droid":
+            _ = file.set(key: key, value: value)
+            // No droid: its service stops and lets go of Bluetooth.
+            if value != "on" { ears.droid.stop() }
         default: _ = file.set(key: key, value: value)
         }
     }

@@ -139,6 +139,9 @@ pub fn classify(reply: &str) -> &'static str {
 
 /// The switches, read from the settings file.
 pub struct Switches {
+    /// The user said this computer has a droid. Off (as it is until they say so), nothing
+    /// here asks for a droid server and nothing is sent to one.
+    pub droid: bool,
     pub notifications: bool,
     pub working: bool,
     pub yesno: bool,
@@ -150,6 +153,7 @@ impl Switches {
     pub fn read(settings: &Settings) -> Self {
         let on = |key: &str| settings.get_or(key, "on") == "on";
         Self {
+            droid: settings.get_or("droid", "off") == "on",
             notifications: on("notifications"),
             working: on("working"),
             yesno: on("yesno"),
@@ -209,7 +213,8 @@ pub fn decide(hook: &Hook, switches: &Switches) -> Vec<Action> {
     match hook.name {
         "session-start" => {
             if hook.server_up { switches.event("hello") }
-            else if switches.autostart && !hook.blocked { vec![Action::StartServer] }
+            // A droid server is started only where the user said there is a droid.
+            else if switches.droid && switches.autostart && !hook.blocked { vec![Action::StartServer] }
             else { vec![] }
         }
         "session-end" => switches.event("goodbye"),
@@ -259,9 +264,11 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// With a droid, as these tests were written; `no_droid` is the other case.
     fn switches(notifications: bool, working: bool, yesno: bool, autostart: bool, muted: &[&str]) -> Switches {
-        Switches { notifications, working, yesno, autostart, muted: muted.iter().map(|s| s.to_string()).collect() }
+        Switches { droid: true, notifications, working, yesno, autostart, muted: muted.iter().map(|s| s.to_string()).collect() }
     }
+    fn no_droid() -> Switches { Switches { droid: false, ..all_on() } }
     fn all_on() -> Switches { switches(true, true, true, true, &[]) }
     fn hook<'a>(name: &'a str, input: Option<&'a Value>) -> Hook<'a> {
         Hook { name, input, voice_run: false, server_up: true, blocked: false }
@@ -419,6 +426,21 @@ mod tests {
     }
 
     #[test]
+    fn where_nobody_said_there_is_a_droid_no_server_is_ever_asked_for() {
+        // Every hook there is, with everything else switched on, a server running or not.
+        let names = ["session-start", "session-end", "prompt", "tool-start", "tool-end", "working", "question", "error",
+                     "agent-start", "agent-done", "compact", "done", "notification", "attention"];
+        for name in names {
+            for server_up in [false, true] {
+                let hook = Hook { name, input: None, voice_run: false, server_up, blocked: false };
+                assert!(!decide(&hook, &no_droid()).contains(&Action::StartServer), "{name}, server up: {server_up}");
+            }
+        }
+        // What Claude does is still told: the app shows it and makes its own sound.
+        assert_eq!(decide(&hook("done", None), &no_droid()), vec![Action::Notify("done".into())]);
+    }
+
+    #[test]
     fn a_run_started_by_the_ears_only_keeps_the_animation_going() {
         let voice = |name| Hook { name, input: None, voice_run: true, server_up: true, blocked: false };
         assert_eq!(decide(&voice("tool-start"), &all_on()), vec![Action::Working { ttl: 90, force: false }]);
@@ -445,7 +467,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let settings = Settings::new(dir.join("config"));
         let s = Switches::read(&settings);
-        assert!(s.notifications && s.working && s.yesno && s.autostart && s.muted.is_empty(), "everything is on by default");
+        assert!(s.notifications && s.working && s.yesno && s.autostart && s.muted.is_empty(), "the reactions are on by default");
+        assert!(!s.droid, "but there is no droid until the user says so");
+        std::fs::write(dir.join("config"), "droid=on\n").unwrap();
+        assert!(Switches::read(&settings).droid);
         std::fs::write(dir.join("config"), "notifications=off\nyesno=off\nmuted=prompt,working\nworking=\n").unwrap();
         let s = Switches::read(&settings);
         assert!(!s.notifications && !s.yesno && s.autostart);

@@ -154,6 +154,17 @@ func option(_ name: String) -> String? {
     return arguments[index + 1]
 }
 
+/// Whether this Mac has a droid was never said: the Settings window is opened once on the
+/// Droid tab, where the switch is, and "no droid" is kept until the user says otherwise.
+/// A window, not a question that stops everything: dictation goes on meanwhile.
+func askAboutTheDroid(_ ears: Ears) {
+    let file = SettingsFile(path: dataHome + "/config")
+    guard file.get(key: "droid") == nil else { return }
+    _ = file.set(key: "droid", value: "off")
+    print("DROID: never said whether there is a droid: none until switched on (Settings > Droid)")
+    ears.openSettings(tab: 2)
+}
+
 // MARK: main
 
 guard let verb = arguments.first, ["run", "file", "type", "check", "pictures", "box", "react", "translate", "devices-hear"].contains(verb) else {
@@ -350,5 +361,11 @@ default:   // run
     let droidStart = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
     droidStart.setEventHandler { if appMode { ears.droid.start() } }
     droidStart.resume()
+    // Whether this Mac has a droid was never said (a copy from before the switch existed):
+    // shown once where the switch is. Until it is switched on there is none, and nothing of
+    // the droid starts.
+    if appMode && !setupWanted && SettingsFile(path: dataHome + "/config").get(key: "droid") == nil {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { askAboutTheDroid(ears) }
+    }
     app.run()
 }

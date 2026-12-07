@@ -94,11 +94,14 @@ impl NoticePlace for AppPlace {
 fn send(actions: Vec<Action>, session: &SessionInfo) {
     let droid = DroidPlace { port: port(), answer: Default::default() };
     let app = AppPlace { mac: MacSounds::read(&settings()) };
-    let places: [&dyn NoticePlace; 2] = [&droid, &app];
+    // The droid is a place only where the user said there is one.
+    let with_droid: [&dyn NoticePlace; 2] = [&droid, &app];
+    let without: [&dyn NoticePlace; 1] = [&app];
+    let places: &[&dyn NoticePlace] = if Switches::read(&settings()).droid { &with_droid } else { &without };
     for action in actions {
         match action {
-            Action::Notify(event) => tell_all(&places, &Notice::Event(event), session),
-            Action::Working { ttl, force } => tell_all(&places, &Notice::Working { ttl, force }, session),
+            Action::Notify(event) => tell_all(places, &Notice::Event(event), session),
+            Action::Working { ttl, force } => tell_all(places, &Notice::Working { ttl, force }, session),
             Action::StartServer => println!("START"),
         }
     }
@@ -116,8 +119,9 @@ pub fn run(args: &[String]) -> bool {
             let piped = unsafe { libc::isatty(libc::STDIN_FILENO) } != 1;
             if piped { let _ = std::io::stdin().read_to_string(&mut text); }
             let input: Option<serde_json::Value> = piped.then(|| serde_json::from_str(&text).unwrap_or(serde_json::Value::Null));
-            // Only a session start needs to know whether a server answers.
-            let server_up = name == "session-start" && ask_running_server(port(), "/status").is_some_and(|a| a.contains(r#""ok":true"#));
+            // Only a session start needs to know whether a server answers, and only where
+            // there is a droid.
+            let server_up = name == "session-start" && switches.droid && ask_running_server(port(), "/status").is_some_and(|a| a.contains(r#""ok":true"#));
             let hook = Hook {
                 name, input: input.as_ref(),
                 voice_run: std::env::var("DROID_VOICE").is_ok_and(|v| !v.is_empty()),
