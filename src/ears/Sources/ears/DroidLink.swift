@@ -139,7 +139,7 @@ struct LinkView: View {
 
 /// The menu bar icon, the window, the forwarding, and finding Macs on the network.
 final class DroidLink: NSObject, NSMenuDelegate, NetServiceBrowserDelegate, NetServiceDelegate {
-    private let node = RemoteNode()
+    private let node = Forwarding()
     private let model = LinkModel()
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private lazy var window: NSWindow = {
@@ -157,7 +157,7 @@ final class DroidLink: NSObject, NSMenuDelegate, NetServiceBrowserDelegate, NetS
     private var timer: Timer?
 
     func start() {
-        node.startForwarding()
+        node.start()
         item.button?.image = NSImage(systemSymbolName: "dot.radiowaves.left.and.right", accessibilityDescription: "Droid Link")
         let menu = NSMenu()
         menu.delegate = self
@@ -213,7 +213,7 @@ final class DroidLink: NSObject, NSMenuDelegate, NetServiceBrowserDelegate, NetS
     }
 
     @objc private func openWindow() { show() }
-    @objc private func quit() { node.stopForwarding(); try? FileManager.default.removeItem(atPath: dataHome + "/link.pid"); exit(0) }
+    @objc private func quit() { node.stop(); try? FileManager.default.removeItem(atPath: dataHome + "/link.pid"); exit(0) }
 
     private func pair() {
         let address: String

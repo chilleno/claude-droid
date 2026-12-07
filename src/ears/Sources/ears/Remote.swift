@@ -6,7 +6,7 @@ import Foundation
 /// Link (the core's receiver), and announces this Mac on the home network so that Droid Link
 /// can list it. On only while "Receive from other computers" is on.
 final class RemoteReceiving: NSObject, NetServiceDelegate {
-    private let node = RemoteNode()
+    private let node = Receiving()
     private var service: NetService?
     /// "Paired with Mac mini." and the like, for the Settings window.
     var onNews: (String) -> Void = { _ in }
@@ -18,15 +18,15 @@ final class RemoteReceiving: NSObject, NetServiceDelegate {
     @discardableResult
     func set(_ on: Bool) -> String {
         if !on {
-            node.stopReceiving()
+            node.stop()
             service?.stop(); service = nil
             newsTimer?.invalidate(); newsTimer = nil
             print("REMOTE: not receiving")
             return ""
         }
         // The usual port; when it is taken, any free one (Droid Link finds it through Bonjour).
-        var problem = node.startReceiving(port: 8378)
-        if !problem.isEmpty { problem = node.startReceiving(port: 0) }
+        var problem = node.start(port: 8378)
+        if !problem.isEmpty { problem = node.start(port: 0) }
         guard problem.isEmpty else { print("REMOTE: cannot listen: \(problem)"); return problem }
         let announce = NetService(domain: "local.", type: "_claudedroid._tcp.", name: remoteComputerName(), port: Int32(node.port()))
         announce.delegate = self

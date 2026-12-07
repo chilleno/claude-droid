@@ -1129,13 +1129,6 @@ public protocol DroidHostProtocol: AnyObject, Sendable {
     func drive(direction: String)  -> String
     
     /**
-     * Called by the app twice a second: start following with the device it was asked of
-     * (`droidctl device follow`), and clear up when it is over. Answers how it stands:
-     * "", "following", or "ended: why".
-     */
-    func followSync()  -> String
-    
-    /**
      * Stop all motors and any macro.
      */
     func halt()  -> String
@@ -1330,20 +1323,6 @@ open func drive(direction: String) -> String  {
     uniffi_droid_core_fn_method_droidhost_drive(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(direction),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Called by the app twice a second: start following with the device it was asked of
-     * (`droidctl device follow`), and clear up when it is over. Answers how it stands:
-     * "", "following", or "ended: why".
-     */
-open func followSync() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_method_droidhost_follow_sync(
-            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1788,8 +1767,8 @@ public func FfiConverterTypeDroidListener_lift(_ handle: UInt64) throws -> Droid
 
 
 /**
- * The ears' decisions: the recording machine, with the settings file, the history and the
- * droid's reactions attached. The shell reports events and carries out the effects.
+ * The ears' decisions: the recording machine, with the settings file and the history
+ * attached. The shell reports events and carries out the effects.
  */
 public protocol EarsCoreProtocol: AnyObject, Sendable {
     
@@ -1903,8 +1882,8 @@ public protocol EarsCoreProtocol: AnyObject, Sendable {
     
 }
 /**
- * The ears' decisions: the recording machine, with the settings file, the history and the
- * droid's reactions attached. The shell reports events and carries out the effects.
+ * The ears' decisions: the recording machine, with the settings file and the history
+ * attached. The shell reports events and carries out the effects.
  */
 open class EarsCore: EarsCoreProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1945,13 +1924,12 @@ open class EarsCore: EarsCoreProtocol, @unchecked Sendable {
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_droid_core_fn_clone_earscore(self.handle, $0) }
     }
-public convenience init(options: EarsOptions, droid: DroidHost?) {
+public convenience init(options: EarsOptions) {
     let handle =
         try! rustCall() {
         uniffiCallStatus in
     uniffi_droid_core_fn_constructor_earscore_new(
-        FfiConverterTypeEarsOptions_lower(options),
-        FfiConverterOptionTypeDroidHost.lower(droid),uniffiCallStatus
+        FfiConverterTypeEarsOptions_lower(options),uniffiCallStatus
     )
 }
     self.init(unsafeFromHandle: handle)
@@ -2325,6 +2303,299 @@ public func FfiConverterTypeEarsCore_lift(_ handle: UInt64) throws -> EarsCore {
 #endif
 @Sendable public func FfiConverterTypeEarsCore_lower(_ value: EarsCore) -> UInt64 {
     return FfiConverterTypeEarsCore.lower(value)
+}
+
+
+
+
+
+
+/**
+ * "Follow me": the droid this app holds, going by a phone that rides on it.
+ */
+public protocol FollowMeProtocol: AnyObject, Sendable {
+    
+    /**
+     * Called by the app twice a second: start following with the device it was asked of
+     * (`droidctl device follow`), and clear up when it is over. Answers how it stands:
+     * "", "following", or "ended: why".
+     */
+    func sync()  -> String
+    
+}
+/**
+ * "Follow me": the droid this app holds, going by a phone that rides on it.
+ */
+open class FollowMe: FollowMeProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_droid_core_fn_clone_followme(self.handle, $0) }
+    }
+public convenience init(host: DroidHost) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_constructor_followme_new(
+        FfiConverterTypeDroidHost_lower(host),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_droid_core_fn_free_followme(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Called by the app twice a second: start following with the device it was asked of
+     * (`droidctl device follow`), and clear up when it is over. Answers how it stands:
+     * "", "following", or "ended: why".
+     */
+open func sync() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_followme_sync(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFollowMe: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = FollowMe
+
+    public static func lift(_ handle: UInt64) throws -> FollowMe {
+        return FollowMe(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: FollowMe) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowMe {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: FollowMe, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFollowMe_lift(_ handle: UInt64) throws -> FollowMe {
+    return try FfiConverterTypeFollowMe.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFollowMe_lower(_ value: FollowMe) -> UInt64 {
+    return FfiConverterTypeFollowMe.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Handing this computer's questions, notices and sessions to the paired Mac.
+ */
+public protocol ForwardingProtocol: AnyObject, Sendable {
+    
+    func start() 
+    
+    func status()  -> RemoteStatus
+    
+    func stop() 
+    
+}
+/**
+ * Handing this computer's questions, notices and sessions to the paired Mac.
+ */
+open class Forwarding: ForwardingProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_droid_core_fn_clone_forwarding(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_constructor_forwarding_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_droid_core_fn_free_forwarding(handle, $0) }
+    }
+
+    
+
+    
+open func start()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_forwarding_start(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func status() -> RemoteStatus  {
+    return try!  FfiConverterTypeRemoteStatus_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_forwarding_status(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func stop()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_forwarding_stop(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeForwarding: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = Forwarding
+
+    public static func lift(_ handle: UInt64) throws -> Forwarding {
+        return Forwarding(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: Forwarding) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Forwarding {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: Forwarding, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeForwarding_lift(_ handle: UInt64) throws -> Forwarding {
+    return try FfiConverterTypeForwarding.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeForwarding_lower(_ value: Forwarding) -> UInt64 {
+    return FfiConverterTypeForwarding.lower(value)
 }
 
 
@@ -2938,9 +3209,9 @@ public func FfiConverterTypeMacroEditor_lift(_ handle: UInt64) throws -> MacroEd
 
 
 /**
- * The network side of an app: Droid Ears receives, Droid Link forwards.
+ * Taking what paired machines send: computers and phones.
  */
-public protocol RemoteNodeProtocol: AnyObject, Sendable {
+public protocol ReceivingProtocol: AnyObject, Sendable {
     
     func closePairing() 
     
@@ -2960,26 +3231,17 @@ public protocol RemoteNodeProtocol: AnyObject, Sendable {
     func port()  -> UInt16
     
     /**
-     * Start handing this computer's questions and notices to the paired Mac (Droid Link).
+     * Start taking what paired machines send. Answers "" or what went wrong.
      */
-    func startForwarding() 
+    func start(port: UInt16)  -> String
     
-    /**
-     * Start taking questions and notices from paired computers. Answers "" or what went wrong.
-     */
-    func startReceiving(port: UInt16)  -> String
-    
-    func status()  -> RemoteStatus
-    
-    func stopForwarding() 
-    
-    func stopReceiving() 
+    func stop() 
     
 }
 /**
- * The network side of an app: Droid Ears receives, Droid Link forwards.
+ * Taking what paired machines send: computers and phones.
  */
-open class RemoteNode: RemoteNodeProtocol, @unchecked Sendable {
+open class Receiving: ReceivingProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
     /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
@@ -3016,13 +3278,13 @@ open class RemoteNode: RemoteNodeProtocol, @unchecked Sendable {
     @_documentation(visibility: private)
 #endif
     public func uniffiCloneHandle() -> UInt64 {
-        return try! rustCall { uniffi_droid_core_fn_clone_remotenode(self.handle, $0) }
+        return try! rustCall { uniffi_droid_core_fn_clone_receiving(self.handle, $0) }
     }
 public convenience init() {
     let handle =
         try! rustCall() {
         uniffiCallStatus in
-    uniffi_droid_core_fn_constructor_remotenode_new(uniffiCallStatus
+    uniffi_droid_core_fn_constructor_receiving_new(uniffiCallStatus
     )
 }
     self.init(unsafeFromHandle: handle)
@@ -3034,7 +3296,7 @@ public convenience init() {
             return
         }
 
-        try! rustCall { uniffi_droid_core_fn_free_remotenode(handle, $0) }
+        try! rustCall { uniffi_droid_core_fn_free_receiving(handle, $0) }
     }
 
     
@@ -3042,7 +3304,7 @@ public convenience init() {
     
 open func closePairing()  {try! rustCall() {
         uniffiCallStatus in
-    uniffi_droid_core_fn_method_remotenode_close_pairing(
+    uniffi_droid_core_fn_method_receiving_close_pairing(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
@@ -3054,7 +3316,7 @@ open func closePairing()  {try! rustCall() {
 open func news() -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_droid_core_fn_method_remotenode_news(
+    uniffi_droid_core_fn_method_receiving_news(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -3066,7 +3328,7 @@ open func news() -> [String]  {
 open func openPairing() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_droid_core_fn_method_remotenode_open_pairing(
+    uniffi_droid_core_fn_method_receiving_open_pairing(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -3078,56 +3340,28 @@ open func openPairing() -> String  {
 open func port() -> UInt16  {
     return try!  FfiConverterUInt16.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_droid_core_fn_method_remotenode_port(
+    uniffi_droid_core_fn_method_receiving_port(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
     /**
-     * Start handing this computer's questions and notices to the paired Mac (Droid Link).
+     * Start taking what paired machines send. Answers "" or what went wrong.
      */
-open func startForwarding()  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_method_remotenode_start_forwarding(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * Start taking questions and notices from paired computers. Answers "" or what went wrong.
-     */
-open func startReceiving(port: UInt16) -> String  {
+open func start(port: UInt16) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_droid_core_fn_method_remotenode_start_receiving(
+    uniffi_droid_core_fn_method_receiving_start(
             self.uniffiCloneHandle(),
         FfiConverterUInt16.lower(port),uniffiCallStatus
     )
 })
 }
     
-open func status() -> RemoteStatus  {
-    return try!  FfiConverterTypeRemoteStatus_lift(try! rustCall() {
+open func stop()  {try! rustCall() {
         uniffiCallStatus in
-    uniffi_droid_core_fn_method_remotenode_status(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-open func stopForwarding()  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_method_remotenode_stop_forwarding(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-}
-}
-    
-open func stopReceiving()  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_method_remotenode_stop_receiving(
+    uniffi_droid_core_fn_method_receiving_stop(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
@@ -3141,24 +3375,24 @@ open func stopReceiving()  {try! rustCall() {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeRemoteNode: FfiConverter {
+public struct FfiConverterTypeReceiving: FfiConverter {
     typealias FfiType = UInt64
-    typealias SwiftType = RemoteNode
+    typealias SwiftType = Receiving
 
-    public static func lift(_ handle: UInt64) throws -> RemoteNode {
-        return RemoteNode(unsafeFromHandle: handle)
+    public static func lift(_ handle: UInt64) throws -> Receiving {
+        return Receiving(unsafeFromHandle: handle)
     }
 
-    public static func lower(_ value: RemoteNode) -> UInt64 {
+    public static func lower(_ value: Receiving) -> UInt64 {
         return value.uniffiCloneHandle()
     }
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RemoteNode {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Receiving {
         let handle: UInt64 = try readInt(&buf)
         return try lift(handle)
     }
 
-    public static func write(_ value: RemoteNode, into buf: inout [UInt8]) {
+    public static func write(_ value: Receiving, into buf: inout [UInt8]) {
         writeInt(&buf, lower(value))
     }
 }
@@ -3167,15 +3401,15 @@ public struct FfiConverterTypeRemoteNode: FfiConverter {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRemoteNode_lift(_ handle: UInt64) throws -> RemoteNode {
-    return try FfiConverterTypeRemoteNode.lift(handle)
+public func FfiConverterTypeReceiving_lift(_ handle: UInt64) throws -> Receiving {
+    return try FfiConverterTypeReceiving.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-@Sendable public func FfiConverterTypeRemoteNode_lower(_ value: RemoteNode) -> UInt64 {
-    return FfiConverterTypeRemoteNode.lower(value)
+@Sendable public func FfiConverterTypeReceiving_lower(_ value: Receiving) -> UInt64 {
+    return FfiConverterTypeReceiving.lower(value)
 }
 
 
@@ -6628,6 +6862,12 @@ public enum EarsEffect: Equatable, Hashable {
     case settingsChanged
     case log(line: String
     )
+    /**
+     * Something happened that whoever reacts may react to: "listening", "heard",
+     * "unheard". The ears do not know who that is (a droid, or nobody).
+     */
+    case react(event: String
+    )
 
 
 
@@ -6697,6 +6937,9 @@ public struct FfiConverterTypeEarsEffect: FfiConverterRustBuffer {
         case 17: return .settingsChanged
         
         case 18: return .log(line: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 19: return .react(event: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -6802,6 +7045,11 @@ public struct FfiConverterTypeEarsEffect: FfiConverterRustBuffer {
         case let .log(line):
             writeInt(&buf, Int32(18))
             FfiConverterString.write(line, into: &buf)
+            
+        
+        case let .react(event):
+            writeInt(&buf, Int32(19))
+            FfiConverterString.write(event, into: &buf)
             
         }
     }
@@ -7147,30 +7395,6 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterString.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeDroidHost: FfiConverterRustBuffer {
-    typealias SwiftType = DroidHost?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeDroidHost.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeDroidHost.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -7776,81 +8000,127 @@ fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
     }
 }
 /**
- * Hand the user's decision to the hook. False when it could not be written.
- */
-public func askAnswer(dir: String, id: String, reply: AskReply) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_ask_answer(
-        FfiConverterString.lower(dir),
-        FfiConverterString.lower(id),
-        FfiConverterTypeAskReply_lower(reply),uniffiCallStatus
-    )
-})
-}
-/**
- * True while the ask's file is there (a question from another computer lasts that long).
- */
-public func askExists(dir: String, id: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_ask_exists(
-        FfiConverterString.lower(dir),
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-})
-}
-/**
- * The ask is over (its hook is gone): remove its files.
- */
-public func askForget(dir: String, id: String)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_ask_forget(
-        FfiConverterString.lower(dir),
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-}
-}
-/**
- * Tell the hook the app has the ask; only then does it wait without a limit.
- */
-public func askMarkSeen(dir: String, id: String)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_ask_mark_seen(
-        FfiConverterString.lower(dir),
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-}
-}
-/**
- * What Claude is waiting for, oldest first. `dir` is the folder the hook and the app share.
- */
-public func asksPending(dir: String) -> [AskItem]  {
-    return try!  FfiConverterSequenceTypeAskItem.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_asks_pending(
-        FfiConverterString.lower(dir),uniffiCallStatus
-    )
-})
-}
-/**
- * Asks shown in a terminal too that were answered or cancelled there: removed. Their ids.
- */
-public func asksSweep(dir: String) -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_asks_sweep(
-        FfiConverterString.lower(dir),uniffiCallStatus
-    )
-})
-}
-/**
  * Name and version of the core, for the log line the app writes at start.
  */
 public func coreVersion() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_droid_core_fn_func_core_version(uniffiCallStatus
+    )
+})
+}
+/**
+ * Lower case, no accents, letters and digits only, single spaces.
+ */
+public func normalize(text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_normalize(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The quietest moment between two positions of a recording: where to cut it in two.
+ */
+public func quietestPoint(samples: [Float], from: UInt64, to: UInt64) -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_quietest_point(
+        FfiConverterSequenceFloat.lower(samples),
+        FfiConverterUInt64.lower(from),
+        FfiConverterUInt64.lower(to),uniffiCallStatus
+    )
+})
+}
+/**
+ * True when the droid's name is among the first few words.
+ */
+public func startsWithName(transcript: String, names: [String]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_starts_with_name(
+        FfiConverterString.lower(transcript),
+        FfiConverterSequenceString.lower(names),uniffiCallStatus
+    )
+})
+}
+/**
+ * The transcript without the droid's name (and a greeting before it) at the start.
+ */
+public func withoutName(transcript: String, names: [String]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_without_name(
+        FfiConverterString.lower(transcript),
+        FfiConverterSequenceString.lower(names),uniffiCallStatus
+    )
+})
+}
+/**
+ * This computer's name for the others: `remote_name`, else the Mac's own name.
+ */
+public func remoteComputerName() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_computer_name(uniffiCallStatus
+    )
+})
+}
+/**
+ * This computer's key, short: shown on both screens while pairing.
+ */
+public func remoteFingerprint() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_fingerprint(uniffiCallStatus
+    )
+})
+}
+/**
+ * Forget a paired computer.
+ */
+public func remoteForget(fingerprint: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_forget(
+        FfiConverterString.lower(fingerprint),uniffiCallStatus
+    )
+})
+}
+/**
+ * Pair with the Mac at `address` ("mini.local", "192.168.1.20:8378") using the code it shows.
+ * Not for the main thread: it waits for the other Mac.
+ */
+public func remotePair(address: String, code: String) -> RemotePairing  {
+    return try!  FfiConverterTypeRemotePairing_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_pair(
+        FfiConverterString.lower(address),
+        FfiConverterString.lower(code),uniffiCallStatus
+    )
+})
+}
+/**
+ * What is taken from a paired computer.
+ */
+public func remotePeerSet(fingerprint: String, notices: Bool, asks: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_peer_set(
+        FfiConverterString.lower(fingerprint),
+        FfiConverterBool.lower(notices),
+        FfiConverterBool.lower(asks),uniffiCallStatus
+    )
+})
+}
+/**
+ * The computers paired with this one.
+ */
+public func remotePeers() -> [RemotePeer]  {
+    return try!  FfiConverterSequenceTypeRemotePeer.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_remote_peers(uniffiCallStatus
     )
 })
 }
@@ -8002,6 +8272,75 @@ public func devicesSaid() -> [DeviceSaid]  {
 })
 }
 /**
+ * Hand the user's decision to the hook. False when it could not be written.
+ */
+public func askAnswer(dir: String, id: String, reply: AskReply) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_ask_answer(
+        FfiConverterString.lower(dir),
+        FfiConverterString.lower(id),
+        FfiConverterTypeAskReply_lower(reply),uniffiCallStatus
+    )
+})
+}
+/**
+ * True while the ask's file is there (a question from another computer lasts that long).
+ */
+public func askExists(dir: String, id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_ask_exists(
+        FfiConverterString.lower(dir),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * The ask is over (its hook is gone): remove its files.
+ */
+public func askForget(dir: String, id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_ask_forget(
+        FfiConverterString.lower(dir),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+/**
+ * Tell the hook the app has the ask; only then does it wait without a limit.
+ */
+public func askMarkSeen(dir: String, id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_ask_mark_seen(
+        FfiConverterString.lower(dir),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+/**
+ * What Claude is waiting for, oldest first. `dir` is the folder the hook and the app share.
+ */
+public func asksPending(dir: String) -> [AskItem]  {
+    return try!  FfiConverterSequenceTypeAskItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_asks_pending(
+        FfiConverterString.lower(dir),uniffiCallStatus
+    )
+})
+}
+/**
+ * Asks shown in a terminal too that were answered or cancelled there: removed. Their ids.
+ */
+public func asksSweep(dir: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_asks_sweep(
+        FfiConverterString.lower(dir),uniffiCallStatus
+    )
+})
+}
+/**
  * True for the apps where Claude is answered anyway: Claude itself, terminals, editors.
  */
 public func isClaudeApp(bundle: String) -> Bool  {
@@ -8073,17 +8412,6 @@ public func mutedAfter(muted: String, event: String, mute: Bool) -> String  {
 })
 }
 /**
- * Lower case, no accents, letters and digits only, single spaces.
- */
-public func normalize(text: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_normalize(
-        FfiConverterString.lower(text),uniffiCallStatus
-    )
-})
-}
-/**
  * The folder everything is kept in (`$DROID_HOME`, else `~/.claude-droid`), after moving the
  * folder of the project's old name there the first time.
  */
@@ -8130,92 +8458,12 @@ public func promptsList() -> [SavedPrompt]  {
 })
 }
 /**
- * The quietest moment between two positions of a recording: where to cut it in two.
- */
-public func quietestPoint(samples: [Float], from: UInt64, to: UInt64) -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_quietest_point(
-        FfiConverterSequenceFloat.lower(samples),
-        FfiConverterUInt64.lower(from),
-        FfiConverterUInt64.lower(to),uniffiCallStatus
-    )
-})
-}
-/**
  * Every event the droid can react to, in the order `droidctl mute` lists them.
  */
 public func reactionEvents() -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_droid_core_fn_func_reaction_events(uniffiCallStatus
-    )
-})
-}
-/**
- * This computer's name for the others: `remote_name`, else the Mac's own name.
- */
-public func remoteComputerName() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_remote_computer_name(uniffiCallStatus
-    )
-})
-}
-/**
- * This computer's key, short: shown on both screens while pairing.
- */
-public func remoteFingerprint() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_remote_fingerprint(uniffiCallStatus
-    )
-})
-}
-/**
- * Forget a paired computer.
- */
-public func remoteForget(fingerprint: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_remote_forget(
-        FfiConverterString.lower(fingerprint),uniffiCallStatus
-    )
-})
-}
-/**
- * Pair with the Mac at `address` ("mini.local", "192.168.1.20:8378") using the code it shows.
- * Not for the main thread: it waits for the other Mac.
- */
-public func remotePair(address: String, code: String) -> RemotePairing  {
-    return try!  FfiConverterTypeRemotePairing_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_remote_pair(
-        FfiConverterString.lower(address),
-        FfiConverterString.lower(code),uniffiCallStatus
-    )
-})
-}
-/**
- * What is taken from a paired computer.
- */
-public func remotePeerSet(fingerprint: String, notices: Bool, asks: Bool) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_remote_peer_set(
-        FfiConverterString.lower(fingerprint),
-        FfiConverterBool.lower(notices),
-        FfiConverterBool.lower(asks),uniffiCallStatus
-    )
-})
-}
-/**
- * The computers paired with this one.
- */
-public func remotePeers() -> [RemotePeer]  {
-    return try!  FfiConverterSequenceTypeRemotePeer.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_remote_peers(uniffiCallStatus
     )
 })
 }
@@ -8280,18 +8528,6 @@ public func settingSwitches() -> [SettingSwitch]  {
 })
 }
 /**
- * True when the droid's name is among the first few words.
- */
-public func startsWithName(transcript: String, names: [String]) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_starts_with_name(
-        FfiConverterString.lower(transcript),
-        FfiConverterSequenceString.lower(names),uniffiCallStatus
-    )
-})
-}
-/**
  * Is it time for an automatic check? `automatic` and `last` are the `updates` and
  * `update_last` settings, `now` seconds since 1970.
  */
@@ -8331,18 +8567,6 @@ public func updateJudge(current: String, feed: String) -> UpdateVerdict  {
     )
 })
 }
-/**
- * The transcript without the droid's name (and a greeting before it) at the start.
- */
-public func withoutName(transcript: String, names: [String]) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_func_without_name(
-        FfiConverterString.lower(transcript),
-        FfiConverterSequenceString.lower(names),uniffiCallStatus
-    )
-})
-}
 
 private enum InitializationResult {
     case ok
@@ -8359,469 +8583,475 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_droid_core_checksum_func_ask_answer() != 61026) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_droid_core_checksum_func_ask_exists() != 10776) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_droid_core_checksum_func_ask_forget() != 21416) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_droid_core_checksum_func_ask_mark_seen() != 62951) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_droid_core_checksum_func_asks_pending() != 49040) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_droid_core_checksum_func_asks_sweep() != 32544) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_droid_core_checksum_func_core_version() != 18751) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_device_follow() != 40256) {
+    if (uniffi_droid_core_checksum_func_normalize() != 54680) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_device_follow_state() != 55814) {
+    if (uniffi_droid_core_checksum_func_quietest_point() != 50970) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_device_said() != 1583) {
+    if (uniffi_droid_core_checksum_func_starts_with_name() != 48652) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_device_set() != 11867) {
+    if (uniffi_droid_core_checksum_func_without_name() != 14674) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_device_show() != 13438) {
+    if (uniffi_droid_core_checksum_func_remote_computer_name() != 36398) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_device_speak() != 55477) {
+    if (uniffi_droid_core_checksum_func_remote_fingerprint() != 55748) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_device_view() != 15518) {
+    if (uniffi_droid_core_checksum_func_remote_forget() != 43749) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_device_watch() != 21462) {
+    if (uniffi_droid_core_checksum_func_remote_pair() != 18186) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_device_words() != 25408) {
+    if (uniffi_droid_core_checksum_func_remote_peer_set() != 31578) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_devices_list() != 4416) {
+    if (uniffi_droid_core_checksum_func_remote_peers() != 61003) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_devices_notice() != 28961) {
+    if (uniffi_droid_core_checksum_func_device_follow() != 18668) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_devices_said() != 26621) {
+    if (uniffi_droid_core_checksum_func_device_follow_state() != 53871) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_is_claude_app() != 38425) {
+    if (uniffi_droid_core_checksum_func_device_said() != 56619) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_mac_events_after() != 12107) {
+    if (uniffi_droid_core_checksum_func_device_set() != 65434) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_mac_events_on() != 39478) {
+    if (uniffi_droid_core_checksum_func_device_show() != 23169) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_mac_reactions_take() != 37068) {
+    if (uniffi_droid_core_checksum_func_device_speak() != 20097) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_mac_sound_events() != 40120) {
+    if (uniffi_droid_core_checksum_func_device_view() != 51304) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_muted_after() != 26921) {
+    if (uniffi_droid_core_checksum_func_device_watch() != 14250) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_normalize() != 29833) {
+    if (uniffi_droid_core_checksum_func_device_words() != 38366) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_prepare_data_home() != 12140) {
+    if (uniffi_droid_core_checksum_func_devices_list() != 41544) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_prompt_remove() != 15290) {
+    if (uniffi_droid_core_checksum_func_devices_notice() != 33743) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_prompt_save() != 49494) {
+    if (uniffi_droid_core_checksum_func_devices_said() != 35276) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_prompts_list() != 42473) {
+    if (uniffi_droid_core_checksum_func_ask_answer() != 47067) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_quietest_point() != 512) {
+    if (uniffi_droid_core_checksum_func_ask_exists() != 12472) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_reaction_events() != 18682) {
+    if (uniffi_droid_core_checksum_func_ask_forget() != 42652) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_remote_computer_name() != 27844) {
+    if (uniffi_droid_core_checksum_func_ask_mark_seen() != 23516) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_remote_fingerprint() != 19263) {
+    if (uniffi_droid_core_checksum_func_asks_pending() != 5601) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_remote_forget() != 39379) {
+    if (uniffi_droid_core_checksum_func_asks_sweep() != 7121) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_remote_pair() != 56991) {
+    if (uniffi_droid_core_checksum_func_is_claude_app() != 34605) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_remote_peer_set() != 19383) {
+    if (uniffi_droid_core_checksum_func_mac_events_after() != 20909) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_remote_peers() != 29889) {
+    if (uniffi_droid_core_checksum_func_mac_events_on() != 15834) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_session_lines() != 56260) {
+    if (uniffi_droid_core_checksum_func_mac_reactions_take() != 8016) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_session_send() != 57555) {
+    if (uniffi_droid_core_checksum_func_mac_sound_events() != 56105) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_sessions_local() != 33780) {
+    if (uniffi_droid_core_checksum_func_muted_after() != 13648) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_sessions_remote() != 51624) {
+    if (uniffi_droid_core_checksum_func_prepare_data_home() != 6210) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_setting_switches() != 27233) {
+    if (uniffi_droid_core_checksum_func_prompt_remove() != 31364) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_starts_with_name() != 16890) {
+    if (uniffi_droid_core_checksum_func_prompt_save() != 10890) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_update_due() != 45802) {
+    if (uniffi_droid_core_checksum_func_prompts_list() != 40660) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_update_feed_address() != 35966) {
+    if (uniffi_droid_core_checksum_func_reaction_events() != 12070) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_update_judge() != 50805) {
+    if (uniffi_droid_core_checksum_func_session_lines() != 13500) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_func_without_name() != 3880) {
+    if (uniffi_droid_core_checksum_func_session_send() != 7268) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_done() != 52632) {
+    if (uniffi_droid_core_checksum_func_sessions_local() != 53924) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_events() != 22426) {
+    if (uniffi_droid_core_checksum_func_sessions_remote() != 36114) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_fingerprint() != 41274) {
+    if (uniffi_droid_core_checksum_func_setting_switches() != 22012) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_heard() != 48542) {
+    if (uniffi_droid_core_checksum_func_update_due() != 18660) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_heard_end() != 63930) {
+    if (uniffi_droid_core_checksum_func_update_feed_address() != 61174) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_mac() != 48357) {
+    if (uniffi_droid_core_checksum_func_update_judge() != 38729) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_pair() != 37100) {
+    if (uniffi_droid_core_checksum_method_followme_sync() != 28026) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_photo() != 14322) {
+    if (uniffi_droid_core_checksum_method_receiving_close_pairing() != 22168) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_pose() != 49037) {
+    if (uniffi_droid_core_checksum_method_receiving_news() != 4740) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_reply() != 48012) {
+    if (uniffi_droid_core_checksum_method_receiving_open_pairing() != 16872) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_seen_at() != 50377) {
+    if (uniffi_droid_core_checksum_method_receiving_port() != 45952) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_set_status() != 26072) {
+    if (uniffi_droid_core_checksum_method_receiving_start() != 4120) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_sound() != 44164) {
+    if (uniffi_droid_core_checksum_method_receiving_stop() != 33816) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_stop() != 63573) {
+    if (uniffi_droid_core_checksum_method_forwarding_start() != 61370) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_target() != 44364) {
+    if (uniffi_droid_core_checksum_method_forwarding_status() != 1761) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_there() != 35479) {
+    if (uniffi_droid_core_checksum_method_forwarding_stop() != 24327) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_unpair() != 31983) {
+    if (uniffi_droid_core_checksum_method_droidhost_center_head() != 24142) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_view() != 56978) {
+    if (uniffi_droid_core_checksum_method_droidhost_check_macro() != 27417) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_center_head() != 59432) {
+    if (uniffi_droid_core_checksum_method_droidhost_delete_macro() != 31340) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_check_macro() != 53968) {
+    if (uniffi_droid_core_checksum_method_droidhost_describe_macro() != 59344) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_delete_macro() != 57098) {
+    if (uniffi_droid_core_checksum_method_droidhost_drive() != 1944) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_describe_macro() != 9882) {
+    if (uniffi_droid_core_checksum_method_droidhost_halt() != 57787) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_drive() != 22486) {
+    if (uniffi_droid_core_checksum_method_droidhost_name_sound() != 18274) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_follow_sync() != 21538) {
+    if (uniffi_droid_core_checksum_method_droidhost_notify() != 30066) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_halt() != 6688) {
+    if (uniffi_droid_core_checksum_method_droidhost_panel() != 61656) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_name_sound() != 9055) {
+    if (uniffi_droid_core_checksum_method_droidhost_play_sound() != 38246) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_notify() != 8610) {
+    if (uniffi_droid_core_checksum_method_droidhost_run_macro() != 29014) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_panel() != 915) {
+    if (uniffi_droid_core_checksum_method_droidhost_save_macro() != 3294) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_play_sound() != 4551) {
+    if (uniffi_droid_core_checksum_method_droidhost_set_motor_flag() != 11869) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_run_macro() != 53618) {
+    if (uniffi_droid_core_checksum_method_droidhost_set_speeds() != 37602) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_save_macro() != 56732) {
+    if (uniffi_droid_core_checksum_method_droidhost_set_volume() != 60423) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_set_motor_flag() != 39699) {
+    if (uniffi_droid_core_checksum_method_droidhost_start() != 54349) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_set_speeds() != 12363) {
+    if (uniffi_droid_core_checksum_method_droidhost_status() != 60708) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_set_volume() != 53691) {
+    if (uniffi_droid_core_checksum_method_droidhost_stop() != 12032) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_start() != 11790) {
+    if (uniffi_droid_core_checksum_method_droidhost_try_macro() != 21176) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_status() != 5122) {
+    if (uniffi_droid_core_checksum_method_droidlistener_droid_changed() != 52209) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_stop() != 22672) {
+    if (uniffi_droid_core_checksum_method_macroeditor_add() != 9765) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidhost_try_macro() != 20974) {
+    if (uniffi_droid_core_checksum_method_macroeditor_banks() != 1327) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_droidlistener_droid_changed() != 53296) {
+    if (uniffi_droid_core_checksum_method_macroeditor_choices() != 33541) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_audio() != 34971) {
+    if (uniffi_droid_core_checksum_method_macroeditor_clear() != 65191) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_escape() != 30483) {
+    if (uniffi_droid_core_checksum_method_macroeditor_delete() != 54296) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_handler_answered() != 6924) {
+    if (uniffi_droid_core_checksum_method_macroeditor_duplicate() != 33147) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_history() != 14999) {
+    if (uniffi_droid_core_checksum_method_macroeditor_load() != 64085) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_instead() != 45444) {
+    if (uniffi_droid_core_checksum_method_macroeditor_move_to() != 65021) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_key_down() != 32817) {
+    if (uniffi_droid_core_checksum_method_macroeditor_nudge() != 53802) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_key_up() != 26649) {
+    if (uniffi_droid_core_checksum_method_macroeditor_open() != 1833) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_listening() != 15354) {
+    if (uniffi_droid_core_checksum_method_macroeditor_redo() != 30514) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_phase() != 23392) {
+    if (uniffi_droid_core_checksum_method_macroeditor_resize() != 16215) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_replacement_rules() != 10976) {
+    if (uniffi_droid_core_checksum_method_macroeditor_set_kind() != 23483) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_save_replacement_rules() != 26703) {
+    if (uniffi_droid_core_checksum_method_macroeditor_set_percent() != 3701) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_save_setting() != 51825) {
+    if (uniffi_droid_core_checksum_method_macroeditor_set_sound() != 61557) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_set_can_transcribe() != 45261) {
+    if (uniffi_droid_core_checksum_method_macroeditor_set_speed() != 34191) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_set_capture() != 51401) {
+    if (uniffi_droid_core_checksum_method_macroeditor_settle() != 55817) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_set_key() != 12712) {
+    if (uniffi_droid_core_checksum_method_macroeditor_timeline() != 43230) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_set_model() != 808) {
+    if (uniffi_droid_core_checksum_method_macroeditor_undo() != 16925) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_set_name() != 40374) {
+    if (uniffi_droid_core_checksum_method_earscore_audio() != 57209) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_set_pause() != 63506) {
+    if (uniffi_droid_core_checksum_method_earscore_escape() != 53934) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_set_quiet() != 6418) {
+    if (uniffi_droid_core_checksum_method_earscore_handler_answered() != 18691) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_set_wake() != 40445) {
+    if (uniffi_droid_core_checksum_method_earscore_history() != 58894) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_settings() != 54823) {
+    if (uniffi_droid_core_checksum_method_earscore_instead() != 58083) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_tick() != 17023) {
+    if (uniffi_droid_core_checksum_method_earscore_key_down() != 48810) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_toggle() != 22611) {
+    if (uniffi_droid_core_checksum_method_earscore_key_up() != 45459) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_transcribed() != 8915) {
+    if (uniffi_droid_core_checksum_method_earscore_listening() != 50055) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_earscore_translated() != 60324) {
+    if (uniffi_droid_core_checksum_method_earscore_phase() != 32191) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_historyfile_add() != 12277) {
+    if (uniffi_droid_core_checksum_method_earscore_replacement_rules() != 6261) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_historyfile_items() != 37386) {
+    if (uniffi_droid_core_checksum_method_earscore_save_replacement_rules() != 39984) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_historyfile_remove() != 30641) {
+    if (uniffi_droid_core_checksum_method_earscore_save_setting() != 45198) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_add() != 15973) {
+    if (uniffi_droid_core_checksum_method_earscore_set_can_transcribe() != 49340) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_banks() != 9878) {
+    if (uniffi_droid_core_checksum_method_earscore_set_capture() != 34611) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_choices() != 32649) {
+    if (uniffi_droid_core_checksum_method_earscore_set_key() != 50430) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_clear() != 30125) {
+    if (uniffi_droid_core_checksum_method_earscore_set_model() != 18601) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_delete() != 15642) {
+    if (uniffi_droid_core_checksum_method_earscore_set_name() != 5983) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_duplicate() != 47379) {
+    if (uniffi_droid_core_checksum_method_earscore_set_pause() != 15192) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_load() != 59044) {
+    if (uniffi_droid_core_checksum_method_earscore_set_quiet() != 26191) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_move_to() != 41770) {
+    if (uniffi_droid_core_checksum_method_earscore_set_wake() != 12159) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_nudge() != 27643) {
+    if (uniffi_droid_core_checksum_method_earscore_settings() != 58062) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_open() != 29372) {
+    if (uniffi_droid_core_checksum_method_earscore_tick() != 59468) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_redo() != 51551) {
+    if (uniffi_droid_core_checksum_method_earscore_toggle() != 27725) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_resize() != 13997) {
+    if (uniffi_droid_core_checksum_method_earscore_transcribed() != 55925) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_set_kind() != 59307) {
+    if (uniffi_droid_core_checksum_method_earscore_translated() != 43552) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_set_percent() != 52322) {
+    if (uniffi_droid_core_checksum_method_historyfile_add() != 32076) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_set_sound() != 42709) {
+    if (uniffi_droid_core_checksum_method_historyfile_items() != 38980) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_set_speed() != 18407) {
+    if (uniffi_droid_core_checksum_method_historyfile_remove() != 32325) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_settle() != 53153) {
+    if (uniffi_droid_core_checksum_method_replacements_apply() != 62977) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_timeline() != 60848) {
+    if (uniffi_droid_core_checksum_method_devicelink_done() != 43543) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_macroeditor_undo() != 60306) {
+    if (uniffi_droid_core_checksum_method_devicelink_events() != 8842) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_remotenode_close_pairing() != 8982) {
+    if (uniffi_droid_core_checksum_method_devicelink_fingerprint() != 24917) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_remotenode_news() != 20954) {
+    if (uniffi_droid_core_checksum_method_devicelink_heard() != 31210) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_remotenode_open_pairing() != 5135) {
+    if (uniffi_droid_core_checksum_method_devicelink_heard_end() != 3865) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_remotenode_port() != 55390) {
+    if (uniffi_droid_core_checksum_method_devicelink_mac() != 50179) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_remotenode_start_forwarding() != 56007) {
+    if (uniffi_droid_core_checksum_method_devicelink_pair() != 25300) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_remotenode_start_receiving() != 37331) {
+    if (uniffi_droid_core_checksum_method_devicelink_photo() != 9827) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_remotenode_status() != 30332) {
+    if (uniffi_droid_core_checksum_method_devicelink_pose() != 28645) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_remotenode_stop_forwarding() != 64829) {
+    if (uniffi_droid_core_checksum_method_devicelink_reply() != 48728) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_remotenode_stop_receiving() != 39452) {
+    if (uniffi_droid_core_checksum_method_devicelink_seen_at() != 34816) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_replacements_apply() != 48011) {
+    if (uniffi_droid_core_checksum_method_devicelink_set_status() != 33479) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_settingsfile_all() != 4977) {
+    if (uniffi_droid_core_checksum_method_devicelink_sound() != 21983) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_settingsfile_get() != 996) {
+    if (uniffi_droid_core_checksum_method_devicelink_stop() != 54299) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_settingsfile_set() != 38476) {
+    if (uniffi_droid_core_checksum_method_devicelink_target() != 1663) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_constructor_devicelink_new() != 55861) {
+    if (uniffi_droid_core_checksum_method_devicelink_there() != 9660) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_constructor_droidhost_new() != 10497) {
+    if (uniffi_droid_core_checksum_method_devicelink_unpair() != 43358) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_constructor_earscore_new() != 15726) {
+    if (uniffi_droid_core_checksum_method_devicelink_view() != 9922) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_constructor_historyfile_open() != 39659) {
+    if (uniffi_droid_core_checksum_method_settingsfile_all() != 49761) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_constructor_macroeditor_new() != 59798) {
+    if (uniffi_droid_core_checksum_method_settingsfile_get() != 39981) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_constructor_remotenode_new() != 54166) {
+    if (uniffi_droid_core_checksum_method_settingsfile_set() != 7765) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_constructor_replacements_load() != 60798) {
+    if (uniffi_droid_core_checksum_constructor_followme_new() != 2645) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_constructor_settingsfile_new() != 11070) {
+    if (uniffi_droid_core_checksum_constructor_receiving_new() != 16380) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_constructor_forwarding_new() != 13065) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_constructor_droidhost_new() != 28496) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_constructor_macroeditor_new() != 2338) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_constructor_earscore_new() != 41932) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_constructor_historyfile_open() != 54923) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_constructor_replacements_load() != 40422) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_constructor_devicelink_new() != 59695) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_constructor_settingsfile_new() != 46687) {
         return InitializationResult.apiChecksumMismatch
     }
 

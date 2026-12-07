@@ -95,7 +95,7 @@ final class Ears {
         keyName = options.key
         speechModel = SpeechModel.named(options.model)
         droid = DroidService(port: port)
-        core = EarsCore(options: options, droid: port > 0 ? droid.host : nil)
+        core = EarsCore(options: options)
     }
 
     func openSettings(tab: Int? = nil) {
@@ -274,6 +274,9 @@ final class Ears {
                 settingsWindow?.refreshIfVisible()   // the menu reads the settings when it opens
             case .log(let line):
                 print(line)
+            case .react(let event):
+                // The droid reacts to being listened to, when this app holds one.
+                if port > 0 { droid.host.notify(event: event) }
             }
         }
     }

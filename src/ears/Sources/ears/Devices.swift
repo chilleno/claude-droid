@@ -13,6 +13,8 @@ final class Devices {
     private var looked = Date.distantPast
     private var busy = false
     private var following = ""
+    /// "Follow me": the droid this app holds, going by the phone that rides on it.
+    private lazy var followMe = FollowMe(host: ears.droid.host)
 
     init(ears: Ears) { self.ears = ears }
 
@@ -21,9 +23,9 @@ final class Devices {
         guard ears.remote.isOn, Date().timeIntervalSince(looked) >= 0.5 else { return }
         looked = Date()
         // "Follow me": asked for with droidctl, steered by the core with the droid this app holds.
-        let host = ears.droid.host
+        let follow = followMe
         DispatchQueue.global().async { [weak self] in
-            let state = host.followSync()
+            let state = follow.sync()
             DispatchQueue.main.async { if let self, state != self.following { self.following = state; if !state.isEmpty { print("DEVICE: follow \(state)") } } }
         }
         guard !busy else { return }
