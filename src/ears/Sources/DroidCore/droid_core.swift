@@ -763,6 +763,11 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
      */
     func unpair()  -> Bool
     
+    /**
+     * While watched: a small JPEG of what the camera sees, and the box around the person.
+     */
+    func view(picture: Data, person: [Float]) 
+    
 }
 /**
  * The device's side (the phone app): one connection to the paired Mac, kept open.
@@ -1028,6 +1033,19 @@ open func unpair() -> Bool  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * While watched: a small JPEG of what the camera sees, and the box around the person.
+     */
+open func view(picture: Data, person: [Float])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_view(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(picture),
+        FfiConverterSequenceFloat.lower(person),uniffiCallStatus
+    )
+}
 }
     
 
@@ -4045,6 +4063,77 @@ public func FfiConverterTypeDeviceStatus_lift(_ buf: RustBuffer) throws -> Devic
 
 
 /**
+ * One picture of what a device's camera sees while it follows, for the window on the Mac.
+ */
+public struct DeviceView: Equatable, Hashable {
+    /**
+     * A small JPEG.
+     */
+    public var picture: Data
+    /**
+     * The box around the person followed: x, y, width, height (0 to 1, from the top left);
+     * empty when nobody is seen.
+     */
+    public var person: [Float]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * A small JPEG.
+         */picture: Data, 
+        /**
+         * The box around the person followed: x, y, width, height (0 to 1, from the top left);
+         * empty when nobody is seen.
+         */person: [Float]) {
+        self.picture = picture
+        self.person = person
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceView: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceView: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceView {
+        return
+            try DeviceView(
+                picture: FfiConverterData.read(from: &buf), 
+                person: FfiConverterSequenceFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceView, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.picture, into: &buf)
+        FfiConverterSequenceFloat.write(value.person, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceView_lift(_ buf: RustBuffer) throws -> DeviceView {
+    return try FfiConverterTypeDeviceView.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceView_lower(_ value: DeviceView) -> RustBuffer {
+    return FfiConverterTypeDeviceView.lower(value)
+}
+
+
+/**
  * A saved macro.
  */
 public struct DroidMacro: Equatable, Hashable {
@@ -6137,6 +6226,8 @@ public enum DeviceEvent: Equatable, Hashable {
     )
     case names(names: [String]
     )
+    case watch(on: Bool
+    )
 
 
 
@@ -6186,6 +6277,9 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         )
         
         case 10: return .names(names: try FfiConverterSequenceString.read(from: &buf)
+        )
+        
+        case 11: return .watch(on: try FfiConverterBool.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -6250,6 +6344,11 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case let .names(names):
             writeInt(&buf, Int32(10))
             FfiConverterSequenceString.write(names, into: &buf)
+            
+        
+        case let .watch(on):
+            writeInt(&buf, Int32(11))
+            FfiConverterBool.write(on, into: &buf)
             
         }
     }
@@ -7080,6 +7179,30 @@ fileprivate struct FfiConverterOptionTypeDroidHost: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeDeviceView: FfiConverterRustBuffer {
+    typealias SwiftType = DeviceView?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDeviceView.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDeviceView.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
     typealias SwiftType = [Float]
 
@@ -7732,6 +7855,28 @@ public func coreVersion() -> String  {
 })
 }
 /**
+ * Ask the droid to follow with this device, or to stop. The app's regular look takes it up.
+ */
+public func deviceFollow(key: String, on: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_device_follow(
+        FfiConverterString.lower(key),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+}
+}
+/**
+ * How following stands for a device: "", "following", or "ended: why".
+ */
+public func deviceFollowState(key: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_device_follow_state(
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
  * Hand what was said to a phone to the session phones talk to. Not for the main thread.
  */
 public func deviceSaid(name: String, place: String, text: String) -> DeviceHanded  {
@@ -7785,6 +7930,29 @@ public func deviceSpeak(key: String, text: String) -> Bool  {
         FfiConverterString.lower(text),uniffiCallStatus
     )
 })
+}
+/**
+ * The last picture of a device's live view, when it is fresh (two seconds).
+ */
+public func deviceView(key: String) -> DeviceView?  {
+    return try!  FfiConverterOptionTypeDeviceView.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_device_view(
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * Ask a device to send what its camera sees while it follows (the window is open), or to
+ * stop (it was closed).
+ */
+public func deviceWatch(key: String, on: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_device_watch(
+        FfiConverterString.lower(key),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+}
 }
 /**
  * Show on a device what the Mac understood, while the user speaks to it.
@@ -8212,6 +8380,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_droid_core_checksum_func_core_version() != 18751) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_droid_core_checksum_func_device_follow() != 40256) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_device_follow_state() != 55814) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_droid_core_checksum_func_device_said() != 1583) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8222,6 +8396,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_device_speak() != 55477) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_device_view() != 15518) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_device_watch() != 21462) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_device_words() != 25408) {
@@ -8372,6 +8552,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_devicelink_unpair() != 31983) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_view() != 56978) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_droidhost_center_head() != 59432) {

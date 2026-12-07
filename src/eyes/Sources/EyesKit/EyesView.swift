@@ -80,7 +80,10 @@ struct Idle: View {
             VStack(spacing: 10) {
                 Text(model.pretendTime ?? moment.date, format: .dateTime.hour().minute()).font(.system(size: 96, weight: .thin)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.3)
-                if model.following { Text("Touch the screen or say “stop” to stop").font(.title3.weight(.semibold)).foregroundStyle(Look.accent) }
+                if model.following {
+                    Text("Touch the screen or say “stop” to stop").font(.title3.weight(.semibold)).foregroundStyle(Look.accent)
+                    if model.watched { Label("The camera is shown on your Mac", systemImage: "video.fill").font(.headline).foregroundStyle(Look.accent) }
+                }
                 else if model.speaking { Label("Speaking", systemImage: "speaker.wave.2.fill").foregroundStyle(Look.accent) }
                 else if model.there, model.microphoneOn {
                     Text(model.names.first.map { "Say “\($0)” to talk to Claude" } ?? "Say the name to talk to Claude").foregroundStyle(Look.quiet)

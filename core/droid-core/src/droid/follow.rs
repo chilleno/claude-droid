@@ -42,7 +42,8 @@ pub struct Rules {
     pub near: f32,
     /// Below this the phone is not sure it sees a person: the droid stays.
     pub sure: f32,
-    /// Leaning further than this (degrees from upright), it has tipped: the end.
+    /// Leaning this much further (degrees) than it did when following began, it has tipped:
+    /// the end. Measured against the start, since a phone on a mount leans as it stands.
     pub tilt: f32,
     /// Seconds without the person in sight until it gives up.
     pub give_up: f64,
@@ -80,16 +81,21 @@ pub struct Follower {
     /// When the person was last in sight, and when the phone last said anything.
     seen_at: f64,
     heard_at: f64,
+    /// How far the phone leaned when it first said: that is upright, for this run.
+    stood: Option<f32>,
 }
 
 impl Follower {
-    pub fn new(rules: Rules, now: f64) -> Follower { Follower { rules, turning: None, driving: false, seen_at: now, heard_at: now } }
+    pub fn new(rules: Rules, now: f64) -> Follower { Follower { rules, turning: None, driving: false, seen_at: now, heard_at: now, stood: None } }
 
     /// What to do now. `seen`: the phone's last word, when it is fresh. `tilt`: how far the
     /// droid leans, when the phone says.
     pub fn step(&mut self, seen: Option<Seen>, tilt: Option<f32>, now: f64) -> Step {
         let r = self.rules;
-        if tilt.is_some_and(|t| t > r.tilt) { return Step::Ended("it tipped over") }
+        if let Some(tilt) = tilt {
+            let stood = *self.stood.get_or_insert(tilt);
+            if (tilt - stood).abs() > r.tilt { return Step::Ended("it tipped over") }
+        }
         let Some(seen) = seen else {
             // Nothing fresh from the phone: it does not move on old news.
             self.turning = None; self.driving = false;
@@ -242,6 +248,12 @@ mod tests {
         let mut f = fresh();
         assert_eq!(f.step(seen(0.0, 3.0), Some(10.0), 0.1), Step::Go(Move::Forward));
         assert_eq!(f.step(seen(0.0, 3.0), Some(40.0), 0.2), Step::Ended("it tipped over"));
+        // A phone that leans back on its mount is not a fallen droid: what counts is how
+        // much more it leans than when following began.
+        let mut f = fresh();
+        assert_eq!(f.step(seen(0.0, 3.0), Some(35.0), 0.1), Step::Go(Move::Forward));
+        assert_eq!(f.step(seen(0.0, 3.0), Some(45.0), 0.2), Step::Go(Move::Forward));
+        assert_eq!(f.step(seen(0.0, 3.0), Some(70.0), 0.3), Step::Ended("it tipped over"));
         // Out of sight: it waits where it is, then gives up.
         let mut f = fresh();
         let nobody = Some(Seen { bearing: 0.0, distance: 0.0, sure: 0.0 });

@@ -280,8 +280,13 @@ pub struct Target { pub bearing: f32, pub distance: f32, pub sure: f32 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose { pub x: f32, pub y: f32, pub heading: f32, pub tilt: f32 }
 
+/// What the device on the droid sees right now, for the window on the Mac: a small JPEG and
+/// the box around the person it follows (x, y, width, height; 0 to 1, from the top left).
+#[derive(Clone, Debug, PartialEq)]
+pub struct View { pub picture: Vec<u8>, pub person: Vec<f32> }
+
 #[derive(Default)]
-struct Live { target: Option<(Target, Instant)>, pose: Option<(Pose, Instant)> }
+struct Live { target: Option<(Target, Instant)>, pose: Option<(Pose, Instant)>, view: Option<(View, Instant)> }
 
 fn live() -> &'static Mutex<HashMap<String, Live>> {
     static LIVE: OnceLock<Mutex<HashMap<String, Live>>> = OnceLock::new();
@@ -297,6 +302,20 @@ pub fn target(key: &str, fresh: Duration) -> Option<Target> {
 /// The last `Pose` of a device, when it is no older than `fresh`.
 pub fn pose(key: &str, fresh: Duration) -> Option<Pose> {
     live().lock().unwrap().get(key).and_then(|l| l.pose).filter(|(_, at)| at.elapsed() <= fresh).map(|(p, _)| p)
+}
+
+/// The last picture a device sent for the live view, when it is no older than `fresh`.
+/// Only in the program that holds the connection (the app); never written to a file.
+pub fn view(key: &str, fresh: Duration) -> Option<View> {
+    live().lock().unwrap().get(key).and_then(|l| l.view.clone()).filter(|(_, at)| at.elapsed() <= fresh).map(|(v, _)| v)
+}
+
+/// Whether the Mac wants to see what a device's camera sees while it follows (its window is
+/// open), and saying so.
+pub fn watched(home: &Path, key: &str) -> bool { folder(home, key).join("watch.want").exists() }
+pub fn watch(home: &Path, key: &str, on: bool) {
+    let file = folder(home, key).join("watch.want");
+    if on { let _ = std::fs::write(file, b""); } else { let _ = std::fs::remove_file(file); }
 }
 
 fn append(path: &Path, bytes: &[u8], most: u64) -> io::Result<()> {
@@ -323,6 +342,8 @@ pub fn serve(mut channel: Channel<TcpStream>, home: &Path, peer: &Peer, name: &s
     let outcome = hold(&mut channel, home, &key, &mut state, stop);
     keep(home, &key, &state, 0.0);
     live().lock().unwrap().remove(&key);
+    // The window that watched it has nothing to show: it asks again when the device is back.
+    watch(home, &key, false);
     outcome
 }
 
@@ -339,6 +360,7 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
     let mut peer_read = Instant::now() - Duration::from_secs(60);
     let mut peer = Peer::computer("", &[]);
     let mut names_told: Option<Vec<String>> = None;
+    let mut watch_told = false;
     while !stop.load(Ordering::SeqCst) {
         // The switches for this device, as the user last set them; forgotten: goodbye.
         if peer_read.elapsed() >= Duration::from_secs(1) {
@@ -351,6 +373,13 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
                 channel.send(&Message::Names { names: names.clone().unwrap_or_default() })?;
                 names_told = names;
             }
+        }
+        // The live view: wanted while its window is open on this Mac, and photos are allowed.
+        let watch = peer.look && watched(home, key);
+        if watch != watch_told {
+            channel.send(&Message::Watch { on: watch })?;
+            watch_told = watch;
+            if !watch { if let Some(l) = live().lock().unwrap().get_mut(key) { l.view = None } }
         }
         // Questions and permissions: shown here too; gone from this Mac, gone from there.
         let pending = if peer.asks && state.messages { asks::pending(&asks_dir) } else { vec![] };
@@ -446,6 +475,12 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
             }
             Message::Pose { x, y, heading, tilt } => {
                 live().lock().unwrap().entry(key.to_string()).or_default().pose = Some((Pose { x, y, heading, tilt }, Instant::now()));
+            }
+            // A picture for the live view: kept in memory only, and only while it is wanted.
+            Message::View { data, person } if watch_told => {
+                if let Some(picture) = unhex(&data).filter(|p| !p.is_empty()) {
+                    live().lock().unwrap().entry(key.to_string()).or_default().view = Some((View { picture, person }, Instant::now()));
+                }
             }
             Message::Ping => channel.send(&Message::Pong)?,
             _ => {}

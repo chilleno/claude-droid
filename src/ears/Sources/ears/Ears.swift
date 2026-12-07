@@ -33,6 +33,7 @@ final class Ears {
     var menuBar: MenuBar?
     var historyWindow: HistoryWindow?
     lazy var sessionsWindow = SessionsWindow(ears: self)
+    lazy var droidViewWindow = DroidViewWindow()
     /// The first-run setup window, and what it needs from the ears while it is open.
     var setup: SetupWindow?
     var settingsWindow: SettingsWindow?

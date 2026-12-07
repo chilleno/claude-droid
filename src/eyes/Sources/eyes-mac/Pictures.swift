@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -41,6 +41,7 @@ enum Pictures {
         case "heard": model.listening = true; model.words = "run the tests again and tell me what"
         case "looking": model.looking = true
         case "following": model.following = true
+        case "following-watched": model.following = true; model.watched = true
         default: return nil
         }
         return model

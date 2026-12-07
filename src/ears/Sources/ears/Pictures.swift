@@ -270,6 +270,29 @@ private struct NotchOnScreen: View {
         model.reload()
         return draw(HistoryView(model: model), width: 640, height: 420, dark: false)
     }
+    /// The window that shows what the phone on the droid sees: following, with a drawn
+    /// picture standing in for the camera's, and before following began.
+    func droidView(following: Bool) -> NSBitmapImageRep? {
+        let model = DroidViewModel()
+        model.device = "Old iPhone"
+        if following {
+            model.state = "following"
+            model.person = [0.36, 0.22, 0.26, 0.62]
+            model.picture = NSImage(size: NSSize(width: 240, height: 320), flipped: false) { area in
+                NSGradient(starting: NSColor(white: 0.55, alpha: 1), ending: NSColor(white: 0.25, alpha: 1))?.draw(in: area, angle: 90)
+                NSColor(white: 0.18, alpha: 1).setFill()
+                NSRect(x: 0, y: 0, width: 240, height: 60).fill()
+                NSColor(white: 0.8, alpha: 1).setFill()
+                NSBezierPath(ovalIn: NSRect(x: 102, y: 210, width: 36, height: 36)).fill()
+                NSBezierPath(roundedRect: NSRect(x: 92, y: 60, width: 56, height: 150), xRadius: 16, yRadius: 16).fill()
+                return true
+            }
+        } else {
+            model.note = "The camera is shown while the droid follows.\nPress “Follow me”, or say it to Claude."
+        }
+        return draw(DroidViewView(model: model), width: 420, height: 640, dark: false)
+    }
+
     func sessions(_ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
         func item(_ id: String, _ title: String, _ line: String, status: String = "idle", place: String = "iterm",
                   key: String = "", computer: String = "", via: String = "iterm", note: String = "") -> SessionItem {
@@ -391,6 +414,8 @@ private struct NotchOnScreen: View {
             for level in [0.02, 0.05, 0.03, 0.06, 0.01] { $0.meter.push(level) }
         } }),
         ("sessions-no-prompts", { sessions { $0.prompts = [] } }),
+        ("droid-view", { droidView(following: true) }),
+        ("droid-view-idle", { droidView(following: false) }),
         ("sessions-prompt-edit", {
             let model = SessionsModel()
             model.editing = PromptDraft(was: "Run the tests", name: "Run the tests", text: examplePrompts[0].text)

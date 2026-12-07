@@ -359,6 +359,11 @@ int8_t uniffi_droid_core_fn_method_devicelink_there(uint64_t ptr, RustCallStatus
 int8_t uniffi_droid_core_fn_method_devicelink_unpair(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_VIEW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_VIEW
+void uniffi_droid_core_fn_method_devicelink_view(uint64_t ptr, RustBuffer picture, RustBuffer person, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_DROIDHOST
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_DROIDHOST
 uint64_t uniffi_droid_core_fn_clone_droidhost(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -922,6 +927,16 @@ RustBuffer uniffi_droid_core_fn_func_core_version(RustCallStatus *_Nonnull out_s
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_FOLLOW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_FOLLOW
+void uniffi_droid_core_fn_func_device_follow(RustBuffer key, int8_t on, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_FOLLOW_STATE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_FOLLOW_STATE
+RustBuffer uniffi_droid_core_fn_func_device_follow_state(RustBuffer key, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SAID
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SAID
 RustBuffer uniffi_droid_core_fn_func_device_said(RustBuffer name, RustBuffer place, RustBuffer text, RustCallStatus *_Nonnull out_status
@@ -940,6 +955,16 @@ int8_t uniffi_droid_core_fn_func_device_show(RustBuffer key, RustBuffer title, R
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SPEAK
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SPEAK
 int8_t uniffi_droid_core_fn_func_device_speak(RustBuffer key, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_VIEW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_VIEW
+RustBuffer uniffi_droid_core_fn_func_device_view(RustBuffer key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_WATCH
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_WATCH
+void uniffi_droid_core_fn_func_device_watch(RustBuffer key, int8_t on, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_WORDS
@@ -1419,6 +1444,18 @@ uint16_t uniffi_droid_core_checksum_func_core_version(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_FOLLOW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_FOLLOW
+uint16_t uniffi_droid_core_checksum_func_device_follow(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_FOLLOW_STATE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_FOLLOW_STATE
+uint16_t uniffi_droid_core_checksum_func_device_follow_state(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SAID
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SAID
 uint16_t uniffi_droid_core_checksum_func_device_said(void
@@ -1440,6 +1477,18 @@ uint16_t uniffi_droid_core_checksum_func_device_show(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SPEAK
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SPEAK
 uint16_t uniffi_droid_core_checksum_func_device_speak(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_VIEW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_VIEW
+uint16_t uniffi_droid_core_checksum_func_device_view(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_WATCH
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_WATCH
+uint16_t uniffi_droid_core_checksum_func_device_watch(void
     
 );
 #endif
@@ -1740,6 +1789,12 @@ uint16_t uniffi_droid_core_checksum_method_devicelink_there(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_UNPAIR
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_UNPAIR
 uint16_t uniffi_droid_core_checksum_method_devicelink_unpair(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_VIEW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_VIEW
+uint16_t uniffi_droid_core_checksum_method_devicelink_view(void
     
 );
 #endif

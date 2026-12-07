@@ -33,6 +33,8 @@ pub enum Event {
     Follow { on: bool },
     /// The names the device answers to.
     Names { names: Vec<String> },
+    /// The Mac wants to see, or no longer wants to see, what the camera sees while following.
+    Watch { on: bool },
 }
 
 struct Shared {
@@ -117,6 +119,12 @@ impl Link {
         for piece in sound.chunks(PIECE) { self.send(Message::Sound { id: id.into(), data: hex(piece) }) }
     }
     pub fn heard_end(&self, id: &str) { self.send(Message::HeardEnd { id: id.into() }) }
+
+    /// While watched: one small picture of what the camera sees (a JPEG that fits one
+    /// message; a larger one is not sent) and the box around the person followed.
+    pub fn view(&self, picture: &[u8], person: &[f32]) {
+        if picture.len() <= PIECE { self.send(Message::View { data: hex(picture), person: person.to_vec() }) }
+    }
 
     /// While following: where the person is.
     pub fn target(&self, bearing: f32, distance: f32, sure: f32) { self.send(Message::Target { bearing, distance, sure }) }
@@ -213,6 +221,7 @@ fn talk(shared: &Shared, peer: &super::keys::Peer) -> io::Result<()> {
             Message::Words { id, text } => tell(shared, Event::Words { id, text }),
             Message::Follow { on } => tell(shared, Event::Follow { on }),
             Message::Names { names } => tell(shared, Event::Names { names }),
+            Message::Watch { on } => tell(shared, Event::Watch { on }),
             Message::Refused { reason } => return Err(io::Error::other(reason)),
             _ => {}
         }
@@ -418,6 +427,23 @@ mod tests {
         assert_eq!((said.id.as_str(), said.sound.len()), ("h-1", sound.len()));
         assert_eq!(said.sound, sound);
         assert!(devices::take_said(&mac).is_empty());
+
+        // The live view: pictures are taken only while the Mac asked for them, kept in
+        // memory, and gone when it no longer wants them.
+        let key = devices::list(&mac, now())[0].key.clone();
+        link.view(&[1, 2, 3], &[]);
+        std::thread::sleep(Duration::from_millis(400));
+        assert_eq!(devices::view(&key, Duration::from_secs(5)), None, "not asked for: not taken");
+        assert!(devices::set(&mac, &fingerprint, |p| p.look = true));
+        devices::watch(&mac, &key, true);
+        wait("the phone asked for its view", || got.lock().unwrap().iter().any(|e| *e == Event::Watch { on: true }).then_some(()));
+        link.view(&[0xff, 0xd8, 7, 7], &[0.25, 0.1, 0.5, 0.8]);
+        let seen = wait("the picture on the Mac", || devices::view(&key, Duration::from_secs(5)));
+        assert_eq!(seen, devices::View { picture: vec![0xff, 0xd8, 7, 7], person: vec![0.25, 0.1, 0.5, 0.8] });
+        link.view(&vec![0u8; PIECE + 1], &[]);
+        devices::watch(&mac, &key, false);
+        wait("the phone told to stop", || got.lock().unwrap().iter().any(|e| *e == Event::Watch { on: false }).then_some(()));
+        assert_eq!(devices::view(&key, Duration::from_secs(5)), None, "no longer wanted: gone from memory");
 
         // Following ended on the phone itself: the Mac no longer wants it.
         crate::droid::follow::want(&mac, &devices::list(&mac, now())[0].key, true);

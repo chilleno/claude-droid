@@ -65,6 +65,8 @@ public struct ShownText: Equatable {
     /// A photo is being taken: the screen says so.
     public var looking = false
     public var following = false
+    /// The Mac shows what the camera sees while following (its window is open).
+    public var watched = false
 
     // The switches on the phone itself: off here wins over anything the Mac asks.
     public var name = ""
@@ -157,6 +159,10 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         listening.onEnd = { [weak self] id in self?.link.heardEnd(id: id); self?.model.listening = false }
         finder.onTarget = { [weak self] bearing, distance, sure in self?.link.target(bearing: bearing, distance: distance, sure: sure) }
         finder.onPose = { [weak self] x, y, heading, tilt in self?.link.pose(x: x, y: y, heading: heading, tilt: tilt) }
+        finder.onView = { [weak self] picture, person in
+            guard let self, self.model.watched, self.model.following else { return }
+            self.link.view(picture: picture, person: person)
+        }
     }
 
     public func start() {
@@ -192,6 +198,7 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         store.set(model.messagesOn, forKey: "messages")
         if !model.messagesOn { model.asks = []; model.shown = nil }
         if !model.cameraOn, model.following { setFollowing(false) }
+        if !model.cameraOn { model.watched = false; finder.watched = false }
         applyListening()
         tick()
     }
@@ -222,9 +229,13 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         switch event {
         case .connected(let mac):
             model.mac = mac; model.there = true; model.note = ""
+            // The camera is asked for now, while the user is at the phone: asked at the
+            // first photo, the question would sit under the sign and the photo would be late.
+            if model.cameraOn, findsPeople { camera.askOnce() }
             applyListening()
         case .disconnected(let why):
             model.there = false; model.note = why; model.asks = []
+            model.watched = false; finder.watched = false
             if model.following { setFollowing(false) }
             applyListening()
         case .ask(let ask):
@@ -248,6 +259,10 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
             model.words = text
         case .follow(let on):
             setFollowing(on)
+        case .watch(let on):
+            // Only what the camera sees while following is shown, and the screen says so.
+            model.watched = on && model.cameraOn
+            finder.watched = model.watched
         case .names(let names):
             model.names = names
             setNames(names)

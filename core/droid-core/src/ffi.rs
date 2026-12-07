@@ -520,6 +520,40 @@ pub enum DeviceEvent {
     Words { id: String, text: String },
     Follow { on: bool },
     Names { names: Vec<String> },
+    Watch { on: bool },
+}
+
+/// One picture of what a device's camera sees while it follows, for the window on the Mac.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct DeviceView {
+    /// A small JPEG.
+    pub picture: Vec<u8>,
+    /// The box around the person followed: x, y, width, height (0 to 1, from the top left);
+    /// empty when nobody is seen.
+    pub person: Vec<f32>,
+}
+
+/// Ask a device to send what its camera sees while it follows (the window is open), or to
+/// stop (it was closed).
+#[uniffi::export]
+pub fn device_watch(key: String, on: bool) { crate::remote::devices::watch(&remote_home(), &key, on) }
+
+/// The last picture of a device's live view, when it is fresh (two seconds).
+#[uniffi::export]
+pub fn device_view(key: String) -> Option<DeviceView> {
+    crate::remote::devices::view(&key, std::time::Duration::from_secs(2)).map(|v| DeviceView { picture: v.picture, person: v.person })
+}
+
+/// How following stands for a device: "", "following", or "ended: why".
+#[uniffi::export]
+pub fn device_follow_state(key: String) -> String { crate::droid::follow::told(&remote_home(), &key) }
+
+/// Ask the droid to follow with this device, or to stop. The app's regular look takes it up.
+#[uniffi::export]
+pub fn device_follow(key: String, on: bool) {
+    let home = remote_home();
+    if on { crate::droid::follow::tell(&home, &key, ""); }
+    crate::droid::follow::want(&home, &key, on)
 }
 
 /// The device's side (the phone app): one connection to the paired Mac, kept open.
@@ -582,6 +616,7 @@ impl DeviceLink {
             Event::Words { id, text } => DeviceEvent::Words { id, text },
             Event::Follow { on } => DeviceEvent::Follow { on },
             Event::Names { names } => DeviceEvent::Names { names },
+            Event::Watch { on } => DeviceEvent::Watch { on },
         }).collect()
     }
 
@@ -599,6 +634,8 @@ impl DeviceLink {
         self.link.sound(&id, &bytes)
     }
     pub fn heard_end(&self, id: String) { self.link.heard_end(&id) }
+    /// While watched: a small JPEG of what the camera sees, and the box around the person.
+    pub fn view(&self, picture: Vec<u8>, person: Vec<f32>) { self.link.view(&picture, &person) }
     pub fn target(&self, bearing: f32, distance: f32, sure: f32) { self.link.target(bearing, distance, sure) }
     pub fn pose(&self, x: f32, y: f32, heading: f32, tilt: f32) { self.link.pose(x, y, heading, tilt) }
     pub fn stop(&self) { self.link.stop() }

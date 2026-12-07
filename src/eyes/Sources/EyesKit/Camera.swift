@@ -13,6 +13,11 @@ open class Camera: NSObject, AVCapturePhotoCaptureDelegate {
 
     public override init() { super.init() }
 
+    /// Ask for the camera when it was never asked for. Nothing is opened.
+    open func askOnce() {
+        if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined { AVCaptureDevice.requestAccess(for: .video) { _ in } }
+    }
+
     /// `which`: "back", "wide" (the widest on the back) or "front". Answers a JPEG, or why not.
     open func take(_ which: String, _ done: @escaping (Data?, String?) -> Void) {
         AVCaptureDevice.requestAccess(for: .video) { [weak self] allowed in
