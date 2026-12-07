@@ -305,7 +305,7 @@ impl RemoteNode {
         if receiver.is_some() { return String::new() }
         let home = remote_home();
         let me = match crate::remote::keys::Identity::load_or_create(&home) { Ok(me) => me, Err(e) => return e.to_string() };
-        match crate::remote::receiver::Receiver::start(&home, me, &remote_computer_name(), port) {
+        match crate::remote::receiver::Receiver::start(&home, me, &remote_computer_name(), port, crate::remote::guests()) {
             Ok(started) => { *receiver = Some(started); String::new() }
             Err(e) => e.to_string(),
         }

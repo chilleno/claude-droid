@@ -15,6 +15,9 @@ crate-type = ["lib", "staticlib", "cdylib"]
 relay-core = { path = "../relay-core" }
 ears-core = { path = "../ears-core" }
 update-check = { path = "../update-check" }
+pair-net = { path = "../pair-net" }
+relay-net = { path = "../relay-net" }
+phone-link = { path = "../phone-link" }
 uniffi = "0.33"
 caseless = "0.2"
 regex = "1"
@@ -26,7 +29,3 @@ fastrand = "2"
 btleplug = "0.13"
 futures = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "io-util", "macros", "sync", "signal"] }
-# Questions and notices from other computers: the Noise protocol (X25519, ChaChaPoly, BLAKE2s),
-# pure Rust; BLAKE2s also turns a pairing code into the key that proves it.
-snow = "0.9"
-blake2 = "0.10"

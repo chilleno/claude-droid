@@ -372,7 +372,7 @@ fn remote(args: &[String]) {
             let port = argument(1).parse().unwrap_or(droid_core::remote::PORT);
             let me = keys::Identity::load_or_create(&home).expect("a key");
             let name = sender::computer_name(settings().get("remote_name").as_deref());
-            let receiver = Receiver::start(&home, me, &name, port).expect("listening");
+            let receiver = Receiver::start(&home, me, &name, port, droid_core::remote::guests()).expect("listening");
             println!("PORT {}", receiver.address.port());
             println!("CODE {}", receiver.open_pairing().expect("a code"));
             loop {

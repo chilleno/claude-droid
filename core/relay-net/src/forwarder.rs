@@ -10,9 +10,9 @@
 //! and the files are the same. Whatever goes wrong on the way, the question is answered
 //! "terminal" here, and Claude Code asks in its own window as always.
 
-use super::keys::Peers;
-use super::sender;
-use crate::asks::{self, Reply};
+use crate::sender;
+use pair_net::keys::Peers;
+use relay_core::asks::{self, Reply};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,13 +48,13 @@ extern "C" { #[link_name = "kill"] fn libc_kill(pid: i32, signal: i32) -> i32; }
 fn now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) }
 
 /// Where the sessions running on this computer come from.
-pub type Sessions = Arc<dyn Fn() -> Vec<crate::sessions::Session> + Send + Sync>;
+pub type Sessions = Arc<dyn Fn() -> Vec<relay_core::sessions::Session> + Send + Sync>;
 
 impl Forwarder {
     /// Start forwarding. `name`: this computer's name for the receiver.
     pub fn start(home: &Path, name: &str) -> Forwarder {
         let user_home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
-        Self::start_with(home, name, { let asks = home.join("asks"); Arc::new(move || crate::sessions::local(&user_home, &asks, crate::sessions::ps_procs)) })
+        Self::start_with(home, name, { let asks = home.join("asks"); Arc::new(move || relay_core::sessions::local(&user_home, &asks, relay_core::sessions::ps_procs)) })
     }
 
     /// The same, with the sessions to tell of given.
@@ -106,13 +106,13 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
                 std::thread::spawn(move || {
                     let running = sessions();
                     let asks = home.join("asks");
-                    let watched = sender::report(&home, &peer, &name, &running, |s| crate::sessions::recent(&s.transcript, 5),
+                    let watched = sender::report(&home, &peer, &name, &running, |s| relay_core::sessions::recent(&s.transcript, 5),
                                                  |id, text| {
                         // The user of this computer can switch that off (Droid Link's window).
-                        if crate::settings::Settings::new(home.join("config")).get_or("link_messages", "on") != "on" {
+                        if relay_core::settings::Settings::new(home.join("config")).get_or("link_messages", "on") != "on" {
                             return Err(format!("Messages from the Mac are switched off in Droid Link on {name}."));
                         }
-                        crate::sessions::deliver(&running, &asks, id, text)
+                        relay_core::sessions::deliver(&running, &asks, id, text)
                     }).unwrap_or(false);
                     *next_report.lock().unwrap() = Instant::now() + Duration::from_secs(if watched { 4 } else { 20 });
                     reporting.store(false, Ordering::SeqCst);
@@ -147,7 +147,7 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
             // Notices: passed on as they come; one that cannot be delivered is dropped.
             if let Ok(text) = std::fs::read_to_string(&queue) {
                 let _ = std::fs::remove_file(&queue);
-                for entry in crate::hooks::mac_queue_read(&text, now()) {
+                for entry in relay_core::hooks::mac_queue_read(&text, now()) {
                     let (home, name, peer) = (home.clone(), name.clone(), peer.clone());
                     std::thread::spawn(move || { let _ = sender::notice(&home, &peer, &name, &entry); });
                 }
@@ -171,13 +171,14 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::asks::{Ask, Kind};
-    use crate::remote::keys::Identity;
-    use crate::remote::receiver::Receiver;
+    use relay_core::asks::{Ask, Kind};
+    use pair_net::keys::Identity;
+    use crate::guest::Computers;
+    use pair_net::receiver::Receiver;
     use std::thread::sleep;
 
     fn home(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("droid-core-forwarder-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("relay-net-forwarder-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -199,49 +200,49 @@ mod tests {
         // The Mac that answers (full Droid Ears), and the computer running Claude (Droid Link).
         let (mac, link) = (home("mac"), home("link"));
         std::fs::write(mac.join("config"), "remote_receive=on\n").unwrap();
-        let receiver = Receiver::start(&mac, Identity::load_or_create(&mac).unwrap(), "MacBook", 0).unwrap();
+        let receiver = Receiver::start(&mac, Identity::load_or_create(&mac).unwrap(), "MacBook", 0, vec![Arc::new(Computers)]).unwrap();
         let code = receiver.open_pairing().unwrap();
-        let paired_with = sender::pair(&link, &format!("127.0.0.1:{}", receiver.address.port()), &code, "Mac mini").unwrap();
+        let paired_with = pair_net::caller::pair(&link, &format!("127.0.0.1:{}", receiver.address.port()), &code, "Mac mini").unwrap();
         assert_eq!(paired_with, "MacBook");
         // A session runs on the computer with Droid Link.
         let record = link.join("record.jsonl");
         std::fs::write(&record, "{\"type\":\"assistant\",\"message\":{\"model\":\"claude-opus-5-5\",\"content\":[{\"type\":\"text\",\"text\":\"All green.\"}]}}\n").unwrap();
-        let running = crate::sessions::Session { id: "s-1".into(), pid: 7, status: "idle".into(), place: "iterm".into(), tty: "/dev/ttys001".into(),
-            channel: true, transcript: record.to_string_lossy().into_owned(), info: crate::session::SessionInfo { title: "Checkout".into(), ..Default::default() }, updated: 1.0 };
+        let running = relay_core::sessions::Session { id: "s-1".into(), pid: 7, status: "idle".into(), place: "iterm".into(), tty: "/dev/ttys001".into(),
+            channel: true, transcript: record.to_string_lossy().into_owned(), info: relay_core::session::SessionInfo { title: "Checkout".into(), ..Default::default() }, updated: 1.0 };
         // The Mac's Sessions window is open.
-        crate::sessions::watch(&mac);
+        relay_core::sessions::watch(&mac);
         let forwarder = Forwarder::start_with(&link, "Mac mini", Arc::new(move || vec![running.clone()]));
         let (mac_asks, link_asks) = (mac.join("asks"), link.join("asks"));
 
         // The Mac learns of the session and of what was last said in it; not where its files are.
-        assert!(wait_until(|| !crate::sessions::remote(&mac, now()).is_empty(), 3.0), "the sessions reached the Mac");
-        let (key, report) = crate::sessions::remote(&mac, now()).remove(0);
+        assert!(wait_until(|| !relay_core::sessions::remote(&mac, now()).is_empty(), 3.0), "the sessions reached the Mac");
+        let (key, report) = relay_core::sessions::remote(&mac, now()).remove(0);
         assert_eq!((report.computer.as_str(), report.sessions.len()), ("Mac mini", 1));
         assert_eq!((report.sessions[0].info.title.as_str(), report.sessions[0].info.computer.as_str(), report.sessions[0].transcript.as_str()), ("Checkout", "Mac mini", ""));
-        assert!(wait_until(|| crate::sessions::remote_lines(&mac, &key, "s-1").iter().any(|l| l.text == "All green."), 3.0), "and what was said");
+        assert!(wait_until(|| relay_core::sessions::remote_lines(&mac, &key, "s-1").iter().any(|l| l.text == "All green."), 3.0), "and what was said");
 
         // The user writes a message on the Mac for that session: it is handed over when the
         // computer next tells of its sessions, and that session's channel takes it there.
         let channel_of_7 = { let asks = link.join("asks"); std::thread::spawn(move || {
             let until = Instant::now() + Duration::from_secs(8);
             while Instant::now() < until {
-                let got = crate::sessions::take_messages(&asks, 7);
+                let got = relay_core::sessions::take_messages(&asks, 7);
                 if !got.is_empty() { return got }
                 sleep(Duration::from_millis(50));
             }
             vec![]
         }) };
-        assert_eq!(crate::sessions::send_remote(&mac, &key, "s-1", " Run the tests. ", now(), 10.0), Ok(()));
+        assert_eq!(relay_core::sessions::send_remote(&mac, &key, "s-1", " Run the tests. ", now(), 10.0), Ok(()));
         assert_eq!(channel_of_7.join().unwrap(), vec!["Run the tests.".to_string()]);
-        assert!(crate::sessions::pending_say(&mac, &key).is_empty(), "nothing is left to hand over twice");
+        assert!(relay_core::sessions::pending_say(&mac, &key).is_empty(), "nothing is left to hand over twice");
         // Switched off in Droid Link: refused there with the reason, and no channel gets it.
         std::fs::write(link.join("config"), "link_messages=off\n").unwrap();
-        let refused = crate::sessions::send_remote(&mac, &key, "s-1", "Deploy.", now(), 10.0).unwrap_err();
+        let refused = relay_core::sessions::send_remote(&mac, &key, "s-1", "Deploy.", now(), 10.0).unwrap_err();
         assert!(refused.contains("switched off in Droid Link on Mac mini"), "{refused}");
-        assert!(crate::sessions::take_messages(&link.join("asks"), 7).is_empty());
+        assert!(relay_core::sessions::take_messages(&link.join("asks"), 7).is_empty());
         std::fs::remove_file(link.join("config")).unwrap();
         // A session that is not there says so, and nothing waits to be delivered later.
-        assert!(crate::sessions::send_remote(&mac, &key, "gone", "hi", now(), 3.0).unwrap_err().contains("no longer running"));
+        assert!(relay_core::sessions::send_remote(&mac, &key, "gone", "hi", now(), 3.0).unwrap_err().contains("no longer running"));
 
         // A hook on the computer running Claude leaves a permission, as it does for Droid Ears.
         asks::post(&link_asks, &question("p1")).unwrap();
@@ -266,8 +267,8 @@ mod tests {
         assert!(wait_until(|| !asks::exists(&mac_asks, "p2"), 4.0), "taken off the Mac's screen");
 
         // A notice from a hook reaches the Mac's queue.
-        let entry = crate::hooks::MacQueued { at: now(), event: "done".into(), sound: true, notch: true, session: Default::default() };
-        std::fs::write(link.join("mac-sounds.queue"), crate::hooks::mac_queue_line(&entry) + "\n").unwrap();
+        let entry = relay_core::hooks::MacQueued { at: now(), event: "done".into(), sound: true, notch: true, session: Default::default() };
+        std::fs::write(link.join("mac-sounds.queue"), relay_core::hooks::mac_queue_line(&entry) + "\n").unwrap();
         assert!(wait_until(|| std::fs::read_to_string(mac.join("mac-sounds.queue")).is_ok_and(|t| t.contains("Mac mini")), 3.0));
 
         // The Mac stops listening: a new question goes to the terminal at once, not after a wait.

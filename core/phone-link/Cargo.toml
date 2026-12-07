@@ -1,0 +1,12 @@
+[package]
+name = "phone-link"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "A phone as a screen, a voice, ears and eyes for a Mac, over a paired connection: the Mac's side and the phone's. Nothing of the droid, of dictation, or of other computers."
+
+[dependencies]
+relay-core = { path = "../relay-core" }
+pair-net = { path = "../pair-net" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

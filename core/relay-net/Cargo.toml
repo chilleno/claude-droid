@@ -1,0 +1,12 @@
+[package]
+name = "relay-net"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "Claude's questions, permissions, notices and sessions handed from one computer to another, over a paired connection. Nothing of the droid, of dictation, or of phones."
+
+[dependencies]
+relay-core = { path = "../relay-core" }
+pair-net = { path = "../pair-net" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

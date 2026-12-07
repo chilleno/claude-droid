@@ -13,10 +13,11 @@
 //! `devices/KEY/state.json` says what the device last told of itself and when it was last
 //! there; a device not heard of for a few seconds is away.
 
-use super::channel::Channel;
-use super::keys::{fingerprint, hex, unhex, Peer, Peers};
-use super::wire::{DeviceState, Message};
-use crate::asks;
+use crate::wire::{DeviceState, Message};
+use pair_net::channel::{read, Channel};
+use pair_net::keys::{fingerprint, hex, unhex, Peer, Peers};
+use pair_net::receiver::{Caller, Guest};
+use relay_core::asks;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -245,7 +246,7 @@ pub fn notice(event: &str, shows_asks: bool) -> Option<&'static str> {
 
 /// Tell every device that is there, and takes notices, what Claude did. Answers how many
 /// were told.
-pub fn notify(home: &Path, event: &str, session: &crate::session::SessionInfo, now: f64) -> usize {
+pub fn notify(home: &Path, event: &str, session: &relay_core::session::SessionInfo, now: f64) -> usize {
     let mut told = 0;
     for device in list(home, now).into_iter().filter(|d| d.here && d.notices && d.state.messages) {
         let Some(title) = notice(event, device.asks) else { continue };
@@ -347,6 +348,22 @@ fn append(path: &Path, bytes: &[u8], most: u64) -> io::Result<()> {
     std::fs::OpenOptions::new().create(true).append(true).open(path)?.write_all(bytes)
 }
 
+/// Phones that are a screen, a voice, ears and eyes for this Mac: a `Guest` of the receiver.
+pub struct Phones;
+
+impl Guest for Phones {
+    fn wants(&self, first: &[u8]) -> bool { matches!(read::<Message>(first), Ok(Message::Device { .. })) }
+
+    fn serve(&self, first: &[u8], mut channel: Channel<TcpStream>, caller: &Caller) -> io::Result<()> {
+        let Message::Device { state } = read::<Message>(first)? else { return Ok(()) };
+        if relay_core::settings::Settings::new(caller.home.join("config")).get_or("remote_receive", "off") != "on" {
+            return channel.send(&Message::Refused { reason: "receiving from other computers is switched off".into() });
+        }
+        if !caller.peer.device { caller.tell(format!("{} is connected as a device.", caller.name)); }
+        serve(channel, caller.home, caller.peer, caller.name, state, caller.stop)
+    }
+}
+
 /// Hold a device's connection until it goes. `stop`: the receiver is being switched off.
 /// `name`: what the device calls itself now (it may have been renamed since it was paired).
 pub fn serve(mut channel: Channel<TcpStream>, home: &Path, peer: &Peer, name: &str, first: DeviceState, stop: &AtomicBool) -> io::Result<()> {
@@ -401,7 +418,7 @@ impl Part for Names {
     fn turn(&mut self, with: &mut With) -> io::Result<()> {
         if self.looked.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) { return Ok(()) }
         self.looked = Some(Instant::now());
-        let names = crate::settings::Settings::new(with.home.join("config")).get("ears_names")
+        let names = relay_core::settings::Settings::new(with.home.join("config")).get("ears_names")
             .map(|list| list.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect::<Vec<_>>()).filter(|n| !n.is_empty());
         if names.is_some() && names != self.told {
             with.channel.send(&Message::Names { names: names.clone().unwrap_or_default() })?;
@@ -612,7 +629,7 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
             Err(e) => return Err(e),
         }
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-        let message = channel.recv()?;
+        let message: Message = channel.recv()?;
         heard_from = Instant::now();
         pinged = None;
         match message {

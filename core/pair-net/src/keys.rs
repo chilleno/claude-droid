@@ -49,7 +49,7 @@ pub struct Identity {
 
 impl Identity {
     pub fn generate() -> io::Result<Identity> {
-        let keys = snow::Builder::new(super::channel::TALK.parse().expect("a known pattern"))
+        let keys = snow::Builder::new(crate::channel::TALK.parse().expect("a known pattern"))
             .generate_keypair().map_err(|e| io::Error::other(e.to_string()))?;
         Ok(Identity { private: keys.private, public: keys.public })
     }

@@ -1,0 +1,14 @@
+[package]
+name = "pair-net"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "Pairing two machines with a code, and the encrypted connection between them. It knows no message of anyone's: what is said over the connection belongs to the crates that use it."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The Noise protocol (X25519, ChaChaPoly, BLAKE2s), pure Rust; BLAKE2s also turns a pairing
+# code into the key that proves it.
+snow = "0.9"
+blake2 = "0.10"

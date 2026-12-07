@@ -5,10 +5,10 @@
 //! Mac sends becomes events the app takes (`events`); what the app has to say goes out
 //! through the methods here. Nothing waits on the network: the app's screen never stalls.
 
-use super::keys::Peers;
-use super::sender;
-use super::wire::{DeviceState, Message, PIECE};
-use crate::asks::{Ask, Reply};
+use crate::wire::{DeviceState, Message, PIECE};
+use pair_net::caller;
+use pair_net::keys::Peers;
+use relay_core::asks::{Ask, Reply};
 use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -56,7 +56,7 @@ pub struct Link { shared: Arc<Shared> }
 /// The most messages kept for sending; more than that and the oldest go (sound, positions).
 const MOST_WAITING: usize = 2000;
 
-fn hex(bytes: &[u8]) -> String { super::keys::hex(bytes) }
+fn hex(bytes: &[u8]) -> String { pair_net::keys::hex(bytes) }
 
 impl Link {
     /// Start, and keep trying. `home`: where this device's key and its paired Mac are kept.
@@ -169,15 +169,15 @@ fn run(shared: &Shared) {
     }
 }
 
-fn talk(shared: &Shared, peer: &super::keys::Peer) -> io::Result<()> {
-    let mut channel = match sender::open(&shared.home, peer, &shared.name, Duration::from_secs(2)) {
+fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
+    let mut channel = match caller::open(&shared.home, peer, &shared.name, Duration::from_secs(2)) {
         Ok(channel) => channel,
         Err(first) => {
             // Not where it was: perhaps where a Mac of its name was seen since. Only the
             // paired Mac gets through the handshake; then that address is the one kept.
             let Some((host, port)) = shared.seen_at.lock().unwrap().clone().filter(|(h, p)| *h != peer.address || *p != peer.port) else { return Err(first) };
-            let moved = super::keys::Peer { address: host.clone(), port, ..peer.clone() };
-            let Ok(channel) = sender::open(&shared.home, &moved, &shared.name, Duration::from_secs(2)) else { return Err(first) };
+            let moved = pair_net::keys::Peer { address: host.clone(), port, ..peer.clone() };
+            let Ok(channel) = caller::open(&shared.home, &moved, &shared.name, Duration::from_secs(2)) else { return Err(first) };
             set_address(&shared.home, &host, port);
             channel
         }
@@ -209,7 +209,7 @@ fn talk(shared: &Shared, peer: &super::keys::Peer) -> io::Result<()> {
             Err(e) => return Err(e),
         }
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-        let message = channel.recv()?;
+        let message: Message = channel.recv()?;
         heard_from = Instant::now();
         match message {
             Message::Ping => channel.send(&Message::Pong)?,
@@ -232,14 +232,13 @@ fn talk(shared: &Shared, peer: &super::keys::Peer) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::asks::{self, Kind};
-    use crate::remote::devices;
-    use crate::remote::keys::Identity;
-    use crate::remote::receiver::Receiver;
-    use crate::remote::wire::DeviceState;
+    use crate::devices::{self, Phones};
+    use pair_net::keys::Identity;
+    use pair_net::receiver::Receiver;
+    use relay_core::asks::{self, Kind};
 
     fn home(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("droid-core-device-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("phone-link-device-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -275,11 +274,11 @@ mod tests {
     /// A Mac that receives and a phone paired with it, over a real connection on this computer.
     fn paired(name: &str) -> (PathBuf, PathBuf, Receiver) {
         let (mac, phone) = (home(&format!("{name}-mac")), home(&format!("{name}-phone")));
-        crate::settings::Settings::new(mac.join("config")).set("remote_receive", "on").unwrap();
-        let receiver = Receiver::start(&mac, Identity::load_or_create(&mac).unwrap(), "Studio", 0).unwrap();
+        relay_core::settings::Settings::new(mac.join("config")).set("remote_receive", "on").unwrap();
+        let receiver = Receiver::start(&mac, Identity::load_or_create(&mac).unwrap(), "Studio", 0, vec![Arc::new(Phones)]).unwrap();
         let code = receiver.open_pairing().unwrap();
         let address = format!("127.0.0.1:{}", receiver.address.port());
-        assert_eq!(sender::pair(&phone, &address, &code, "Kitchen phone").unwrap(), "Studio");
+        assert_eq!(caller::pair(&phone, &address, &code, "Kitchen phone").unwrap(), "Studio");
         // The Mac keeps the phone a moment after the phone knows it is paired.
         wait("the phone kept on the Mac", || (!Peers::load(&mac).list.is_empty()).then_some(()));
         std::thread::sleep(Duration::from_millis(50));
@@ -289,7 +288,7 @@ mod tests {
     #[test]
     fn a_phone_shows_what_the_mac_asks_and_its_answer_counts() {
         let (mac, phone, receiver) = paired("asks");
-        crate::settings::Settings::new(mac.join("config")).set("ears_names", "claudito, clato").unwrap();
+        relay_core::settings::Settings::new(mac.join("config")).set("ears_names", "claudito, clato").unwrap();
         let link = Link::start(&phone, "Kitchen phone", all_on());
         let taking = Taking { link: &link, seen: Default::default() };
         assert_eq!(taking.next("the names it answers to", |e| match e { Event::Names { names } => Some(names.clone()), _ => None }), vec!["claudito", "clato"]);
@@ -336,8 +335,8 @@ mod tests {
     fn a_mac_that_moved_is_found_again_and_a_namesake_is_not_trusted() {
         let (mac, phone, receiver) = paired("moved");
         let (stranger_home, real_port) = (home("moved-stranger"), receiver.address.port());
-        crate::settings::Settings::new(stranger_home.join("config")).set("remote_receive", "on").unwrap();
-        let stranger = Receiver::start(&stranger_home, Identity::load_or_create(&stranger_home).unwrap(), "Studio", 0).unwrap();
+        relay_core::settings::Settings::new(stranger_home.join("config")).set("remote_receive", "on").unwrap();
+        let stranger = Receiver::start(&stranger_home, Identity::load_or_create(&stranger_home).unwrap(), "Studio", 0, vec![Arc::new(Phones)]).unwrap();
         let kept = || { let p = Peers::load(&phone).receiver().cloned().unwrap(); (p.address, p.port) };
 
         // A Mac of the same name elsewhere, while the paired one is where it was: not even tried.

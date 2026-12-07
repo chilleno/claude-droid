@@ -1,80 +1,24 @@
-//! The asking computer's side, used by the hook program (`r2`): pair with a receiver, hand
-//! it a question and wait for the answer, send it a notice.
+//! The asking computer's side, used by the hook program: hand a receiver a question and
+//! wait for the answer, send it a notice, tell it of the sessions here.
 //!
 //! Whatever goes wrong — the receiver asleep, unreachable, switched off, gone mid-question —
 //! ends in `Fallback`: the hook then prints nothing, and Claude Code asks in its own window
 //! as it always did. Nothing waits long on a receiver that does not answer.
 
-use super::channel::{pair_as_sender, talk_as_sender};
-use super::keys::{unhex, Identity, Peer, Peers};
-use super::wire::{write_frame, Message};
-use crate::asks::{Ask, Reply};
-use crate::hooks::MacQueued;
+use crate::wire::Message;
+use pair_net::caller::open;
+use pair_net::keys::Peer;
+use relay_core::asks::{Ask, Reply};
+use relay_core::hooks::MacQueued;
+use relay_core::sessions;
 use std::io;
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::time::{Duration, Instant};
-
-/// This computer's name, as the receiver shows it: `remote_name` when it is set, else the
-/// name the Mac is given in its settings, else the host name.
-pub fn computer_name(chosen: Option<&str>) -> String {
-    if let Some(name) = chosen.map(str::trim).filter(|n| !n.is_empty()) { return name.to_string() }
-    let ask = |program: &str, args: &[&str]| std::process::Command::new(program).args(args).output().ok()
-        .filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|n| !n.is_empty());
-    ask("scutil", &["--get", "ComputerName"]).or_else(|| ask("hostname", &["-s"])).unwrap_or_else(|| "a computer".into())
-}
-
-/// "mini.local", "mini.local:8378", "192.168.1.20:9000" → host and port.
-pub fn split_address(text: &str) -> (String, u16) {
-    match text.rsplit_once(':') {
-        Some((host, port)) if !host.contains(':') => (host.to_string(), port.parse().unwrap_or(super::PORT)),
-        _ => (text.to_string(), super::PORT),
-    }
-}
-
-fn reach(host: &str, port: u16, within: Duration) -> io::Result<TcpStream> {
-    let addresses: Vec<SocketAddr> = (host, port).to_socket_addrs()?.collect();
-    let mut last = io::Error::new(io::ErrorKind::NotFound, "no address");
-    for address in addresses {
-        match TcpStream::connect_timeout(&address, within) {
-            Ok(stream) => { stream.set_nodelay(true)?; return Ok(stream) }
-            Err(e) => last = e,
-        }
-    }
-    Err(last)
-}
-
-/// Pair with the receiver at `address` using the code it shows. The receiver becomes the
-/// one this computer sends to (the only one). Answers its name.
-pub fn pair(home: &Path, address: &str, code: &str, my_name: &str) -> io::Result<String> {
-    let me = Identity::load_or_create(home)?;
-    let (host, port) = split_address(address);
-    let mut stream = reach(&host, port, Duration::from_secs(3))?;
-    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    write_frame(&mut stream, b"pair")?;
-    let (channel, name) = pair_as_sender(stream, &me, code, my_name)?;
-    let mut peers = Peers::load(home);
-    for peer in &mut peers.list { peer.receiver = false }
-    peers.add(Peer { address: host, port, receiver: true, ..Peer::computer(&name, &channel.their_key) });
-    peers.save()?;
-    Ok(name)
-}
 
 pub enum Outcome {
     Reply(Reply),
     /// The terminal asks, and why.
     Fallback(String),
-}
-
-pub(crate) fn open(home: &Path, peer: &Peer, my_name: &str, within: Duration) -> io::Result<super::channel::Channel<TcpStream>> {
-    let me = Identity::load_or_create(home)?;
-    let key = unhex(&peer.key).ok_or_else(|| io::Error::other("a broken key"))?;
-    let mut stream = reach(&peer.address, if peer.port == 0 { super::PORT } else { peer.port }, within)?;
-    stream.set_read_timeout(Some(Duration::from_secs(3)))?;
-    write_frame(&mut stream, b"talk")?;
-    let mut channel = talk_as_sender(stream, &me, &key)?;
-    channel.send(&Message::Hello { name: my_name.to_string() })?;
-    Ok(channel)
 }
 
 /// Hand a question to the receiver and wait for the answer. It must be on the screen within
@@ -100,7 +44,7 @@ pub fn ask(home: &Path, peer: &Peer, my_name: &str, ask: &Ask, show_within: Dura
         }
         let wait = if seen { Duration::from_secs(1) } else { show_within.saturating_sub(began.elapsed()).max(Duration::from_millis(50)) };
         let _ = channel.stream().set_read_timeout(Some(wait));
-        match channel.recv() {
+        match channel.recv::<Message>() {
             Ok(Message::Seen { .. }) => { seen = true; quiet_since = Instant::now(); on_seen() }
             Ok(Message::Reply { reply, .. }) => return Outcome::Reply(reply),
             Ok(Message::Refused { reason }) => return Outcome::Fallback(format!("{} said: {reason}", peer.name)),
@@ -126,7 +70,7 @@ pub fn ask(home: &Path, peer: &Peer, my_name: &str, ask: &Ask, show_within: Dura
 pub fn ping(home: &Path, peer: &Peer, my_name: &str) -> bool {
     let Ok(mut channel) = open(home, peer, my_name, Duration::from_millis(800)) else { return false };
     let _ = channel.stream().set_read_timeout(Some(Duration::from_secs(1)));
-    channel.send(&Message::Ping).is_ok() && matches!(channel.recv(), Ok(Message::Pong))
+    channel.send(&Message::Ping).is_ok() && matches!(channel.recv::<Message>(), Ok(Message::Pong))
 }
 
 /// Send a notice; give up after about a second.
@@ -141,16 +85,16 @@ pub fn notice(home: &Path, peer: &Peer, my_name: &str, entry: &MacQueued) -> io:
 /// (or is too old to know about sessions). Messages the user wrote there for sessions of
 /// this computer come back on the same connection: each is given to `say` (session, text),
 /// and what `say` answers is told to the receiver.
-pub fn report(home: &Path, peer: &Peer, my_name: &str, sessions: &[crate::sessions::Session],
-              lines: impl Fn(&crate::sessions::Session) -> Vec<crate::sessions::Line>,
+pub fn report(home: &Path, peer: &Peer, my_name: &str, sessions: &[sessions::Session],
+              lines: impl Fn(&sessions::Session) -> Vec<sessions::Line>,
               say: impl Fn(&str, &str) -> Result<(), String>) -> io::Result<bool> {
     let mut channel = open(home, peer, my_name, Duration::from_millis(600))?;
-    let told: Vec<_> = sessions.iter().take(crate::sessions::MOST_SESSIONS).map(crate::sessions::for_report).collect();
+    let told: Vec<_> = sessions.iter().take(sessions::MOST_SESSIONS).map(sessions::for_report).collect();
     channel.send(&Message::Sessions { sessions: told })?;
     let _ = channel.stream().set_read_timeout(Some(Duration::from_secs(2)));
-    let (on, coming) = match channel.recv()? { Message::Watching { on, say } => (on, say), _ => (false, 0) };
-    for _ in 0..coming.min(crate::sessions::MOST_SAYS as u32) {
-        let Message::Say { id, session, text } = channel.recv()? else { break };
+    let (on, coming) = match channel.recv::<Message>()? { Message::Watching { on, say } => (on, say), _ => (false, 0) };
+    for _ in 0..coming.min(sessions::MOST_SAYS as u32) {
+        let Message::Say { id, session, text } = channel.recv::<Message>()? else { break };
         // A message whose answer got lost is handed over again: it is not said twice.
         let known = taken().lock().unwrap().contains(&id);
         let problem = if known { String::new() } else { say(&session, &text).err().unwrap_or_default() };
@@ -162,9 +106,9 @@ pub fn report(home: &Path, peer: &Peer, my_name: &str, sessions: &[crate::sessio
         channel.send(&Message::Said { id, problem })?;
     }
     if on {
-        for session in sessions.iter().take(crate::sessions::MOST_SESSIONS) {
+        for session in sessions.iter().take(sessions::MOST_SESSIONS) {
             // Well inside one frame, with room for the encryption around it.
-            let lines = crate::sessions::fitted(&lines(session), 48_000);
+            let lines = sessions::fitted(&lines(session), 48_000);
             channel.send(&Message::SessionLines { id: session.id.clone(), lines })?;
         }
     }
@@ -177,17 +121,3 @@ fn taken() -> &'static std::sync::Mutex<Vec<String>> {
     TAKEN.get_or_init(Default::default)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn addresses_are_split_into_host_and_port() {
-        assert_eq!(split_address("mini.local"), ("mini.local".to_string(), super::super::PORT));
-        assert_eq!(split_address("mini.local:9000"), ("mini.local".to_string(), 9000));
-        assert_eq!(split_address("192.168.1.20:8378"), ("192.168.1.20".to_string(), 8378));
-        assert_eq!(split_address("fe80::1"), ("fe80::1".to_string(), super::super::PORT), "an IPv6 address alone keeps the default port");
-        assert_eq!(computer_name(Some("  Studio ")), "Studio");
-        assert!(!computer_name(None).is_empty());
-    }
-}
