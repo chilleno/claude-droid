@@ -470,6 +470,43 @@ pub fn device_speak(key: String, text: String) -> bool {
     crate::remote::devices::send(&remote_home(), &key, &crate::remote::wire::Message::Speak { id, text }).is_ok()
 }
 
+/// Tell the devices that are there what Claude did (one of the reactions the hooks leave).
+/// Answers how many were told.
+#[uniffi::export]
+pub fn devices_notice(event: String, session: SessionLabel) -> u32 {
+    let info = crate::session::SessionInfo { title: session.title, cwd: session.cwd, branch: session.branch, ..Default::default() };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    crate::remote::devices::notify(&remote_home(), &event, &info, now) as u32
+}
+
+/// What became of something said to a phone.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct DeviceHanded {
+    /// The session it went to; empty when it went nowhere.
+    pub session: String,
+    /// Why it went nowhere; empty when it went.
+    pub problem: String,
+}
+
+/// Hand what was said to a phone to the session phones talk to. Not for the main thread.
+#[uniffi::export]
+pub fn device_said(name: String, place: String, text: String) -> DeviceHanded {
+    let home = remote_home();
+    let asks_dir = home.join("asks");
+    let asks = crate::asks::pending(&asks_dir);
+    let sessions = crate::sessions::local(&user_home(), &asks_dir, crate::sessions::ps_procs);
+    let able: Vec<(String, bool, f64)> = sessions.iter().map(|s| (s.id.clone(), crate::sessions::why_not(s, &asks).is_none(), s.updated)).collect();
+    let chosen = crate::settings::Settings::new(home.join("config")).get("device_session");
+    let Some(id) = crate::remote::devices::talks_to(&able, chosen.as_deref()).map(str::to_string) else {
+        return DeviceHanded { session: String::new(), problem: "No Claude session on the Mac can take a message right now.".into() };
+    };
+    let title = sessions.iter().find(|s| s.id == id).map(|s| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() }).unwrap_or_default();
+    match crate::sessions::send(&sessions, &asks_dir, &id, &crate::remote::devices::said_message(&text, &name, &place)) {
+        Ok(()) => DeviceHanded { session: title, problem: String::new() },
+        Err(problem) => DeviceHanded { session: String::new(), problem },
+    }
+}
+
 /// What the Mac wants of the device, or what became of the connection.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq)]
 pub enum DeviceEvent {

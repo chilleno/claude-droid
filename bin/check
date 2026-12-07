@@ -116,16 +116,19 @@ else skip "S1 no ears program at $EARS"; fi
 
 # --- V1: the views look as they did --------------------------------------------------------
 PICS="$ROOT/tests/pictures"; DRAWN="$HOME_DIR/pictures"
+# macOS draws scroll bars only while a mouse is connected: for the pictures they are always
+# drawn (for this run only), or the same view would differ with the mouse plugged in or not.
+BARS=(-AppleShowScrollBars Always)
 system="macOS $(sw_vers -productVersion 2>/dev/null)"
 if [ -x "$EARS" ]; then
   rm -rf "$DRAWN"
   if [ "$KEEP" = 1 ]; then
-    if nice -n 10 "$EARS" pictures "$DRAWN" >/dev/null 2>&1 && ls "$DRAWN"/*.png >/dev/null 2>&1; then
+    if nice -n 10 "$EARS" pictures "$DRAWN" "${BARS[@]}" >/dev/null 2>&1 && ls "$DRAWN"/*.png >/dev/null 2>&1; then
       mkdir -p "$PICS" && rm -f "$PICS"/*.png && cp "$DRAWN"/*.png "$PICS/" && echo "$system" >"$PICS/drawn-on.txt"
       pass "V1 kept $(ls "$PICS"/*.png | wc -l | tr -d ' ') pictures as the ones to compare with (tests/pictures, $system)"
     else fail "V1 the pictures could not be drawn"; fi
   elif ls "$PICS"/*.png >/dev/null 2>&1; then
-    out="$(nice -n 10 "$EARS" pictures "$DRAWN" --against "$PICS" 2>&1)"
+    out="$(nice -n 10 "$EARS" pictures "$DRAWN" --against "$PICS" "${BARS[@]}" 2>&1)"
     if [ $? = 0 ]; then pass "V1 $(echo "$out" | grep -c '^same') views look as in tests/pictures"
     else
       fail "V1 views differ from tests/pictures — look at $DRAWN, then keep them with: bin/check --keep-pictures"
@@ -141,11 +144,13 @@ else skip "V1 no ears program at $EARS"; fi
 # connection on this computer. V2: the phone's screens look as they did.
 EYES="$HOME_DIR/bin/eyes-mac"
 if nice -n 10 "$ROOT/bin/droidctl" eyes build >/dev/null 2>&1 && [ -x "$EYES" ]; then
-  out="$(nice -n 10 "$ROOT/tests/eyes-e2e.sh" "$ROOT/bin/prebuilt/r2" "$EYES" 2>&1)"
+  # With the app's program: what the phone hears is understood by the speech model too.
+  heard=(); [ -x "$EARS" ] && heard=("$EARS" "$ROOT/tests/data/audio/04-es-deploy-synthetic.wav" "Hola, necesito que revises")
+  out="$(nice -n 10 "$ROOT/tests/eyes-e2e.sh" "$ROOT/bin/prebuilt/r2" "$EYES" "${heard[@]}" 2>&1)"
   if [ $? = 0 ]; then pass "E1 ${out#PASS: }"; else fail "E1 the phone and the Mac did not get through"; echo "$out" | head -12; fi
   EPICS="$ROOT/tests/pictures-eyes"; EDRAWN="$HOME_DIR/pictures-eyes"
   rm -rf "$EDRAWN"
-  if ! nice -n 10 "$EYES" --picture all "$EDRAWN" >/dev/null 2>&1; then fail "V2 the phone's screens could not be drawn"
+  if ! nice -n 10 "$EYES" --picture all "$EDRAWN" "${BARS[@]}" >/dev/null 2>&1; then fail "V2 the phone's screens could not be drawn"
   elif [ "$KEEP" = 1 ]; then
     mkdir -p "$EPICS" && rm -f "$EPICS"/*.png && cp "$EDRAWN"/*.png "$EPICS/"
     pass "V2 kept $(ls "$EPICS"/*.png | wc -l | tr -d ' ') phone screens as the ones to compare with (tests/pictures-eyes)"

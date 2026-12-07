@@ -3679,6 +3679,75 @@ public func FfiConverterTypeAskQuestion_lift(_ buf: RustBuffer) throws -> AskQue
 
 
 /**
+ * What became of something said to a phone.
+ */
+public struct DeviceHanded: Equatable, Hashable {
+    /**
+     * The session it went to; empty when it went nowhere.
+     */
+    public var session: String
+    /**
+     * Why it went nowhere; empty when it went.
+     */
+    public var problem: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The session it went to; empty when it went nowhere.
+         */session: String, 
+        /**
+         * Why it went nowhere; empty when it went.
+         */problem: String) {
+        self.session = session
+        self.problem = problem
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceHanded: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceHanded: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceHanded {
+        return
+            try DeviceHanded(
+                session: FfiConverterString.read(from: &buf), 
+                problem: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceHanded, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.session, into: &buf)
+        FfiConverterString.write(value.problem, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceHanded_lift(_ buf: RustBuffer) throws -> DeviceHanded {
+    return try FfiConverterTypeDeviceHanded.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceHanded_lower(_ value: DeviceHanded) -> RustBuffer {
+    return FfiConverterTypeDeviceHanded.lower(value)
+}
+
+
+/**
  * A device paired with this Mac, for the list in Settings.
  */
 public struct DeviceItem: Equatable, Hashable {
@@ -7632,6 +7701,19 @@ public func coreVersion() -> String  {
 })
 }
 /**
+ * Hand what was said to a phone to the session phones talk to. Not for the main thread.
+ */
+public func deviceSaid(name: String, place: String, text: String) -> DeviceHanded  {
+    return try!  FfiConverterTypeDeviceHanded_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_device_said(
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(place),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
  * Where a device stands and what this Mac shows on it and asks of it.
  */
 public func deviceSet(fingerprint: String, place: String, asks: Bool, notices: Bool, look: Bool, listen: Bool) -> Bool  {
@@ -7694,6 +7776,19 @@ public func devicesList(now: Double) -> [DeviceItem]  {
         uniffiCallStatus in
     uniffi_droid_core_fn_func_devices_list(
         FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * Tell the devices that are there what Claude did (one of the reactions the hooks leave).
+ * Answers how many were told.
+ */
+public func devicesNotice(event: String, session: SessionLabel) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_devices_notice(
+        FfiConverterString.lower(event),
+        FfiConverterTypeSessionLabel_lower(session),uniffiCallStatus
     )
 })
 }
@@ -8086,6 +8181,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_droid_core_checksum_func_core_version() != 18751) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_droid_core_checksum_func_device_said() != 1583) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_droid_core_checksum_func_device_set() != 11867) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8099,6 +8197,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_devices_list() != 4416) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_devices_notice() != 28961) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_devices_said() != 26621) {

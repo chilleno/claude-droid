@@ -917,6 +917,11 @@ RustBuffer uniffi_droid_core_fn_func_core_version(RustCallStatus *_Nonnull out_s
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SAID
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SAID
+RustBuffer uniffi_droid_core_fn_func_device_said(RustBuffer name, RustBuffer place, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SET
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SET
 int8_t uniffi_droid_core_fn_func_device_set(RustBuffer fingerprint, RustBuffer place, int8_t asks, int8_t notices, int8_t look, int8_t listen, RustCallStatus *_Nonnull out_status
@@ -940,6 +945,11 @@ int8_t uniffi_droid_core_fn_func_device_words(RustBuffer key, RustBuffer id, Rus
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICES_LIST
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICES_LIST
 RustBuffer uniffi_droid_core_fn_func_devices_list(double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICES_NOTICE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICES_NOTICE
+uint32_t uniffi_droid_core_fn_func_devices_notice(RustBuffer event, RustBuffer session, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICES_SAID
@@ -1404,6 +1414,12 @@ uint16_t uniffi_droid_core_checksum_func_core_version(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SAID
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SAID
+uint16_t uniffi_droid_core_checksum_func_device_said(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SET
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SET
 uint16_t uniffi_droid_core_checksum_func_device_set(void
@@ -1431,6 +1447,12 @@ uint16_t uniffi_droid_core_checksum_func_device_words(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICES_LIST
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICES_LIST
 uint16_t uniffi_droid_core_checksum_func_devices_list(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICES_NOTICE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICES_NOTICE
+uint16_t uniffi_droid_core_checksum_func_devices_notice(void
     
 );
 #endif

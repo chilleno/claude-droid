@@ -295,6 +295,8 @@ final class MacReactions {
         let fresh = macReactionsTake(file: file, now: Date().timeIntervalSince1970)
         // Several at once: the last one speaks for all of them.
         for item in fresh { print("MAC: \(item.event)\(item.sound ? " sound" : "")\(item.notch ? " notch" : "")") }
+        // The phones that are there are told too: Claude finished, Claude waits.
+        for item in fresh { _ = devicesNotice(event: item.event, session: item.session) }
         if let sound = fresh.last(where: { $0.sound }) { self.sound(sound.event) }
         if let look = fresh.last(where: { $0.notch }), mayLook() { self.look(look.event, look.session) }
     }

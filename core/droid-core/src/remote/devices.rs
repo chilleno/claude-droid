@@ -230,6 +230,48 @@ pub fn take_said(home: &Path) -> Vec<Said> {
     all
 }
 
+/// What a device shows for something Claude did, or nothing when it is not worth the
+/// screen. A question or a permission is not announced on a device that shows it anyway.
+pub fn notice(event: &str, shows_asks: bool) -> Option<&'static str> {
+    match event {
+        "done" => Some("Claude finished"),
+        "idle" => Some("Claude is waiting for you"),
+        "error" => Some("Something went wrong"),
+        "question" if !shows_asks => Some("Claude has a question"),
+        "permission" if !shows_asks => Some("Claude asks for permission"),
+        _ => None,
+    }
+}
+
+/// Tell every device that is there, and takes notices, what Claude did. Answers how many
+/// were told.
+pub fn notify(home: &Path, event: &str, session: &crate::session::SessionInfo, now: f64) -> usize {
+    let mut told = 0;
+    for device in list(home, now).into_iter().filter(|d| d.here && d.notices && d.state.messages) {
+        let Some(title) = notice(event, device.asks) else { continue };
+        let text = [session.title.clone(), session.line()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n");
+        if send(home, &device.key, &Message::Show { id: new_id(), title: title.into(), text, seconds: 60 }).is_ok() { told += 1 }
+    }
+    told
+}
+
+/// What was said to a device, as the message for the session: the words, and where they
+/// came from, so that Claude answers there.
+pub fn said_message(text: &str, name: &str, place: &str) -> String {
+    let wher = if place.trim().is_empty() { format!("the phone \"{name}\"") } else { format!("the phone \"{name}\" ({})", place.trim()) };
+    format!("{}\n\n[Said aloud to {wher}, not typed. Answer there, in a sentence or two: `droidctl device say \"{name}\" \"…\"` speaks it, \
+             `droidctl device show \"{name}\" \"…\"` shows it. Longer work goes on here as usual.]", text.trim())
+}
+
+/// The session a phone talks to: the one chosen (`device_session` in the settings) when it
+/// can take a message, else the one that can and was last alive. `sessions`: id, whether
+/// a message can be sent to it, and when it last gave a sign of life.
+pub fn talks_to<'a>(sessions: &'a [(String, bool, f64)], chosen: Option<&str>) -> Option<&'a str> {
+    let able = || sessions.iter().filter(|(_, can, _)| *can);
+    if let Some((id, _, _)) = able().find(|(id, _, _)| Some(id.as_str()) == chosen) { return Some(id) }
+    able().max_by(|a, b| a.2.total_cmp(&b.2)).map(|(id, _, _)| id.as_str())
+}
+
 /// Where the person to follow is, as the device on the droid last said.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Target { pub bearing: f32, pub distance: f32, pub sure: f32 }
@@ -397,4 +439,39 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notice_is_worth_the_screen_or_it_is_not() {
+        assert_eq!(notice("done", true), Some("Claude finished"));
+        assert_eq!(notice("idle", false), Some("Claude is waiting for you"));
+        // The question itself is on the screen of a device that shows questions.
+        assert_eq!(notice("question", true), None);
+        assert_eq!(notice("permission", true), None);
+        assert_eq!(notice("question", false), Some("Claude has a question"));
+        for quiet in ["working", "hello", "prompt", "agent-start", ""] { assert_eq!(notice(quiet, false), None) }
+    }
+
+    #[test]
+    fn what_is_said_to_a_phone_tells_claude_where_to_answer() {
+        let message = said_message("  run the tests again ", "Kitchen phone", "kitchen");
+        assert!(message.starts_with("run the tests again\n\n[Said aloud to the phone \"Kitchen phone\" (kitchen)"));
+        assert!(message.contains("droidctl device say \"Kitchen phone\""));
+        assert!(said_message("hi", "Desk", " ").contains("the phone \"Desk\", not typed"));
+    }
+
+    #[test]
+    fn a_phone_talks_to_the_chosen_session_or_the_liveliest() {
+        let sessions = vec![("a".to_string(), true, 10.0), ("b".to_string(), false, 99.0), ("c".to_string(), true, 50.0)];
+        assert_eq!(talks_to(&sessions, Some("a")), Some("a"), "the chosen one, though another was alive later");
+        assert_eq!(talks_to(&sessions, Some("b")), Some("c"), "the chosen one cannot take a message");
+        assert_eq!(talks_to(&sessions, Some("gone")), Some("c"));
+        assert_eq!(talks_to(&sessions, None), Some("c"));
+        assert_eq!(talks_to(&sessions[1..2], None), None, "none can take a message");
+        assert_eq!(talks_to(&[], Some("a")), None);
+    }
 }

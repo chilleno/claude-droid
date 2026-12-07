@@ -48,6 +48,8 @@ final class Ears {
     lazy var asks = Asks(dataHome: dataHome, ears: self)
     /// Questions and notices from other computers (Droid Link), when switched on.
     lazy var remote = RemoteReceiving()
+    /// Phones with Droid Eyes: what they hear after the name is understood here.
+    lazy var devices = Devices(ears: self)
     var started = false
     var onLevel: ((Double) -> Void)?
     /// While an answer is being spoken into the question panel: the loudness goes there
@@ -160,7 +162,7 @@ final class Ears {
             if can != canTranscribe { canTranscribe = can; core.setCanTranscribe(on: can) }
             apply(core.tick(now: now))
             // What the plugin's hook left for this Mac: a sound, the droid at the top of the screen.
-            if appMode { asks.poll(); macReactions.poll() }
+            if appMode { asks.poll(); macReactions.poll(); devices.poll() }
         }
         tick.resume()
         // Give the model's memory back after a quiet while — unless the name must be spotted,

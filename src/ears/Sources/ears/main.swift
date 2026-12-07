@@ -57,7 +57,7 @@ import Foundation
 var arguments = Array(CommandLine.arguments.dropFirst())
 /// Started as an app (Dock, Finder, `open`): no verb on the command line.
 let appMode = Bundle.main.bundlePath.hasSuffix(".app")
-    && !arguments.contains { ["run", "file", "type", "check", "pictures", "box", "react", "translate"].contains($0) }
+    && !arguments.contains { ["run", "file", "type", "check", "pictures", "box", "react", "translate", "devices-hear"].contains($0) }
 /// Where the config, history and log live (shared with droidctl).
 // The folder of the project's old name (droid-depot) is moved to the new one the first time.
 let dataHome = prepareDataHome()
@@ -156,7 +156,7 @@ func option(_ name: String) -> String? {
 
 // MARK: main
 
-guard let verb = arguments.first, ["run", "file", "type", "check", "pictures", "box", "react", "translate"].contains(verb) else {
+guard let verb = arguments.first, ["run", "file", "type", "check", "pictures", "box", "react", "translate", "devices-hear"].contains(verb) else {
     print("usage: ears run [--key NAME] [--mode hold|toggle|hybrid] [--names A,B] --handler PATH [--port N] [--replacements FILE] [--print-only] | ears file PATH... | ears type TEXT | ears check | ears box [SECONDS] | ears react EVENT | ears translate FROM TO TEXT")
     exit(64)
 }
@@ -191,6 +191,28 @@ case "file":
             } catch { print("ERROR: \(path): \(error.localizedDescription)") }
         }
         exit(0)
+    }
+    RunLoop.main.run()
+
+case "devices-hear":
+    // ears devices-hear SECONDS [NAME…]   for the checks: understand what the phones heard
+    // (left in the data folder by a receiver) and show the words on them. Nothing is handed
+    // to a session.
+    let transcriber = Transcriber(model: SpeechModel.named(option("--model")))
+    let seconds = Double(arguments.dropFirst().first ?? "") ?? 20
+    let names = Array(arguments.dropFirst(2)).filter { !$0.hasPrefix("--") && $0 != option("--model") }
+    Task {
+        let began = Date()
+        while Date().timeIntervalSince(began) < seconds {
+            for said in devicesSaid() {
+                let text = await Devices.take(said, names: names, transcriber: transcriber, hand: false)
+                print("HEARD \(said.name): \(text)")
+                exit(0)
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        print("NOTHING_HEARD")
+        exit(1)
     }
     RunLoop.main.run()
 

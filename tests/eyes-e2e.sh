@@ -4,9 +4,14 @@
 # and then what Claude does with a device — show, say, look — and a permission answered on
 # the phone. No microphone, no camera, no sound, no window.
 #
-# usage: tests/eyes-e2e.sh R2 EYES_MAC [-v]     prints PASS or FAIL lines; exit 1 on a failure
+# With EARS (the Mac app's program) and a recording, also: what is said to the phone after
+# its name is understood on the Mac by the speech model, and the words show on the phone.
+#
+# usage: tests/eyes-e2e.sh R2 EYES_MAC [-v] [EARS RECORDING WORDS]
+#        prints PASS or FAIL lines; exit 1 on a failure
 set -u
-R="$1"; E="$2"; VERBOSE="${3:-}"
+R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=15
 T="$(mktemp -d -t eyes-e2e)"
 failed=0
 trap 'kill $RPID $EPID 2>/dev/null; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
@@ -63,6 +68,15 @@ for i in $(seq 1 50); do [ -f "$T/mac/asks/q-2.reply.json" ] && break; sleep 0.1
 check "the chosen option comes back" "$(cat "$T/mac/asks/q-2.reply.json" 2>&1)" '"Which?":"React"'
 rm -f "$T/mac/asks"/q-2.*
 
+# What is said to the phone: sound to the Mac, understood there, the words on the phone.
+if [ -n "$EARS" ] && [ -f "$RECORDING" ]; then
+  echo "sound $RECORDING" >&3
+  until_line "^SENT_SOUND" "$T/phone.out" 30 || { echo "FAIL: the phone did not send the sound"; failed=1; }
+  check "the Mac understands what the phone heard" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null | grep '^HEARD')" "HEARD Kitchen phone: $WORDS"
+  until_line "^WORDS $WORDS" "$T/phone.out" 30 || { echo "FAIL: the words did not show on the phone"; failed=1; }
+  steps=18
+fi
+
 # The switch on the phone wins.
 echo "switch camera off" >&3
 for i in $(seq 1 40); do mac device list | grep -q "there  (messages)" && break; sleep 0.1; done
@@ -75,5 +89,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks and answers (15 steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 18 ] && echo ' and is heard') ($steps steps over a real connection)"
 exit "$failed"

@@ -1138,7 +1138,9 @@ case "$command" in
   build) build && echo "built: $BIN" ;;
   prebuild)  # for a release: refresh the ready-built server that ships with the plugin
     find_cargo || { echo "NEED_RUST: prebuild needs Rust"; exit 5; }
-    build && mkdir -p "$(dirname "$PREBUILT")" && cp "$BIN" "$PREBUILT" && echo "ready-built server: $PREBUILT ($("$PREBUILT" version))" ;;
+    # Put beside it and moved over it: written over in place, a program that ran before is
+    # killed by macOS when it is started again (its signature no longer fits what was cached).
+    build && mkdir -p "$(dirname "$PREBUILT")" && cp "$BIN" "$PREBUILT.new" && mv -f "$PREBUILT.new" "$PREBUILT" && echo "ready-built server: $PREBUILT ($("$PREBUILT" version))" ;;
   hook) cmd_hook "$@" ;;
   # Questions and notices to a Mac on the network: pair, list, choose, forget.
   remote) r2 remote "$@"; exit $? ;;
