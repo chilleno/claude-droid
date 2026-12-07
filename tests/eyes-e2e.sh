@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=15
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=16
 T="$(mktemp -d -t eyes-e2e)"
 failed=0
 trap 'kill $RPID $EPID 2>/dev/null; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
@@ -74,8 +74,12 @@ if [ -n "$EARS" ] && [ -f "$RECORDING" ]; then
   until_line "^SENT_SOUND" "$T/phone.out" 30 || { echo "FAIL: the phone did not send the sound"; failed=1; }
   check "the Mac understands what the phone heard" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null | grep '^HEARD')" "HEARD Kitchen phone: $WORDS"
   until_line "^WORDS $WORDS" "$T/phone.out" 30 || { echo "FAIL: the words did not show on the phone"; failed=1; }
-  steps=18
+  steps=19
 fi
+
+# "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
+# instead of pretending.
+check "following is refused without the app and a droid" "$(mac device follow -)" "Droid Ears did not take it up"
 
 # The switch on the phone wins.
 echo "switch camera off" >&3
@@ -89,5 +93,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 18 ] && echo ' and is heard') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 19 ] && echo ' and is heard') ($steps steps over a real connection)"
 exit "$failed"

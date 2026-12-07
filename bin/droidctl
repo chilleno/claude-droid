@@ -1113,6 +1113,7 @@ droidctl — control a Droid Depot droid
   droidctl device say WHICH TEXT                            have one say it aloud
   droidctl device look WHICH [back|wide|front]              take one photo with it; prints the picture's file
   droidctl device place WHICH PLACE                         where one stands: a room, or "droid"
+  droidctl device follow WHICH [stop]                       the droid follows the person its phone sees (the phone rides on the droid)
   droidctl eyes open            the phone app in a Mac window (a pretend phone), to try it without a phone
   droidctl sessions [ID]        the Claude Code sessions running here; with an id, the last messages
   droidctl app open             open it (ears start does this once the app is installed)

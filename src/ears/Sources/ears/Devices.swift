@@ -12,13 +12,21 @@ final class Devices {
     private unowned let ears: Ears
     private var looked = Date.distantPast
     private var busy = false
+    private var following = ""
 
     init(ears: Ears) { self.ears = ears }
 
     /// Called a few times a second; looks twice a second, and only while receiving is on.
     func poll() {
-        guard ears.remote.isOn, !busy, Date().timeIntervalSince(looked) >= 0.5 else { return }
+        guard ears.remote.isOn, Date().timeIntervalSince(looked) >= 0.5 else { return }
         looked = Date()
+        // "Follow me": asked for with droidctl, steered by the core with the droid this app holds.
+        let host = ears.droid.host
+        DispatchQueue.global().async { [weak self] in
+            let state = host.followSync()
+            DispatchQueue.main.async { if let self, state != self.following { self.following = state; if !state.isEmpty { print("DEVICE: follow \(state)") } } }
+        }
+        guard !busy else { return }
         let said = devicesSaid()
         guard !said.isEmpty else { return }
         busy = true

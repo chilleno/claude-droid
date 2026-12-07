@@ -924,6 +924,8 @@ pub struct DroidHost {
     port: u16,
     runtime: tokio::runtime::Runtime,
     running: Arc<Mutex<Option<Running>>>,
+    /// Following a person with the phone on the droid: the device's key, and the run.
+    following: Mutex<Option<(String, crate::droid::follow::Following)>>,
 }
 
 #[uniffi::export]
@@ -932,7 +934,7 @@ impl DroidHost {
     pub fn new(port: u16) -> Arc<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("droid").enable_all().build()
             .expect("the droid service needs its threads");
-        Arc::new(Self { port, runtime, running: Arc::new(Mutex::new(None)) })
+        Arc::new(Self { port, runtime, running: Arc::new(Mutex::new(None)), following: Mutex::new(None) })
     }
 
     /// Start the service. `data_dir` holds macros.json and server.log.
@@ -992,6 +994,35 @@ impl DroidHost {
             Some(status) => status_here(&status),
             None => status_elsewhere(ask_running_server(self.port, "/status")),
         }
+    }
+
+    /// Called by the app twice a second: start following with the device it was asked of
+    /// (`droidctl device follow`), and clear up when it is over. Answers how it stands:
+    /// "", "following", or "ended: why".
+    pub fn follow_sync(&self) -> String {
+        use crate::droid::follow;
+        let home = remote_home();
+        let mut current = self.following.lock().unwrap();
+        if current.as_ref().is_some_and(|(key, run)| run.over() || !follow::wanted(&home, key)) {
+            if let Some((_, run)) = current.take() { run.stop() }
+        }
+        if current.is_none() {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+            if let Some(device) = crate::remote::devices::list(&home, now).into_iter().find(|d| d.here && follow::wanted(&home, &d.key)) {
+                let service = self.running.lock().unwrap().as_ref().map(|r| r.service.clone());
+                match service {
+                    Some(service) if service.status().connected => {
+                        let speed = crate::settings::Settings::new(home.join("config")).get_or("follow_speed", "90").parse().unwrap_or(90);
+                        *current = Some((device.key.clone(), follow::start(service, home.clone(), device.key, speed)));
+                    }
+                    _ => {
+                        follow::want(&home, &device.key, false);
+                        follow::tell(&home, &device.key, "ended: no droid is connected to Droid Ears");
+                    }
+                }
+            }
+        }
+        current.as_ref().map(|(_, run)| run.state()).unwrap_or_default()
     }
 
     /// Play the reaction for an event ("listening", "heard", "unheard"), whoever serves.

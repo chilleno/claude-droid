@@ -1111,6 +1111,13 @@ public protocol DroidHostProtocol: AnyObject, Sendable {
     func drive(direction: String)  -> String
     
     /**
+     * Called by the app twice a second: start following with the device it was asked of
+     * (`droidctl device follow`), and clear up when it is over. Answers how it stands:
+     * "", "following", or "ended: why".
+     */
+    func followSync()  -> String
+    
+    /**
      * Stop all motors and any macro.
      */
     func halt()  -> String
@@ -1305,6 +1312,20 @@ open func drive(direction: String) -> String  {
     uniffi_droid_core_fn_method_droidhost_drive(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(direction),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Called by the app twice a second: start following with the device it was asked of
+     * (`droidctl device follow`), and clear up when it is over. Answers how it stands:
+     * "", "following", or "ended: why".
+     */
+open func followSync() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_droidhost_follow_sync(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -8356,6 +8377,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_droidhost_drive() != 22486) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_droidhost_follow_sync() != 21538) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_droidhost_halt() != 6688) {

@@ -173,7 +173,7 @@ fn device(args: &[String]) {
     let argument = |index: usize| args.get(index).map(String::as_str).unwrap_or("");
     let which = |index: usize| match argument(index) { "-" => "", other => other };
     let usage = || {
-        println!("usage: droidctl device list\n       droidctl device show WHICH TEXT [--title TITLE] [--seconds N]\n       droidctl device say WHICH TEXT\n       droidctl device look WHICH [back|wide|front]\n       droidctl device place WHICH PLACE");
+        println!("usage: droidctl device list\n       droidctl device show WHICH TEXT [--title TITLE] [--seconds N]\n       droidctl device say WHICH TEXT\n       droidctl device look WHICH [back|wide|front]\n       droidctl device place WHICH PLACE\n       droidctl device follow WHICH [stop]");
         std::process::exit(64);
     };
     let home = home();
@@ -221,6 +221,37 @@ fn device(args: &[String]) {
                 // The picture is for the one who asked: read it, then remove it.
                 Ok(file) => println!("PHOTO: {}\nRead that file to see it, then delete it: photos are not kept.", file.display()),
                 Err(why) => failed(why),
+            }
+        }
+        // The droid follows the person its phone sees. Droid Ears does the steering; here it
+        // is only asked for, and what came of it is told.
+        "follow" => {
+            use droid_core::droid::follow;
+            let stop = matches!(argument(2), "stop" | "off");
+            let device = match devices::find(&home, which(1), now) { Ok(device) => device, Err(why) => failed(why) };
+            let wait = |done: &dyn Fn(&str) -> bool| {
+                for _ in 0..50 {
+                    let state = follow::told(&home, &device.key);
+                    if done(&state) { return state }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                String::new()
+            };
+            if stop {
+                follow::want(&home, &device.key, false);
+                let state = wait(&|s| !s.starts_with("following"));
+                println!("STOPPED: {}", if state.is_empty() { "it was not following".into() } else { state });
+                return;
+            }
+            if !device.state.camera { failed("The camera is switched off on the device.".into()) }
+            if !device.state.front { failed("The device's app is not in front: its camera cannot be used.".into()) }
+            if !device.look { failed("Photos from this device are switched off on the Mac, and following needs its camera.".into()) }
+            follow::tell(&home, &device.key, "");
+            follow::want(&home, &device.key, true);
+            match wait(&|s| !s.is_empty()).as_str() {
+                "following" => println!("FOLLOWING: the droid follows the person {} sees. It stops by itself when it loses them, tips, or hears nothing from the phone; `droidctl device follow {} stop` stops it.", device.name, if which(1).is_empty() { "-" } else { which(1) }),
+                "" => { follow::want(&home, &device.key, false); failed("Droid Ears did not take it up (is it running, with the droid connected to it?).".into()) }
+                ended => failed(format!("It did not start: {}.", ended.trim_start_matches("ended: "))),
             }
         }
         "place" => {

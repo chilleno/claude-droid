@@ -399,6 +399,11 @@ RustBuffer uniffi_droid_core_fn_method_droidhost_describe_macro(uint64_t ptr, Ru
 RustBuffer uniffi_droid_core_fn_method_droidhost_drive(uint64_t ptr, RustBuffer direction, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DROIDHOST_FOLLOW_SYNC
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DROIDHOST_FOLLOW_SYNC
+RustBuffer uniffi_droid_core_fn_method_droidhost_follow_sync(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DROIDHOST_HALT
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DROIDHOST_HALT
 RustBuffer uniffi_droid_core_fn_method_droidhost_halt(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1765,6 +1770,12 @@ uint16_t uniffi_droid_core_checksum_method_droidhost_describe_macro(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DROIDHOST_DRIVE
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DROIDHOST_DRIVE
 uint16_t uniffi_droid_core_checksum_method_droidhost_drive(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DROIDHOST_FOLLOW_SYNC
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DROIDHOST_FOLLOW_SYNC
+uint16_t uniffi_droid_core_checksum_method_droidhost_follow_sync(void
     
 );
 #endif
