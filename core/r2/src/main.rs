@@ -202,10 +202,15 @@ fn main() {
     if verb == "remote" && args.get(1).map(String::as_str) == Some("receive") {
         return device::receive(args.get(2).and_then(|p| p.parse().ok()).unwrap_or(pair_net::PORT));
     }
-    // Claude's hooks, single reactions, mute and config are the relay's; this program has
-    // a droid and hands it in as one more place a notice goes.
+    // The droid's part of Claude's hooks: its reactions, mute and config. This program tells
+    // the droid and nobody else; the app is told by the relay's own hook (claude-relay).
     let place = droid_place::DroidPlace { port: droid_place::port(), answer: Default::default() };
-    let droid = relay_cli::Droid { place: &place, server_up: &droid_place::server_up };
+    let droid = relay_cli::Droid { place: &place, server_up: &droid_place::server_up, alone: true };
+    // What is the relay's is not answered here.
+    if ["ask", "channel", "remote", "sessions"].contains(&verb) {
+        println!("That is claude-relay's: claude-relay {}", args.join(" "));
+        std::process::exit(64);
+    }
     if relay_cli::run(&args, Some(&droid)) { return }
     if !["scan", "connect", "drive", "do", "serve"].contains(&verb) {
         println!("usage: r2 scan [seconds] | r2 connect [bank] [track] | r2 drive [speed 0-255] | r2 serve [port] | r2 do <step>...");

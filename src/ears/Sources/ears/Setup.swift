@@ -265,7 +265,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
 
                 The button adds the claude-droid plugin to Claude Code. It comes from inside this app; nothing is downloaded.
                 """
-            if ClaudeCode.bundledPlugin == nil {
+            if EarsPlugins.relayFolder == nil {
                 view.status = "This build carries no plugin. Install Droid Ears from its disk image to use this step."
             } else if linking {
                 view.status = "Adding the plugin to Claude Code…"
@@ -319,7 +319,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
         let chosen = settings.get(key: "claude_program"), added = settings.get(key: "claude_profiles")
         DispatchQueue.global().async { [weak self] in
             let program = ClaudeCode.program(chosen: chosen)
-            let found = ClaudeCode.profiles(added: added).map { (profile: $0, link: ClaudeCode.look(program: program, profile: $0.id, plugin: earsPlugin)) }
+            let found = ClaudeCode.profiles(added: added).map { (profile: $0, link: EarsPlugins.look(program: program, profile: $0.id)) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.links = found
@@ -330,7 +330,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
 
     /// Add the plugin to every profile that does not have it yet.
     private func addPlugin() {
-        guard !linking, let plugin = ClaudeCode.bundledPlugin, let links else { return }
+        guard !linking, EarsPlugins.relayFolder != nil, let links else { return }
         linking = true
         linkError = ""
         render()
@@ -339,7 +339,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
             let program = ClaudeCode.program(chosen: chosen)
             var after = links, problems: [String] = []
             for (index, item) in links.enumerated() where item.link == .missing || item.link == .old {
-                let problem = ClaudeCode.connect(program: program, profile: item.profile.id, folder: plugin, plugin: earsPlugin)
+                let problem = EarsPlugins.connect(program: program, profile: item.profile.id)
                 if problem.isEmpty { after[index].link = .installed } else { problems.append("\(item.profile.name): \(problem)") }
             }
             DispatchQueue.main.async {

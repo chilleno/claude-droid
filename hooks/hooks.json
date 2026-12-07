@@ -1,5 +1,5 @@
 {
-  "description": "Droid reactions: the droid greets a session, looks busy while Claude works, reacts to errors, sub-agents and compaction, and tells the user when Claude finishes or needs them. Hooks run in the background and do nothing when the droid server is not running. With Droid Ears running and another app in front, Claude's questions and permission requests can be answered at the top of the screen; those two hooks wait for the answer.",
+  "description": "The droid's reactions: it greets a session, looks busy while Claude works, reacts to errors, sub-agents and compaction, and tells the user when Claude finishes or needs them. Hooks run in the background and do nothing unless the user switched the droid on and its server runs. Claude's questions and notices for the screen are another plugin's (claude-relay).",
   "hooks": {
     "SessionStart": [
       {
@@ -52,16 +52,6 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/droidctl hook question",
             "async": true
-          }
-        ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/droidctl ask question",
-            "timeout": 43200
           }
         ]
       }
@@ -151,17 +141,6 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/droidctl hook notification",
             "async": true
-          }
-        ]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/droidctl ask permission",
-            "timeout": 43200
           }
         ]
       }

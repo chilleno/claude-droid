@@ -121,8 +121,55 @@ final class Updates {
     }
 }
 
-// MARK: this app's plugin
+// MARK: this app's plugins
 
-/// The plugin Droid Ears adds to Claude Code, and the one it had before the project was
-/// renamed.
-let earsPlugin = ClaudePlugin(id: "claude-droid@claude-droid", replaces: [(id: "droid-depot@droid-depot", marketplace: "droid-depot")])
+/// What Droid Ears keeps in Claude Code. Two plugins, each with one job:
+/// - the relay: Claude's questions, permissions and notices handed to this app. Always.
+/// - the droid's: its reactions and how Claude drives it. Only while the user has the droid
+///   switched on (Settings › Droid); with it off, the plugin is taken out again.
+/// Before 0.15 there was one plugin for everything, under the droid's name.
+enum EarsPlugins {
+    static let relay = ClaudePlugin(id: "claude-relay@claude-relay", replaces: [(id: "droid-depot@droid-depot", marketplace: "droid-depot")])
+    static let droid = ClaudePlugin(id: "claude-droid@claude-droid")
+    static var relayFolder: String? { ClaudeCode.bundled("plugin-relay") }
+    static var droidFolder: String? { ClaudeCode.bundled("plugin") }
+    static var droidOn: Bool { SettingsFile(path: dataHome + "/config").get(key: "droid") == "on" }
+
+    /// How a profile stands: `installed` when it has exactly what it should, `old` when it
+    /// has something but not that (a profile from before the two plugins, or the droid
+    /// switched on or off since), `missing` when it has nothing of this app. Not for the
+    /// main thread.
+    static func look(program: String?, profile: String) -> ClaudeCode.Link {
+        let relayThere = ClaudeCode.look(program: program, profile: profile, plugin: relay)
+        if relayThere == .noClaude { return .noClaude }
+        let droidThere = ClaudeCode.look(program: program, profile: profile, plugin: droid) == .installed
+        if relayThere == .installed { return droidThere == droidOn ? .installed : .old }
+        return relayThere == .old || droidThere ? .old : .missing
+    }
+
+    /// Bring a profile to what it should have. Answers "" or what went wrong. Not for the
+    /// main thread.
+    static func connect(program: String?, profile: String) -> String {
+        guard let relayFolder else { return "This build carries no plugin. Install Droid Ears from its disk image to connect from here." }
+        let problem = ClaudeCode.connect(program: program, profile: profile, folder: relayFolder, plugin: relay)
+        guard problem.isEmpty else { return problem }
+        if droidOn, let droidFolder { return ClaudeCode.connect(program: program, profile: profile, folder: droidFolder, plugin: droid) }
+        return ClaudeCode.disconnect(program: program, profile: profile, plugin: droid)
+    }
+
+    /// Every profile that has something of this app but not what it should: put right, and
+    /// said in the log. Run when the app starts (a copy from before the two plugins has the
+    /// old one, whose questions no longer arrive) and when the droid is switched on or off.
+    /// Profiles that were never connected are left alone.
+    static func putRight() {
+        let settings = SettingsFile(path: dataHome + "/config")
+        let chosen = settings.get(key: "claude_program"), added = settings.get(key: "claude_profiles")
+        DispatchQueue.global().async {
+            let program = ClaudeCode.program(chosen: chosen)
+            for profile in ClaudeCode.profiles(added: added) where look(program: program, profile: profile.id) == .old {
+                let problem = connect(program: program, profile: profile.id)
+                print("PLUGINS: \(profile.name) \(problem.isEmpty ? "put right (relay\(droidOn ? " and droid" : ", no droid"))" : "could not be put right: \(problem)")")
+            }
+        }
+    }
+}

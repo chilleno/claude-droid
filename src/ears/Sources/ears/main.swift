@@ -365,5 +365,8 @@ default:   // run
     if appMode && !setupWanted && SettingsFile(path: dataHome + "/config").get(key: "droid") == nil {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { askAboutTheDroid(ears) }
     }
+    // A copy from before the two plugins left the old one in Claude Code; the droid may have
+    // been switched on or off since. Profiles that have something of this app are put right.
+    if appMode && !setupWanted { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { EarsPlugins.putRight() } }
     app.run()
 }

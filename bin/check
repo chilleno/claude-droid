@@ -224,6 +224,27 @@ rm -rf "$fresh"
 if [ "$answer" = START ]; then due "A1 a session start asks for a droid server though nobody has a droid (step 7)"
 else pass "A1 without a droid switched on, a session start asks for no droid server"; fi
 
+# P4: two plugins, one job each. The droid's plugin asks nothing and carries no channel (that
+# is the relay's); the relay's plugin runs nothing of the droid. And with both in Claude
+# Code, one event makes one notice for the app: the droid's hook tells the droid alone.
+found=""
+grep '"command"' "$ROOT/hooks/hooks.json" | grep -q "droidctl ask\|claude-relay" && found="$found; the droid's hooks ask or call the relay"
+grep -q "mcpServers\|channels" "$ROOT/.claude-plugin/plugin.json" && found="$found; the droid's plugin carries a channel"
+grep -rq "droidctl\|r2 \|prebuilt" "$ROOT/plugins/claude-relay/hooks" "$ROOT/plugins/claude-relay/.claude-plugin" && found="$found; the relay's plugin calls the droid"
+[ -d "$ROOT/plugins/claude-relay/skills" ] && found="$found; the relay's plugin carries a skill"
+two="$(mktemp -d -t droid-p4)"
+echo "$$" > "$two/ears.pid"; printf 'droid=on\nmac_sounds=on\n' > "$two/config"
+event='{"hook_event_name":"Stop","session_id":"p4","cwd":"/tmp"}'
+if [ -x "$HOME_DIR/build-core/release/claude-relay" ]; then
+  echo "$event" | DROID_HOME="$two" DROID_PORT=18378 "$ROOT/bin/prebuilt/r2" hook done >/dev/null 2>&1
+  echo "$event" | DROID_HOME="$two" DROID_PORT=18378 "$HOME_DIR/build-core/release/claude-relay" hook done >/dev/null 2>&1
+  lines="$(wc -l < "$two/mac-sounds.queue" 2>/dev/null | tr -d ' ')"
+  [ "${lines:-0}" = 1 ] || found="$found; one event left ${lines:-0} notices for the app, not 1"
+else found="$found; no claude-relay built to ask (run: bin/build ears)"; fi
+rm -rf "$two"
+if [ -z "$found" ]; then pass "P4 the droid's plugin and the relay's hold nothing of each other; one event, one notice for the app"
+else fail "P4${found#;}"; fi
+
 # --- R1, R2: simulated keys --------------------------------------------------------------
 pid="$(cat "$HOME_DIR/ears.pid" 2>/dev/null)"
 running=0; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && running=1

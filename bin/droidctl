@@ -275,10 +275,9 @@ droidctl — control a Droid Depot droid
                                 (which reactions: Droid Ears > Settings > Droid > On this Mac)
   droidctl api '/path?query'    any other server call, e.g. /notifies or /raw?hex=...
 
-  droidctl remote list | use NAME | forget NAME | whoami    the paired computers
-  droidctl sessions [ID]        the Claude Code sessions running here; with an id, the last messages
 
-Dictation: earsctl help.  Phones: phonectl help.  Building the apps: bin/build help (in the repository).
+Dictation: earsctl help.  Phones: phonectl help.  Claude's questions, pairing, sessions: claude-relay.
+Building the apps: bin/build help (in the repository).
 EOF
 }
 
@@ -292,15 +291,8 @@ case "$command" in
   status) cmd_status ;;
   doctor) cmd_doctor ;;
   hook) cmd_hook "$@" ;;
-  # Questions and notices to a Mac on the network: pair, list, choose, forget.
-  remote) r2 remote "$@"; exit $? ;;
-  sessions) r2 sessions "$@"; exit $? ;;
-  # A question or a permission of Claude's, to be answered in Droid Ears. What the core
-  # program prints is the answer for Claude Code, so it goes straight through.
-  ask) r2 ask "${1:-}" 2>/dev/null; exit 0 ;;
-  # This plugin's Claude Code channel: permissions shown in the terminal and at the notch at
-  # once. An MCP server on standard input and output, started by Claude Code.
-  channel) r2 channel 2>/dev/null; exit 0 ;;
+  # Claude's questions, the channel, pairing and sessions are the relay's.
+  ask|channel|remote|sessions) echo "That is claude-relay's now: claude-relay $command $*"; exit 64 ;;
   mute|unmute) cmd_mute "$command" "$@" ;;
   config) cmd_config "$@" ;;
   macro) cmd_macro "$@" ;;

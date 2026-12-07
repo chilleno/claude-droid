@@ -140,9 +140,12 @@ public enum ClaudeCode {
 
     /// The plugin that rides inside the app: the same files `claude plugin marketplace add`
     /// takes from a folder. Nil when this is not the app (a build run from a terminal).
-    public static var bundledPlugin: String? {
+    public static var bundledPlugin: String? { bundled("plugin") }
+
+    /// A plugin folder inside the app, by its name there.
+    public static func bundled(_ name: String) -> String? {
         guard let resources = Bundle.main.resourcePath else { return nil }
-        let folder = resources + "/plugin"
+        let folder = resources + "/" + name
         return FileManager.default.fileExists(atPath: folder + "/.claude-plugin/plugin.json") ? folder : nil
     }
 
@@ -200,6 +203,18 @@ public enum ClaudeCode {
         // Both may be there after a half-done swap: the old one still has to go.
         if plugin.replaces.contains(where: { out.contains($0.id) }) { return .old }
         return out.contains(plugin.id) ? .installed : .missing
+    }
+
+    /// Take the plugin out of this profile, with the marketplace it came from. Answers ""
+    /// when it is gone (or was not there), else what went wrong. Not for the main thread.
+    public static func disconnect(program: String?, profile: String, plugin: ClaudePlugin) -> String {
+        guard let program else { return "Claude Code was not found." }
+        let path = shellPath(), extra = environment(profile)
+        let (out, code) = run(program, ["plugin", "uninstall", plugin.id], path: path, seconds: 60, extra: extra)
+        let marketplace = plugin.id.split(separator: "@").last.map(String.init) ?? ""
+        let (_, market) = run(program, ["plugin", "marketplace", "remove", marketplace], path: path, seconds: 60, extra: extra)
+        print("claude \(profile): \(plugin.id) removed → \(code), its marketplace removed → \(market)")
+        return look(program: program, profile: profile, plugin: plugin) == .installed ? tidy(out) : ""
     }
 
     /// Add the plugin to this profile, from the folder inside the app. Answers "" when it

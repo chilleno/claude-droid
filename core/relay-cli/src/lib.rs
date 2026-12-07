@@ -26,6 +26,9 @@ pub fn settings() -> Settings { Settings::new(home().join("config")) }
 pub struct Droid<'a> {
     pub place: &'a dyn NoticePlace,
     pub server_up: &'a dyn Fn() -> bool,
+    /// This run is the droid's own hook: it tells the droid and nobody else. The app on
+    /// this computer is told by the relay's hook, which runs beside it.
+    pub alone: bool,
 }
 
 /// Which session a hook belongs to: from what Claude Code gave the hook, and the session's
@@ -83,7 +86,7 @@ fn send(actions: Vec<Action>, session: &SessionInfo, droid: Option<&Droid>) {
     // The droid is a place only where there is one, and the user said so.
     let mut places: Vec<&dyn NoticePlace> = vec![];
     if let Some(droid) = droid.filter(|_| Switches::read(&settings()).droid) { places.push(droid.place) }
-    places.push(&app);
+    if !droid.is_some_and(|d| d.alone) { places.push(&app); }
     let places = places.as_slice();
     for action in actions {
         match action {
@@ -122,7 +125,8 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
             let actions = decide(&hook, &switches);
             let session = if actions.iter().any(|a| matches!(a, Action::Notify(_))) { session_of(input.as_ref()) } else { SessionInfo::default() };
             send(actions, &session, droid);
-            settle_relayed(name, input.as_ref());
+            // Clearing questions the terminal settled is the relay's work, not the droid's.
+            if !droid.is_some_and(|d| d.alone) { settle_relayed(name, input.as_ref()); }
         }
         // r2 event NAME          play a reaction, unless reactions are off or it is muted
         "event" => send(switches.event(argument(1)), &SessionInfo::default(), droid),

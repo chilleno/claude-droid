@@ -762,7 +762,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                 self?.model.claudeLooking = false
             }
             for profile in list {
-                let link = ClaudeCode.look(program: program, profile: profile.id, plugin: earsPlugin)
+                let link = EarsPlugins.look(program: program, profile: profile.id)
                 DispatchQueue.main.async {
                     guard let self, let index = self.model.profiles.firstIndex(where: { $0.id == profile.id }) else { return }
                     self.model.profiles[index].link = link
@@ -773,15 +773,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     private func connect(_ folder: String) {
         guard let index = model.profiles.firstIndex(where: { $0.id == folder }), !model.profiles[index].busy else { return }
-        guard let plugin = ClaudeCode.bundledPlugin else {
-            model.profiles[index].problem = "This build carries no plugin. Install Droid Ears from its disk image to connect from here."
-            return
-        }
         model.profiles[index].busy = true
         model.profiles[index].problem = ""
         let chosen = file.get(key: "claude_program")
         DispatchQueue.global().async { [weak self] in
-            let problem = ClaudeCode.connect(program: ClaudeCode.program(chosen: chosen), profile: folder, folder: plugin, plugin: earsPlugin)
+            let problem = EarsPlugins.connect(program: ClaudeCode.program(chosen: chosen), profile: folder)
             DispatchQueue.main.async {
                 guard let self, let index = self.model.profiles.firstIndex(where: { $0.id == folder }) else { return }
                 self.model.profiles[index].busy = false
@@ -879,6 +875,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             _ = file.set(key: key, value: value)
             // No droid: its service stops and lets go of Bluetooth.
             if value != "on" { ears.droid.stop() }
+            // The droid's plugin goes into Claude Code with the droid, and out with it.
+            EarsPlugins.putRight()
         default: _ = file.set(key: key, value: value)
         }
     }

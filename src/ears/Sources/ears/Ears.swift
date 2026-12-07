@@ -41,7 +41,9 @@ final class Ears {
     /// the microphone would hear it.
     lazy var macReactions: MacReactions = {
         let reactions = MacReactions(dataHome: dataHome)
-        reactions.maySound = { [unowned self] in phase == .idle }
+        // The Mac's own sound is for when no droid makes one: with the droid switched on and
+        // linked to this app, it reacts itself (its own hook tells it).
+        reactions.maySound = { [unowned self] in phase == .idle && !(EarsPlugins.droidOn && droid.state == "connected") }
         reactions.mayLook = { [unowned self] in !asks.isShowing }
         return reactions
     }()

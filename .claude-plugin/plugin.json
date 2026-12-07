@@ -2,14 +2,16 @@
   "name": "claude-droid",
   "version": "0.14.0",
   "license": "MIT",
-  "author": { "name": "Antonio González" },
-  "repository": "https://github.com/chilleno/claude-droid",
-  "description": "A Mac toolkit for Claude Code: questions and permissions answered at the notch, notices when Claude finishes or needs you, dictation into Claude, and a Disney Droid Depot droid as an optional desk companion.",
-  "keywords": ["droid", "robot", "bluetooth", "notifications", "macos"],
-  "mcpServers": {
-    "notch": { "command": "${CLAUDE_PLUGIN_ROOT}/bin/droidctl", "args": ["channel"] }
+  "author": {
+    "name": "Antonio González"
   },
-  "channels": [
-    { "server": "notch", "displayName": "Droid Ears notch" }
+  "repository": "https://github.com/chilleno/claude-droid",
+  "description": "A Disney Droid Depot droid as a desk companion for Claude Code: it reacts when Claude works, finishes or needs you, and Claude can drive it, play its sounds and run macros. The droid only; questions and notices on the screen are the claude-relay plugin.",
+  "keywords": [
+    "droid",
+    "robot",
+    "bluetooth",
+    "notifications",
+    "macos"
   ]
 }
