@@ -1,7 +1,7 @@
 //! The Rust helpers must answer exactly what the Swift ones answered before the move.
 //! tests/data/text-vectors.json was written by running the Swift functions of version 0.8.4.
-use droid_core::cut::quietest_point;
-use droid_core::text::{edit_distance, name_length, normalize, starts_with_name, without_name, Replacements};
+use ears_core::cut::quietest_point;
+use ears_core::text::{edit_distance, name_length, normalize, starts_with_name, without_name, Replacements};
 use serde_json::Value;
 
 fn vectors() -> Value {

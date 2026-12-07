@@ -12,6 +12,9 @@ name = "droid_core"
 crate-type = ["lib", "staticlib", "cdylib"]
 
 [dependencies]
+relay-core = { path = "../relay-core" }
+ears-core = { path = "../ears-core" }
+update-check = { path = "../update-check" }
 uniffi = "0.33"
 caseless = "0.2"
 regex = "1"

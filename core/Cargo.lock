@@ -498,16 +498,30 @@ dependencies = [
  "blake2",
  "btleplug",
  "caseless",
+ "ears-core",
  "fastrand",
  "futures",
  "regex",
+ "relay-core",
  "serde",
  "serde_json",
  "snow",
  "tokio",
  "unicode-normalization",
  "uniffi",
+ "update-check",
  "uuid",
+]
+
+[[package]]
+name = "ears-core"
+version = "0.14.0"
+dependencies = [
+ "caseless",
+ "regex",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -1072,6 +1086,14 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "relay-core"
+version = "0.14.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "rustc-hash"
@@ -1683,6 +1705,10 @@ dependencies = [
  "crypto-common",
  "subtle",
 ]
+
+[[package]]
+name = "update-check"
+version = "0.14.0"
 
 [[package]]
 name = "uuid"

@@ -1,7 +1,7 @@
 //! The recording machine, driven by events: every behaviour of the ears that does not need a
 //! microphone or a keyboard. The R-numbers are the checks in docs/rebuild/REBUILD-ORDER.md.
-use droid_core::ears::machine::*;
-use droid_core::text::Replacements;
+use ears_core::machine::*;
+use ears_core::text::Replacements;
 
 const CHUNK: usize = 2048; // what the microphone tap delivers: 0.128 s
 

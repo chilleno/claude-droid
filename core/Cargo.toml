@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["droid-core", "r2", "uniffi-bindgen"]
+members = ["relay-core", "ears-core", "update-check", "droid-core", "r2", "uniffi-bindgen"]
 
 [workspace.package]
 version = "0.14.0"

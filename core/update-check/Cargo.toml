@@ -1,0 +1,6 @@
+[package]
+name = "update-check"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "Whether a newer version of an app is out: when to ask, and what the answer means. It asks nothing itself."

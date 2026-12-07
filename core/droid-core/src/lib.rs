@@ -2,23 +2,9 @@
 //! macOS object. The Swift shell reports what happened and carries out what the core asks.
 //! See docs/rebuild/REBUILD-BOUNDARY.md.
 
-pub mod asks;
-pub mod cut;
 pub mod droid;
-pub mod ears;
 pub mod ffi;
-pub mod history;
-pub mod hooks;
-pub mod notices;
-pub mod prompts;
-pub mod session;
-pub mod sessions;
 pub mod remote;
-pub mod relay;
-pub mod settings;
-pub mod text;
-pub mod typing;
-pub mod updates;
 
 uniffi::setup_scaffolding!();
 
@@ -29,3 +15,11 @@ mod tests {
         assert!(super::ffi::core_version().starts_with("droid-core "));
     }
 }
+
+// Claude's questions, permissions and notices are a crate of their own (`relay-core`).
+// Named here as before, until what uses them names that crate itself (docs/SPLIT-PLAN.md).
+pub use relay_core::{asks, hooks, notices, prompts, relay, session, sessions, settings, typing};
+// Dictation and the update check likewise (`ears-core`, `update-check`).
+pub use ears_core::{cut, history, text};
+pub mod ears { pub use ears_core::machine; }
+pub use update_check as updates;

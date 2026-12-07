@@ -1,0 +1,19 @@
+//! Claude's questions, permissions and notices, between Claude Code and an app.
+//!
+//! Claude Code can run a command when something happens (a hook); it cannot talk to an
+//! app. This crate is what such a command and the app share: the question left in a folder
+//! and its answer (`asks`), the session it came from (`session`, `sessions`), a notice and
+//! the places it goes (`notices`), and what a hook decides (`hooks`).
+//!
+//! It knows nothing of the droid, of dictation, or of the network: those are other crates,
+//! and none of them is needed to use this one.
+
+pub mod asks;
+pub mod hooks;
+pub mod notices;
+pub mod prompts;
+pub mod relay;
+pub mod session;
+pub mod sessions;
+pub mod settings;
+pub mod typing;
