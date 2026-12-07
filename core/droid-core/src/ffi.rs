@@ -524,8 +524,9 @@ impl DeviceLink {
         peers.save().is_ok()
     }
 
-    /// The Mac was found again on the network at another address.
-    pub fn found_at(&self, host: String, port: u16) -> bool { crate::remote::device::set_address(&self.home, &host, port) }
+    /// A Mac of the paired one's name was seen on the network there: used when the kept
+    /// address does not answer, and kept once that Mac proved to be the paired one.
+    pub fn seen_at(&self, host: String, port: u16) { self.link.seen_at(&host, port) }
 
     pub fn there(&self) -> bool { self.link.there() }
 

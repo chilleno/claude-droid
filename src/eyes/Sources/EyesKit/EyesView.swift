@@ -1,0 +1,282 @@
+import DroidCore
+import SwiftUI
+
+// MARK: the screens
+//
+// A phone on a stand is read from across a room: few things, large, on black. One thing at
+// a time has the screen, the most pressing first: a photo being taken, a question, text
+// Claude shows, the words being heard, and otherwise the time.
+
+enum Look {
+    static let ground = Color.black
+    static let card = Color(white: 0.12)
+    static let quiet = Color(white: 0.62)
+    static let accent = Color(red: 0.85, green: 0.47, blue: 0.34)
+    static let good = Color(red: 0.30, green: 0.78, blue: 0.47)
+    static let bad = Color(red: 0.93, green: 0.36, blue: 0.33)
+}
+
+public struct EyesView: View {
+    @Bindable var model: EyesModel
+    public init(model: EyesModel) { self.model = model }
+
+    public var body: some View {
+        ZStack {
+            Look.ground.ignoresSafeArea()
+            if model.mac == nil { PairView(model: model) } else { paired }
+            if model.looking { LookingSign() }
+        }
+        .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
+        .sheet(isPresented: $model.settingsOpen) { DeviceSettings(model: model) }
+    }
+
+    private var paired: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Circle().fill(model.there ? Look.good : Look.bad).frame(width: 10, height: 10)
+                Text(model.there ? (model.mac ?? "") : "Looking for \(model.mac ?? "the Mac")…").font(.headline)
+                if model.following { Text("Following").font(.headline).padding(.horizontal, 10).padding(.vertical, 3).background(Look.accent, in: Capsule()) }
+                Spacer()
+                Button { model.settingsOpen = true } label: { Image(systemName: "gearshape").font(.title3) }
+                    .buttonStyle(.plain).foregroundStyle(Look.quiet).accessibilityLabel(Text("Settings"))
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            if !model.there, !model.note.isEmpty {
+                Text(model.note).font(.callout).foregroundStyle(Look.quiet).padding(.horizontal, 20).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Spacer(minLength: 0)
+            Group {
+                if let ask = model.asks.first { AskCard(ask: ask, more: model.asks.count - 1, answer: model.onAnswer, draft: model.draft).id(ask.id) }
+                else if model.listening || !model.words.isEmpty { heard }
+                else if let shown = model.shown { ShownCard(shown: shown, dismiss: model.onDismissShown) }
+                else { Idle(model: model) }
+            }
+            .padding(20)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var heard: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "waveform").font(.system(size: 54)).foregroundStyle(model.listening ? Look.accent : Look.quiet)
+                .symbolEffect(.variableColor.iterative, isActive: model.listening)
+            Text(model.words.isEmpty ? "Listening…" : model.words).font(.title2).multilineTextAlignment(.center)
+        }
+    }
+}
+
+/// The time, and how to be heard.
+struct Idle: View {
+    let model: EyesModel
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 20)) { moment in
+            VStack(spacing: 10) {
+                Text(model.pretendTime ?? moment.date, format: .dateTime.hour().minute()).font(.system(size: 96, weight: .thin)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.3)
+                if model.speaking { Label("Speaking", systemImage: "speaker.wave.2.fill").foregroundStyle(Look.accent) }
+                else if model.there, model.microphoneOn { Text("Say the name to talk to Claude").foregroundStyle(Look.quiet) }
+                else if model.there { Text("The microphone is off").foregroundStyle(Look.quiet) }
+            }
+        }
+    }
+}
+
+/// Text Claude shows.
+struct ShownCard: View {
+    let shown: ShownText
+    let dismiss: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !shown.title.isEmpty { Text(shown.title).font(.title.weight(.bold)) }
+            ScrollView { Text(Words.format(shown.text)).font(.title3).frame(maxWidth: .infinity, alignment: .leading) }
+            Button("OK", action: dismiss).buttonStyle(Big(colour: Look.card))
+        }
+        .padding(22).frame(maxWidth: 640).background(Look.card, in: RoundedRectangle(cornerRadius: 22))
+    }
+}
+
+/// The sign that the camera is being used. It cannot be missed, and nothing hides it.
+struct LookingSign: View {
+    var body: some View {
+        ZStack {
+            Look.accent.ignoresSafeArea()
+            VStack(spacing: 16) {
+                Image(systemName: "camera.fill").font(.system(size: 84))
+                Text("Claude is looking").font(.largeTitle.weight(.bold))
+                Text("One photo, because it was asked for. It is not kept.").font(.title3)
+            }
+            .multilineTextAlignment(.center).padding(30)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A button to be hit from an arm's length.
+struct Big: ButtonStyle {
+    var colour: Color
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.title3.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 16)
+            .background(colour.opacity(configuration.isPressed ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.14)))
+    }
+}
+
+/// A question or a permission of Claude's, answered here as at the Mac.
+struct AskCard: View {
+    let ask: AskItem
+    /// How many more wait behind this one.
+    let more: Int
+    let answer: (AskItem, AskReply) -> Void
+    @Bindable var draft: AskDraft
+    private var at: Int { draft.at }
+    private var picked: Set<String> { draft.picked }
+    private var own: String { draft.own }
+
+    private var from: String {
+        let title = ask.session.title.isEmpty ? ask.place : ask.session.title
+        return more > 0 ? "\(title) · \(more) more waiting" : title
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(from).font(.callout).foregroundStyle(Look.quiet).lineLimit(1)
+            if ask.kind == .permission { permission } else if at < ask.questions.count { question(ask.questions[at]) }
+        }
+        .padding(22).frame(maxWidth: 640).background(Look.card, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private var permission: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Allow \(ask.tool)?").font(.title.weight(.bold))
+            ScrollView { Text(ask.detail).font(.system(.body, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading) }
+                .frame(maxHeight: 220)
+            HStack(spacing: 12) {
+                Button("Deny") { answer(ask, .deny) }.buttonStyle(Big(colour: Look.bad.opacity(0.55)))
+                Button("Allow") { answer(ask, .allow) }.buttonStyle(Big(colour: Look.good.opacity(0.7)))
+            }
+        }
+    }
+
+    @ViewBuilder private func question(_ q: AskQuestion) -> some View {
+        if ask.questions.count > 1 { Text("\(at + 1) of \(ask.questions.count)").font(.callout).foregroundStyle(Look.quiet) }
+        Text(q.question).font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+        ScrollView {
+            VStack(spacing: 10) {
+                ForEach(q.options, id: \.label) { option in
+                    Button {
+                        if q.multi { if picked.contains(option.label) { draft.picked.remove(option.label) } else { draft.picked.insert(option.label) } }
+                        else { give(q, option.label) }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                if q.multi { Image(systemName: picked.contains(option.label) ? "checkmark.square.fill" : "square") }
+                                Text(option.label)
+                            }
+                            if !option.description.isEmpty {
+                                Text(option.description).font(.callout.weight(.regular)).foregroundStyle(Look.quiet).multilineTextAlignment(.leading)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
+                    }
+                    .buttonStyle(Big(colour: Color(white: 0.2)))
+                }
+                HStack(spacing: 10) {
+                    TextField("Something else…", text: $draft.own).textFieldStyle(.plain).font(.title3).padding(12)
+                        .background(Color(white: 0.2), in: RoundedRectangle(cornerRadius: 12))
+                        .onSubmit { send(q) }
+                    if q.multi || !own.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Button("Send") { send(q) }.buttonStyle(Big(colour: Look.accent)).frame(width: 110)
+                            .disabled(picked.isEmpty && own.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Several choices of one question are joined with ", ", own words last.
+    private func send(_ q: AskQuestion) {
+        let typed = own.trimmingCharacters(in: .whitespaces)
+        var parts = q.options.map(\.label).filter { picked.contains($0) }
+        if !typed.isEmpty { parts.append(typed) }
+        guard !parts.isEmpty else { return }
+        give(q, parts.joined(separator: ", "))
+    }
+
+    private func give(_ q: AskQuestion, _ text: String) {
+        draft.answers[q.question] = text
+        draft.picked = []; draft.own = ""
+        if at + 1 < ask.questions.count { draft.at += 1 } else { answer(ask, .answers(answers: draft.answers)) }
+    }
+}
+
+/// Pairing: which Mac, and the code it shows.
+struct PairView: View {
+    @Bindable var model: EyesModel
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Droid Eyes").font(.largeTitle.weight(.bold))
+                Text("A screen, a voice, ears and eyes for Claude on your Mac. On the Mac, in Droid Ears: Settings › Notifications › Other computers › Show a code.")
+                    .foregroundStyle(Look.quiet)
+                ForEach(model.found) { mac in
+                    Button { model.chosen = mac.id } label: {
+                        HStack { Image(systemName: model.chosen == mac.id ? "largecircle.fill.circle" : "circle"); Text(mac.name); Spacer() }.padding(.horizontal, 14)
+                    }.buttonStyle(Big(colour: Look.card))
+                }
+                if model.found.isEmpty { Text("Looking for a Mac with Droid Ears on this network…").foregroundStyle(Look.quiet) }
+                Button { model.chosen = "typed" } label: {
+                    HStack { Image(systemName: model.chosen == "typed" ? "largecircle.fill.circle" : "circle"); Text("Another address"); Spacer() }.padding(.horizontal, 14)
+                }.buttonStyle(Big(colour: Look.card))
+                if model.chosen == "typed" {
+                    TextField("mac.local or 192.168.1.20", text: $model.typedAddress).textFieldStyle(.plain).font(.title3).padding(12)
+                        .background(Look.card, in: RoundedRectangle(cornerRadius: 12)).autocorrectionDisabled()
+                }
+                TextField("Code", text: $model.code).textFieldStyle(.plain).font(.system(.largeTitle, design: .monospaced)).padding(12)
+                    .background(Look.card, in: RoundedRectangle(cornerRadius: 12))
+                    #if os(iOS)
+                    .keyboardType(.numberPad)
+                    #endif
+                Button(model.pairing ? "Pairing…" : "Pair") { model.onPair() }.buttonStyle(Big(colour: Look.accent))
+                    .disabled(model.pairing || model.chosen == nil || model.code.filter(\.isNumber).count != 6)
+                if !model.pairNote.isEmpty { Text(model.pairNote).foregroundStyle(Look.bad) }
+                Text("This device’s key: \(model.fingerprint)").font(.footnote).foregroundStyle(Look.quiet)
+            }
+            .padding(24).frame(maxWidth: 560)
+        }
+    }
+}
+
+/// The switches on the phone itself. Off here wins over anything the Mac asks.
+struct DeviceSettings: View {
+    @Bindable var model: EyesModel
+    var body: some View {
+        Form {
+            Section {
+                TextField("Name", text: $model.name).onSubmit { model.onSwitches() }
+            } header: { Text("This device") } footer: { Text("The Mac shows this name. Its place (kitchen, droid…) is set on the Mac.") }
+            Section {
+                Toggle("Camera", isOn: Binding(get: { model.cameraOn }, set: { model.cameraOn = $0; model.onSwitches() }))
+                Toggle("Microphone", isOn: Binding(get: { model.microphoneOn }, set: { model.microphoneOn = $0; model.onSwitches() }))
+                Toggle("Messages and questions", isOn: Binding(get: { model.messagesOn }, set: { model.messagesOn = $0; model.onSwitches() }))
+            } header: { Text("What Claude may use") } footer: {
+                Text("A photo is taken only when asked for, one at a time, and this screen says so while it is taken. Photos and sound are not kept. Until the name is said, no sound leaves this device. Everything goes to your Mac only, encrypted, on your own network.")
+            }
+            Section {
+                LabeledContent("Paired with", value: model.mac ?? "—")
+                LabeledContent("This device’s key", value: model.fingerprint)
+                Button("Forget this Mac", role: .destructive) { model.onUnpair(); model.settingsOpen = false }
+            }
+            Section { Button("Done") { model.onSwitches(); model.settingsOpen = false } }
+        }
+        .formStyle(.grouped)
+        .frame(minWidth: 380, minHeight: 520)
+    }
+}
+
+/// Claude writes Markdown: bold, italics and code are shown as such, not as signs.
+enum Words {
+    static func format(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
+}

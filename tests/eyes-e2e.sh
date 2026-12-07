@@ -1,0 +1,79 @@
+#!/bin/bash
+# The whole path between a Mac and a phone, for real, on this computer: a receiver in a
+# folder of its own (not the user's), the pretend phone without a window paired with it,
+# and then what Claude does with a device — show, say, look — and a permission answered on
+# the phone. No microphone, no camera, no sound, no window.
+#
+# usage: tests/eyes-e2e.sh R2 EYES_MAC [-v]     prints PASS or FAIL lines; exit 1 on a failure
+set -u
+R="$1"; E="$2"; VERBOSE="${3:-}"
+T="$(mktemp -d -t eyes-e2e)"
+failed=0
+trap 'kill $RPID $EPID 2>/dev/null; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
+mkdir -p "$T/mac/asks" "$T/phone"
+echo "remote_receive=on" > "$T/mac/config"
+mac() { DROID_HOME="$T/mac" "$R" "$@"; }
+until_line() { local i; for i in $(seq 1 "${3:-80}"); do grep -q "$1" "$2" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+check() { # check NAME TEXT WANTED-PART
+  case "$2" in *"$3"*) [ -n "$VERBOSE" ] && echo "  ok: $1"; return 0 ;; esac
+  echo "FAIL: $1 — wanted \"$3\", got: $2"; failed=1
+}
+
+mac remote receive 0 > "$T/receiver.out" 2>&1 &
+RPID=$!
+EPID=0
+until_line "^CODE" "$T/receiver.out" || { echo "FAIL: the receiver did not start"; exit 1; }
+PORT="$(awk '/^PORT/{print $2}' "$T/receiver.out")"; CODE="$(awk '/^CODE/{print $2}' "$T/receiver.out")"
+mkfifo "$T/in"
+exec 3<>"$T/in"
+EYES_HOME="$T/phone" EYES_NAME="Kitchen phone" EYES_PAIR="127.0.0.1:$PORT $CODE" "$E" --headless <&3 > "$T/phone.out" 2>&1 &
+EPID=$!
+until_line "^THERE" "$T/phone.out" || { echo "FAIL: the phone did not connect"; cat "$T/phone.out"; exit 1; }
+
+check "the phone is listed as there" "$(mac device list)" "Kitchen phone"
+check "its switches are told" "$(mac device list)" "there  (camera, messages)"
+check "text is shown" "$(mac device show - 'The tests pass.' --title Done --seconds 30)" "SHOWN: on Kitchen phone."
+until_line "^SHOWN Done: The tests pass." "$T/phone.out" 20 || { echo "FAIL: the phone did not show the text"; failed=1; }
+check "words are said" "$(mac device say 'kitchen phone' 'The tests pass.')" "SAID: Kitchen phone"
+until_line "^SPEAKING" "$T/phone.out" 20 || { echo "FAIL: the phone did not speak"; failed=1; }
+check "a place is kept" "$(mac device place 'Kitchen phone' kitchen)" "now stands: kitchen"
+OUT="$(mac device look kitchen wide)"
+check "a photo comes back" "$OUT" "PHOTO: "
+PHOTO="$(echo "$OUT" | awk '/^PHOTO/{print $2}')"
+check "the photo is a picture" "$(file -b "$PHOTO" 2>&1)" "JPEG image data"
+until_line "^LOOKING" "$T/phone.out" 20 || { echo "FAIL: the phone did not say it was looking"; failed=1; }
+check "a camera it has not is said in its words" "$(mac device look - front)" "This device has no such camera."
+
+# A permission waiting on the Mac: shown on the phone, allowed there.
+NOW="$(python3 -c 'import time; print(time.time() - 1)')"
+echo "{\"id\":\"q-1\",\"kind\":\"permission\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"tool\":\"Bash\",\"detail\":\"ls -la\"}" > "$T/mac/asks/q-1.ask.json"
+until_line "^ASK q-1 permission Bash: ls -la" "$T/phone.out" || { echo "FAIL: the permission did not reach the phone"; failed=1; }
+echo "answer allow" >&3
+for i in $(seq 1 50); do [ -f "$T/mac/asks/q-1.reply.json" ] && break; sleep 0.1; done
+check "the phone's answer counts on the Mac" "$(cat "$T/mac/asks/q-1.reply.json" 2>&1)" "allow"
+rm -f "$T/mac/asks"/q-1.*
+until_line "^NO_ASK" "$T/phone.out" 30 || { echo "FAIL: the answered permission stayed on the phone"; failed=1; }
+
+# A question with choices.
+NOW="$(python3 -c 'import time; print(time.time() - 1)')"
+echo "{\"id\":\"q-2\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"questions\":[{\"question\":\"Which?\",\"options\":[{\"label\":\"Vue\",\"description\":\"\"},{\"label\":\"React\",\"description\":\"\"}]}]}" > "$T/mac/asks/q-2.ask.json"
+until_line "^ASK q-2 question Which? \[Vue | React\]" "$T/phone.out" || { echo "FAIL: the question did not reach the phone"; failed=1; }
+echo "answer React" >&3
+for i in $(seq 1 50); do [ -f "$T/mac/asks/q-2.reply.json" ] && break; sleep 0.1; done
+check "the chosen option comes back" "$(cat "$T/mac/asks/q-2.reply.json" 2>&1)" '"Which?":"React"'
+rm -f "$T/mac/asks"/q-2.*
+
+# The switch on the phone wins.
+echo "switch camera off" >&3
+for i in $(seq 1 40); do mac device list | grep -q "there  (messages)" && break; sleep 0.1; done
+check "the camera off on the phone is refused on the Mac" "$(mac device look -)" "The camera is switched off on the device."
+
+# Gone: away within a moment, and the one who asks is told.
+echo "quit" >&3
+for i in $(seq 1 90); do mac device list | grep -q "away" && break; sleep 0.1; done
+check "a phone that left is away" "$(mac device list)" "away"
+check "and asking it says so" "$(mac device say - hi)" "is not there right now"
+
+[ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks and answers (15 steps over a real connection)"
+exit "$failed"

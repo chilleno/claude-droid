@@ -12,7 +12,9 @@ let coreLibrary = ProcessInfo.processInfo.environment["DROID_CORE_LIB"]
 
 let package = Package(
     name: "ears",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
+    // The core, for the phone app's package (../eyes), which is built from the same core.
+    products: [.library(name: "DroidCore", targets: ["DroidCore"])],
     dependencies: [
         // Pinned to a known-good commit; FluidAudio has no version tags we can rely on.
         .package(url: "https://github.com/FluidInference/FluidAudio.git", revision: "16780f04d2ece24f67d0fc00efccd0296491c1a8")
@@ -22,7 +24,9 @@ let package = Package(
         // output (see `build_core` in bin/droidctl) and are not edited by hand.
         .target(name: "droid_coreFFI", path: "Sources/droid_coreFFI"),
         .target(name: "DroidCore", dependencies: ["droid_coreFFI"], path: "Sources/DroidCore",
-                linkerSettings: [.unsafeFlags(["-L", coreLibrary]), .linkedLibrary("droid_core")]),
+                linkerSettings: [.unsafeFlags(["-L", coreLibrary]), .linkedLibrary("droid_core"),
+                                 // The core talks to the droid over Bluetooth.
+                                 .linkedFramework("CoreBluetooth")]),
         // The Mac's translator, asked from a small program of its own (see Sources/translate).
         .executableTarget(name: "ears-translate", path: "Sources/translate"),
         .executableTarget(

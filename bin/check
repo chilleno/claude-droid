@@ -136,6 +136,28 @@ if [ -x "$EARS" ]; then
   else skip "V1 no kept pictures (bin/check --keep-pictures)"; fi
 else skip "V1 no ears program at $EARS"; fi
 
+# --- E1, V2: the phone app, as the pretend phone ------------------------------------------
+# E1: a receiver in a folder of its own and the pretend phone without a window, over a real
+# connection on this computer. V2: the phone's screens look as they did.
+EYES="$HOME_DIR/bin/eyes-mac"
+if nice -n 10 "$ROOT/bin/droidctl" eyes build >/dev/null 2>&1 && [ -x "$EYES" ]; then
+  out="$(nice -n 10 "$ROOT/tests/eyes-e2e.sh" "$ROOT/bin/prebuilt/r2" "$EYES" 2>&1)"
+  if [ $? = 0 ]; then pass "E1 ${out#PASS: }"; else fail "E1 the phone and the Mac did not get through"; echo "$out" | head -12; fi
+  EPICS="$ROOT/tests/pictures-eyes"; EDRAWN="$HOME_DIR/pictures-eyes"
+  rm -rf "$EDRAWN"
+  if ! nice -n 10 "$EYES" --picture all "$EDRAWN" >/dev/null 2>&1; then fail "V2 the phone's screens could not be drawn"
+  elif [ "$KEEP" = 1 ]; then
+    mkdir -p "$EPICS" && rm -f "$EPICS"/*.png && cp "$EDRAWN"/*.png "$EPICS/"
+    pass "V2 kept $(ls "$EPICS"/*.png | wc -l | tr -d ' ') phone screens as the ones to compare with (tests/pictures-eyes)"
+  elif ls "$EPICS"/*.png >/dev/null 2>&1; then
+    differ=""
+    for kept in "$EPICS"/*.png; do cmp -s "$kept" "$EDRAWN/$(basename "$kept")" || differ="$differ $(basename "$kept" .png)"; done
+    for drawn in "$EDRAWN"/*.png; do [ -f "$EPICS/$(basename "$drawn")" ] || differ="$differ $(basename "$drawn" .png)(new)"; done
+    if [ -z "$differ" ]; then pass "V2 $(ls "$EPICS"/*.png | wc -l | tr -d ' ') phone screens look as in tests/pictures-eyes"
+    else fail "V2 phone screens differ:$differ — look at $EDRAWN, then keep them with: bin/check --keep-pictures"; fi
+  else skip "V2 no kept phone screens (bin/check --keep-pictures)"; fi
+else skip "E1, V2 the pretend phone could not be built (see $HOME_DIR/build-eyes.log)"; fi
+
 # --- R1, R2: simulated keys --------------------------------------------------------------
 pid="$(cat "$HOME_DIR/ears.pid" 2>/dev/null)"
 running=0; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && running=1

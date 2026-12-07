@@ -345,6 +345,40 @@ build_core() {
   put "$out/bindings/droid_core.swift" "$src/Sources/DroidCore/droid_core.swift"
 }
 
+# The phone app (Droid Eyes) as a Mac program: the pretend phone, for trying and checking
+# the whole path without a phone. The iPhone app itself is built with Xcode from the same
+# package (src/eyes).
+EYES="$HOME_DIR/bin/eyes-mac"
+ensure_eyes_built() {
+  local src="$ROOT/src/eyes"
+  if [ -x "$EYES" ] && [ -z "$(find "$src/Sources" "$src/Package.swift" "$ROOT/src/ears/Sources/DroidCore" "$ROOT/core" -type f -newer "$EYES" \
+        -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
+    return 0
+  fi
+  build_core || return 5
+  command -v swift >/dev/null 2>&1 || { echo "NEED_SWIFT: install Apple's command line tools: xcode-select --install"; return 5; }
+  mkdir -p "$HOME_DIR/bin"
+  echo "building the pretend phone..."
+  if (cd "$src" && DROID_CORE_LIB="$HOME_DIR/build-core/lib" nice -n 10 swift build -c release --scratch-path "$HOME_DIR/build-eyes" >"$HOME_DIR/build-eyes.log" 2>&1); then
+    local built
+    built="$(find "$HOME_DIR/build-eyes" -maxdepth 5 -name eyes-mac -type f -perm +111 | head -1)"
+    [ -n "$built" ] || { echo "BUILD_FAILED: no eyes-mac binary produced"; return 5; }
+    cp "$built" "$EYES.new" && mv "$EYES.new" "$EYES"
+  else
+    echo "BUILD_FAILED: see $HOME_DIR/build-eyes.log"; grep -m5 "error" "$HOME_DIR/build-eyes.log"; return 5
+  fi
+}
+
+cmd_eyes() {
+  case "${1:-}" in
+    build) ensure_eyes_built && echo "built: $EYES" ;;
+    # The pretend phone in a window of its own. It keeps its pairing in ~/.claude-droid/eyes-mac.
+    open) ensure_eyes_built || return $?; "$EYES" >/dev/null 2>&1 & echo "OPENED: the pretend phone (a window called Droid Eyes). Pair it with a code from Droid Ears: Settings > Notifications > Other computers > Show a code." ;;
+    pictures) ensure_eyes_built || return $?; "$EYES" --picture all "${2:-$HOME_DIR/pictures-eyes}" && echo "drawn: ${2:-$HOME_DIR/pictures-eyes}" ;;
+    *) echo "usage: droidctl eyes build | open | pictures [FOLDER]"; return 64 ;;
+  esac
+}
+
 ensure_ears_built() {
   local src="$ROOT/src/ears"
   # Up to date when no source file, Swift or Rust, is newer than the built program.
@@ -1079,6 +1113,7 @@ droidctl — control a Droid Depot droid
   droidctl device say WHICH TEXT                            have one say it aloud
   droidctl device look WHICH [back|wide|front]              take one photo with it; prints the picture's file
   droidctl device place WHICH PLACE                         where one stands: a room, or "droid"
+  droidctl eyes open            the phone app in a Mac window (a pretend phone), to try it without a phone
   droidctl sessions [ID]        the Claude Code sessions running here; with an id, the last messages
   droidctl app open             open it (ears start does this once the app is installed)
   droidctl app uninstall        remove the app (settings and history stay)
@@ -1121,6 +1156,7 @@ case "$command" in
   macro) cmd_macro "$@" ;;
   ears) cmd_ears "$@" ;;
   app) cmd_app "$@" ;;
+  eyes) cmd_eyes "$@" ;;
   link) cmd_link "$@" ;;
   heard) [ $# -eq 1 ] || { echo "usage: droidctl heard 'TEXT'"; exit 64; }
          cmd_heard "$1" ;;

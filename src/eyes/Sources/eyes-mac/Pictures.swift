@@ -1,0 +1,78 @@
+import AppKit
+import DroidCore
+import EyesKit
+import SwiftUI
+
+/// The phone's screens with made-up contents, drawn into files: how they are looked at
+/// without a phone, and what the checks compare.
+enum Pictures {
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following"]
+
+    static func model(_ name: String) -> EyesModel? {
+        let model = EyesModel()
+        model.fingerprint = "51c2-0d9e"
+        model.name = "Kitchen phone"
+        model.pretendTime = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 9, minute: 41))
+        if name == "pair" {
+            model.found = [FoundMac(id: "MacBook Pro", name: "MacBook Pro", address: "macbook.local:8378"), FoundMac(id: "Studio", name: "Studio", address: "")]
+            model.chosen = "MacBook Pro"; model.code = "482913"
+            return model
+        }
+        model.mac = "MacBook Pro"; model.there = true
+        let session = SessionLabel(title: "Fix the login redirect", cwd: "/Users/me/work/shop", line: "shop · feature/login", branch: "feature/login")
+        func ask(_ id: String, _ kind: AskKind, _ questions: [AskQuestion] = [], tool: String = "", detail: String = "") -> AskItem {
+            AskItem(id: id, kind: kind, pid: 1, place: "shop", questions: questions, tool: tool, detail: detail, session: session, remote: false)
+        }
+        let which = AskQuestion(question: "Which fix should I apply to the login redirect?", header: "Fix",
+                                options: [AskChoice(label: "Server redirect", description: "Send the user on from the server after login. One place to change."),
+                                          AskChoice(label: "Client guard", description: "Check the session in the page and move on there."),
+                                          AskChoice(label: "Both", description: "Belt and braces; more to keep in step.")], multi: false)
+        switch name {
+        case "idle": break
+        case "away": model.there = false; model.note = "the Mac could not be reached (Connection refused)"
+        case "permission": model.asks = [ask("a", .permission, tool: "Bash", detail: "npm run deploy -- --env staging\n\nBuilds the shop and puts it on the staging server."), ask("b", .permission)]
+        case "question": model.asks = [ask("a", .question, [which])]
+        case "question-many":
+            model.asks = [ask("a", .question, [AskQuestion(question: "Which checks should run before every commit?", header: "Checks",
+                                                           options: [AskChoice(label: "Type check", description: ""), AskChoice(label: "Unit tests", description: "About a minute."),
+                                                                     AskChoice(label: "Lint", description: "")], multi: true), which])]
+        case "shown": model.shown = ShownText(id: "s", title: "Done", text: "The login redirect is fixed. **All 42 tests pass.**\n\nI changed `onLogin` to wait for the session before it moves on. Nothing is committed yet.")
+        case "heard": model.listening = true; model.words = "run the tests again and tell me what"
+        case "looking": model.looking = true
+        case "following": model.following = true
+        default: return nil
+        }
+        return model
+    }
+
+    static func bitmap(_ name: String) -> NSBitmapImageRep? {
+        guard let model = model(name) else { return nil }
+        let view = NSHostingView(rootView: EyesView(model: model).frame(width: 390, height: 760))
+        view.frame = NSRect(x: 0, y: 0, width: 390, height: 760)
+        view.appearance = NSAppearance(named: .darkAqua)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: image)
+        return image
+    }
+
+    /// `name`: one of `names`, or "all" with a folder for `file`.
+    static func draw(_ name: String, to file: String) -> Bool {
+        _ = NSApplication.shared
+        if name == "all" {
+            try? FileManager.default.createDirectory(atPath: file, withIntermediateDirectories: true)
+            return names.allSatisfy { draw($0, to: "\(file)/eyes-\($0).png") }
+        }
+        guard let data = bitmap(name)?.representation(using: .png, properties: [:]) else { print("no such picture: \(name) (there are: \(names.joined(separator: ", ")))"); return false }
+        return (try? data.write(to: URL(fileURLWithPath: file))) != nil
+    }
+
+    /// A picture made here, as a JPEG: what the pretend camera hands over.
+    static func jpeg() -> Data? {
+        _ = NSApplication.shared
+        return bitmap("shown")?.representation(using: .jpeg, properties: [.compressionFactor: 0.7])
+    }
+}

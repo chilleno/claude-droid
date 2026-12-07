@@ -714,11 +714,6 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
     func fingerprint()  -> String
     
     /**
-     * The Mac was found again on the network at another address.
-     */
-    func foundAt(host: String, port: UInt16)  -> Bool
-    
-    /**
      * The name was said: `id` is new each time; sound follows until `heard_end`.
      */
     func heard(id: String) 
@@ -743,6 +738,12 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
     func pose(x: Float, y: Float, heading: Float, tilt: Float) 
     
     func reply(id: String, reply: AskReply) 
+    
+    /**
+     * A Mac of the paired one's name was seen on the network there: used when the kept
+     * address does not answer, and kept once that Mac proved to be the paired one.
+     */
+    func seenAt(host: String, port: UInt16) 
     
     func setStatus(status: DeviceStatus) 
     
@@ -871,20 +872,6 @@ open func fingerprint() -> String  {
 }
     
     /**
-     * The Mac was found again on the network at another address.
-     */
-open func foundAt(host: String, port: UInt16) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_droid_core_fn_method_devicelink_found_at(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(host),
-        FfiConverterUInt16.lower(port),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * The name was said: `id` is new each time; sound follows until `heard_end`.
      */
 open func heard(id: String)  {try! rustCall() {
@@ -963,6 +950,20 @@ open func reply(id: String, reply: AskReply)  {try! rustCall() {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterTypeAskReply_lower(reply),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * A Mac of the paired one's name was seen on the network there: used when the kept
+     * address does not answer, and kept once that Mac proved to be the paired one.
+     */
+open func seenAt(host: String, port: UInt16)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_seen_at(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(host),
+        FfiConverterUInt16.lower(port),uniffiCallStatus
     )
 }
 }
@@ -8199,9 +8200,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_droid_core_checksum_method_devicelink_fingerprint() != 41274) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_droid_core_checksum_method_devicelink_found_at() != 21608) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_droid_core_checksum_method_devicelink_heard() != 48542) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8221,6 +8219,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_devicelink_reply() != 48012) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_seen_at() != 50377) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_devicelink_set_status() != 26072) {

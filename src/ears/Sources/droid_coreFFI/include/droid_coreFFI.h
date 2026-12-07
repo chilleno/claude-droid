@@ -289,11 +289,6 @@ RustBuffer uniffi_droid_core_fn_method_devicelink_events(uint64_t ptr, RustCallS
 RustBuffer uniffi_droid_core_fn_method_devicelink_fingerprint(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_FOUND_AT
-#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_FOUND_AT
-int8_t uniffi_droid_core_fn_method_devicelink_found_at(uint64_t ptr, RustBuffer host, uint16_t port, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_HEARD
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_HEARD
 void uniffi_droid_core_fn_method_devicelink_heard(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
@@ -327,6 +322,11 @@ void uniffi_droid_core_fn_method_devicelink_pose(uint64_t ptr, float x, float y,
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_REPLY
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_REPLY
 void uniffi_droid_core_fn_method_devicelink_reply(uint64_t ptr, RustBuffer id, RustBuffer reply, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_SEEN_AT
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_SEEN_AT
+void uniffi_droid_core_fn_method_devicelink_seen_at(uint64_t ptr, RustBuffer host, uint16_t port, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_SET_STATUS
@@ -1632,12 +1632,6 @@ uint16_t uniffi_droid_core_checksum_method_devicelink_fingerprint(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_FOUND_AT
-#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_FOUND_AT
-uint16_t uniffi_droid_core_checksum_method_devicelink_found_at(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_HEARD
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_HEARD
 uint16_t uniffi_droid_core_checksum_method_devicelink_heard(void
@@ -1677,6 +1671,12 @@ uint16_t uniffi_droid_core_checksum_method_devicelink_pose(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_REPLY
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_REPLY
 uint16_t uniffi_droid_core_checksum_method_devicelink_reply(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_SEEN_AT
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_SEEN_AT
+uint16_t uniffi_droid_core_checksum_method_devicelink_seen_at(void
     
 );
 #endif

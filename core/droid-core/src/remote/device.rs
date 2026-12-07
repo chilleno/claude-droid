@@ -42,6 +42,9 @@ struct Shared {
     state_changed: AtomicBool,
     out: Mutex<VecDeque<Message>>,
     events: Mutex<VecDeque<Event>>,
+    /// Where a Mac of the paired one's name was seen on the network: tried when the kept
+    /// address does not answer. A name proves nothing; the handshake does.
+    seen_at: Mutex<Option<(String, u16)>>,
 }
 
 pub struct Link { shared: Arc<Shared> }
@@ -57,6 +60,7 @@ impl Link {
         let shared = Arc::new(Shared {
             home: home.to_path_buf(), name: name.to_string(), stop: AtomicBool::new(false), there: AtomicBool::new(false),
             state: Mutex::new(state), state_changed: AtomicBool::new(false), out: Mutex::new(VecDeque::new()), events: Mutex::new(VecDeque::new()),
+            seen_at: Mutex::new(None),
         });
         let running = shared.clone();
         std::thread::spawn(move || run(&running));
@@ -64,6 +68,11 @@ impl Link {
     }
 
     pub fn stop(&self) { self.shared.stop.store(true, Ordering::SeqCst) }
+
+    /// A Mac of the paired one's name was seen on the network at this address. It is used
+    /// only when the kept address does not answer, and kept only once that Mac proved to
+    /// be the paired one.
+    pub fn seen_at(&self, host: &str, port: u16) { *self.shared.seen_at.lock().unwrap() = Some((host.to_string(), port)) }
 
     /// The connection to the Mac is there right now.
     pub fn there(&self) -> bool { self.shared.there.load(Ordering::SeqCst) }
@@ -151,7 +160,18 @@ fn run(shared: &Shared) {
 }
 
 fn talk(shared: &Shared, peer: &super::keys::Peer) -> io::Result<()> {
-    let mut channel = sender::open(&shared.home, peer, &shared.name, Duration::from_secs(2))?;
+    let mut channel = match sender::open(&shared.home, peer, &shared.name, Duration::from_secs(2)) {
+        Ok(channel) => channel,
+        Err(first) => {
+            // Not where it was: perhaps where a Mac of its name was seen since. Only the
+            // paired Mac gets through the handshake; then that address is the one kept.
+            let Some((host, port)) = shared.seen_at.lock().unwrap().clone().filter(|(h, p)| *h != peer.address || *p != peer.port) else { return Err(first) };
+            let moved = super::keys::Peer { address: host.clone(), port, ..peer.clone() };
+            let Ok(channel) = sender::open(&shared.home, &moved, &shared.name, Duration::from_secs(2)) else { return Err(first) };
+            set_address(&shared.home, &host, port);
+            channel
+        }
+    };
     let state = shared.state.lock().unwrap().clone();
     shared.state_changed.store(false, Ordering::SeqCst);
     channel.send(&Message::Device { state })?;
@@ -296,6 +316,41 @@ mod tests {
         assert!(devices::find(&mac, "kitchen", now()).unwrap_err().contains("not there"));
         receiver.stop();
         for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    #[test]
+    fn a_mac_that_moved_is_found_again_and_a_namesake_is_not_trusted() {
+        let (mac, phone, receiver) = paired("moved");
+        let (stranger_home, real_port) = (home("moved-stranger"), receiver.address.port());
+        crate::settings::Settings::new(stranger_home.join("config")).set("remote_receive", "on").unwrap();
+        let stranger = Receiver::start(&stranger_home, Identity::load_or_create(&stranger_home).unwrap(), "Studio", 0).unwrap();
+        let kept = || { let p = Peers::load(&phone).receiver().cloned().unwrap(); (p.address, p.port) };
+
+        // A Mac of the same name elsewhere, while the paired one is where it was: not even tried.
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        link.seen_at("127.0.0.1", stranger.address.port());
+        wait("the connection", || link.there().then_some(()));
+        assert_eq!(kept(), ("127.0.0.1".to_string(), real_port));
+        link.stop();
+        wait("the device away", || devices::list(&mac, now()).first().is_some_and(|d| !d.here).then_some(()));
+
+        // The kept address is wrong now (the Mac got another port). The namesake is tried
+        // and fails the handshake: the address is not taken over.
+        assert!(set_address(&phone, "127.0.0.1", 1));
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        link.seen_at("127.0.0.1", stranger.address.port());
+        std::thread::sleep(Duration::from_millis(900));
+        assert!(!link.there());
+        assert_eq!(kept(), ("127.0.0.1".to_string(), 1));
+        // Seen where the paired Mac really is: connected, and that address is kept.
+        link.seen_at("127.0.0.1", real_port);
+        wait("the connection at the new address", || link.there().then_some(()));
+        assert_eq!(kept(), ("127.0.0.1".to_string(), real_port));
+
+        link.stop();
+        receiver.stop();
+        stranger.stop();
+        for dir in [mac, phone, stranger_home] { let _ = std::fs::remove_dir_all(dir); }
     }
 
     #[test]

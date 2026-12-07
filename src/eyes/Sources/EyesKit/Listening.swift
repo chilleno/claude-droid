@@ -1,0 +1,150 @@
+import AVFoundation
+import Foundation
+import Speech
+
+/// Listens for the name. Until it is said, nothing leaves the phone: Apple's recogniser on
+/// the device looks only for the name. After it, the sound goes to the Mac (which
+/// understands it with its own model) until the speaker falls silent.
+public final class Listening {
+    public var names: [String] = ["claudito"]
+    /// The phone itself is speaking: its own voice is not listened to.
+    var muted = false
+    var onHeard: (String) -> Void = { _ in }
+    var onSound: (String, [Float]) -> Void = { _, _ in }
+    var onEnd: (String) -> Void = { _ in }
+
+    private let engine = AVAudioEngine()
+    private var recognizer: SFSpeechRecognizer?
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var converter: AVAudioConverter?
+    private let wanted = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+    private var running = false
+    private var taskBegan = Date()
+    /// The last seconds of sound, so that what was said with the name is not cut off.
+    private var recent: [Float] = []
+    private let keep = 16_000 * 3
+    /// While sending: the id, when it began, and when sound was last loud enough to be speech.
+    private var sending: (id: String, began: Date, loud: Date)?
+    private let queue = DispatchQueue(label: "eyes.listening")
+
+    public init() {}
+
+    public func start() {
+        queue.async { [self] in
+            guard !running else { return }
+            running = true
+            SFSpeechRecognizer.requestAuthorization { [self] status in
+                guard status == .authorized else { queue.async { self.running = false }; return }
+                AVCaptureDevice.requestAccess(for: .audio) { [self] allowed in
+                    queue.async { if allowed, self.running { self.open() } else { self.running = false } }
+                }
+            }
+        }
+    }
+
+    public func stop() {
+        queue.async { [self] in
+            guard running else { return }
+            running = false
+            if let sending { DispatchQueue.main.async { self.onEnd(sending.id) } }
+            sending = nil
+            close()
+        }
+    }
+
+    private func open() {
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, let converter = AVAudioConverter(from: format, to: wanted) else { running = false; return }
+        self.converter = converter
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+            self?.request?.append(buffer)
+            self?.queue.async { self?.heard(buffer) }
+        }
+        engine.prepare()
+        do { try engine.start() } catch { input.removeTap(onBus: 0); running = false; return }
+        look()
+    }
+
+    private func close() {
+        task?.cancel(); task = nil
+        request?.endAudio(); request = nil
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        recent = []
+    }
+
+    /// Start looking for the name afresh: a recogniser's memory of what was said is short.
+    private func look() {
+        task?.cancel()
+        request?.endAudio()
+        let recognizer = SFSpeechRecognizer()
+        self.recognizer = recognizer
+        guard let recognizer, recognizer.isAvailable else { return }
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        // The name is looked for on the phone itself, never at Apple.
+        guard recognizer.supportsOnDeviceRecognition else { return }
+        request.requiresOnDeviceRecognition = true
+        request.contextualStrings = names
+        self.request = request
+        taskBegan = Date()
+        task = recognizer.recognitionTask(with: request) { [weak self] result, _ in
+            guard let self, let text = result?.bestTranscription.formattedString else { return }
+            self.queue.async { self.said(text) }
+        }
+    }
+
+    static func plain(_ text: String) -> String {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
+    }
+
+    /// True when what was understood ends on the name, or holds it in its last words.
+    static func hasName(_ text: String, names: [String]) -> Bool {
+        let words = plain(text).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).suffix(6).joined(separator: " ")
+        return names.map(plain).contains { !$0.isEmpty && words.contains($0) }
+    }
+
+    private func said(_ text: String) {
+        guard running, sending == nil, !muted, Listening.hasName(text, names: names) else { return }
+        let id = UUID().uuidString
+        sending = (id, Date(), Date())
+        // What was said with the name goes too; the Mac takes the name off.
+        let before = Array(recent.suffix(Int(16_000 * 2.5)))
+        DispatchQueue.main.async { self.onHeard(id); self.onSound(id, before) }
+    }
+
+    private func heard(_ buffer: AVAudioPCMBuffer) {
+        guard running, let converter else { return }
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * wanted.sampleRate / buffer.format.sampleRate) + 64
+        guard let out = AVAudioPCMBuffer(pcmFormat: wanted, frameCapacity: capacity) else { return }
+        var given = false
+        converter.convert(to: out, error: nil) { _, status in
+            if given { status.pointee = .noDataNow; return nil }
+            given = true; status.pointee = .haveData; return buffer
+        }
+        guard out.frameLength > 0, let channel = out.floatChannelData?[0] else { return }
+        let samples = Array(UnsafeBufferPointer(start: channel, count: Int(out.frameLength)))
+        recent.append(contentsOf: samples)
+        if recent.count > keep { recent.removeFirst(recent.count - keep) }
+        if var now = sending {
+            let loud = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)) > 0.012
+            if loud { now.loud = Date(); sending = now }
+            DispatchQueue.main.async { self.onSound(now.id, samples) }
+            // Over: two and a half seconds of silence, or a minute in all.
+            if Date().timeIntervalSince(now.loud) > 2.5 || Date().timeIntervalSince(now.began) > 60 {
+                sending = nil
+                DispatchQueue.main.async { self.onEnd(now.id) }
+                look()
+            }
+        } else if Date().timeIntervalSince(taskBegan) > 45 {
+            look()
+        }
+    }
+}
