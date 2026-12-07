@@ -446,12 +446,12 @@ mod tests {
         assert_eq!(devices::view(&key, Duration::from_secs(5)), None, "no longer wanted: gone from memory");
 
         // Following ended on the phone itself: the Mac no longer wants it.
-        crate::droid::follow::want(&mac, &devices::list(&mac, now())[0].key, true);
+        devices::follow_want(&mac, &devices::list(&mac, now())[0].key, true);
         link.set_state(DeviceState { following: true, ..all_on() });
         wait("following known on the Mac", || devices::list(&mac, now())[0].state.following.then_some(()));
-        assert!(crate::droid::follow::wanted(&mac, &devices::list(&mac, now())[0].key));
+        assert!(devices::follow_wanted(&mac, &devices::list(&mac, now())[0].key));
         link.set_state(all_on());
-        wait("following no longer wanted", || (!crate::droid::follow::wanted(&mac, &devices::list(&mac, now())[0].key)).then_some(()));
+        wait("following no longer wanted", || (!devices::follow_wanted(&mac, &devices::list(&mac, now())[0].key)).then_some(()));
 
         // Where the person is, for the one who steers: fresh, then stale.
         link.target(-20.0, 2.5, 0.8);

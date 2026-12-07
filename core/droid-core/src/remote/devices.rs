@@ -304,6 +304,29 @@ pub fn pose(key: &str, fresh: Duration) -> Option<Pose> {
     live().lock().unwrap().get(key).and_then(|l| l.pose).filter(|(_, at)| at.elapsed() <= fresh).map(|(p, _)| p)
 }
 
+/// Following, as far as a phone is concerned: whether this Mac wants the phone to find
+/// the person (`follow.want`), and how that stands, for whoever asked (`follow.state`:
+/// "", "following", or "ended: why"). What moves by it is not known here.
+pub fn follow_wanted(home: &Path, key: &str) -> bool { folder(home, key).join("follow.want").exists() }
+pub fn follow_want(home: &Path, key: &str, on: bool) {
+    let file = folder(home, key).join("follow.want");
+    if on { let _ = std::fs::write(file, b""); } else { let _ = std::fs::remove_file(file); }
+}
+pub fn follow_told(home: &Path, key: &str) -> String { std::fs::read_to_string(folder(home, key).join("follow.state")).unwrap_or_default() }
+pub fn follow_tell(home: &Path, key: &str, state: &str) { let _ = std::fs::write(folder(home, key).join("follow.state"), state); }
+
+/// The phone begins, or stops, finding the person; stopped, it is shown why.
+pub fn follow_began(home: &Path, key: &str) {
+    follow_tell(home, key, "following");
+    let _ = send(home, key, &Message::Follow { on: true });
+}
+pub fn follow_ended(home: &Path, key: &str, why: &str) {
+    follow_want(home, key, false);
+    let _ = send(home, key, &Message::Follow { on: false });
+    let _ = send(home, key, &Message::Show { id: new_id(), title: "Stopped following".into(), text: format!("It stopped because {why}."), seconds: 20 });
+    follow_tell(home, key, &format!("ended: {why}"));
+}
+
 /// The last picture a device sent for the live view, when it is no older than `fresh`.
 /// Only in the program that holds the connection (the app); never written to a file.
 pub fn view(key: &str, fresh: Duration) -> Option<View> {
@@ -347,53 +370,110 @@ pub fn serve(mut channel: Channel<TcpStream>, home: &Path, peer: &Peer, name: &s
     outcome
 }
 
-fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut DeviceState, stop: &AtomicBool) -> io::Result<()> {
-    let asks_dir = home.join("asks");
-    let mine = folder(home, key);
-    let mut shown: HashSet<String> = HashSet::new();
-    let mut answered: HashSet<String> = HashSet::new();
-    let mut photo_next: HashMap<String, u32> = HashMap::new();
-    let mut hearing: HashSet<String> = HashSet::new();
-    let mut touched = Instant::now();
-    let mut heard_from = Instant::now();
-    let mut pinged: Option<Instant> = None;
-    let mut peer_read = Instant::now() - Duration::from_secs(60);
-    let mut peer = Peer::computer("", &[]);
-    let mut names_told: Option<Vec<String>> = None;
-    let mut watch_told = false;
-    while !stop.load(Ordering::SeqCst) {
-        // The switches for this device, as the user last set them; forgotten: goodbye.
-        if peer_read.elapsed() >= Duration::from_secs(1) {
-            peer_read = Instant::now();
-            match Peers::load(home).list.into_iter().find(|p| p.key == key) { Some(p) => peer = p, None => return Ok(()) }
-            // The names it answers to are this Mac's.
-            let names = crate::settings::Settings::new(home.join("config")).get("ears_names")
-                .map(|list| list.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect::<Vec<_>>()).filter(|n| !n.is_empty());
-            if names.is_some() && names != names_told {
-                channel.send(&Message::Names { names: names.clone().unwrap_or_default() })?;
-                names_told = names;
+/// What every part of the conversation with a device works with.
+struct With<'a> {
+    channel: &'a mut Channel<TcpStream>,
+    home: &'a Path,
+    key: &'a str,
+    /// The device's own folder.
+    mine: &'a Path,
+    /// The switches for this device on this Mac, as last read.
+    peer: &'a Peer,
+    /// What the device last said of itself.
+    state: &'a DeviceState,
+}
+
+/// One subject of the conversation with a device. Each keeps its own state and knows
+/// nothing of the others; `hold` gives each its turn and offers each what the device says.
+/// A new subject is a new part in the list in `hold`; the others stay as they are.
+trait Part {
+    /// Its turn, about twenty times a second: send what is due.
+    fn turn(&mut self, _with: &mut With) -> io::Result<()> { Ok(()) }
+    /// Something the device said. True when it was this part's to take.
+    fn take(&mut self, _with: &mut With, _message: &Message) -> io::Result<bool> { Ok(false) }
+}
+
+/// The names the device answers to are this Mac's: told at the start and when they change.
+#[derive(Default)]
+struct Names { told: Option<Vec<String>>, looked: Option<Instant> }
+
+impl Part for Names {
+    fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        if self.looked.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) { return Ok(()) }
+        self.looked = Some(Instant::now());
+        let names = crate::settings::Settings::new(with.home.join("config")).get("ears_names")
+            .map(|list| list.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect::<Vec<_>>()).filter(|n| !n.is_empty());
+        if names.is_some() && names != self.told {
+            with.channel.send(&Message::Names { names: names.clone().unwrap_or_default() })?;
+            self.told = names;
+        }
+        Ok(())
+    }
+}
+
+/// The live view: wanted while its window is open on this Mac and photos are allowed. A
+/// picture is kept in memory only, and only while it is wanted.
+#[derive(Default)]
+struct LiveView { told: bool }
+
+impl Part for LiveView {
+    fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        let wanted = with.peer.look && watched(with.home, with.key);
+        if wanted != self.told {
+            with.channel.send(&Message::Watch { on: wanted })?;
+            self.told = wanted;
+            if !wanted { if let Some(l) = live().lock().unwrap().get_mut(with.key) { l.view = None } }
+        }
+        Ok(())
+    }
+    fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        let Message::View { data, person } = message else { return Ok(false) };
+        if self.told {
+            if let Some(picture) = unhex(data).filter(|p| !p.is_empty()) {
+                live().lock().unwrap().entry(with.key.to_string()).or_default().view = Some((View { picture, person: person.clone() }, Instant::now()));
             }
         }
-        // The live view: wanted while its window is open on this Mac, and photos are allowed.
-        let watch = peer.look && watched(home, key);
-        if watch != watch_told {
-            channel.send(&Message::Watch { on: watch })?;
-            watch_told = watch;
-            if !watch { if let Some(l) = live().lock().unwrap().get_mut(key) { l.view = None } }
-        }
-        // Questions and permissions: shown here too; gone from this Mac, gone from there.
-        let pending = if peer.asks && state.messages { asks::pending(&asks_dir) } else { vec![] };
+        Ok(true)
+    }
+}
+
+/// Questions and permissions: shown on the device too; gone from this Mac, gone from there.
+/// Only what is shown there can be answered there, and once.
+#[derive(Default)]
+struct Questions { shown: HashSet<String>, answered: HashSet<String> }
+
+impl Part for Questions {
+    fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        let pending = if with.peer.asks && with.state.messages { asks::pending(&with.home.join("asks")) } else { vec![] };
         let at = now();
         for ask in &pending {
             // A moment's wait: one the terminal takes at once never reaches the phone.
-            if shown.contains(&ask.id) || at - ask.at < 0.4 { continue }
-            channel.send(&Message::Ask { ask: ask.clone() })?;
-            shown.insert(ask.id.clone());
+            if self.shown.contains(&ask.id) || at - ask.at < 0.4 { continue }
+            with.channel.send(&Message::Ask { ask: ask.clone() })?;
+            self.shown.insert(ask.id.clone());
         }
-        let gone: Vec<String> = shown.iter().filter(|id| !pending.iter().any(|a| &a.id == *id)).cloned().collect();
-        for id in gone { channel.send(&Message::Cancel { id: id.clone() })?; shown.remove(&id); answered.remove(&id); }
-        // What was left for it.
-        let mut waiting: Vec<PathBuf> = std::fs::read_dir(mine.join("out")).map(|entries| entries.flatten().map(|e| e.path())
+        let gone: Vec<String> = self.shown.iter().filter(|id| !pending.iter().any(|a| &a.id == *id)).cloned().collect();
+        for id in gone {
+            with.channel.send(&Message::Cancel { id: id.clone() })?;
+            self.shown.remove(&id);
+            self.answered.remove(&id);
+        }
+        Ok(())
+    }
+    fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        let Message::Reply { id, reply } = message else { return Ok(false) };
+        // It stays "shown" until it is gone from this Mac: then the device is told to clear it.
+        if self.shown.contains(id) && with.peer.asks && self.answered.insert(id.clone()) { let _ = asks::deliver(&with.home.join("asks"), id, reply); }
+        Ok(true)
+    }
+}
+
+/// What other programs left for the device in its `out` folder: sent, or refused in words.
+struct Outbox;
+
+impl Part for Outbox {
+    fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        let mut waiting: Vec<PathBuf> = std::fs::read_dir(with.mine.join("out")).map(|entries| entries.flatten().map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|e| e == "json")).collect()).unwrap_or_default();
         waiting.sort();
         for path in waiting {
@@ -401,18 +481,121 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
             let _ = std::fs::remove_file(&path);
             let Some(message) = message else { continue };
             let refused = match &message {
-                Message::Look { .. } if !peer.look => Some("Photos from this device are switched off on the Mac."),
-                Message::Look { .. } if !state.camera => Some("The camera is switched off on the device."),
-                Message::Look { .. } if !state.front => Some("The device's app is not in front: its camera cannot be used."),
-                Message::Show { .. } | Message::Speak { .. } if !state.messages => Some("Messages are switched off on the device."),
+                Message::Look { .. } if !with.peer.look => Some("Photos from this device are switched off on the Mac."),
+                Message::Look { .. } if !with.state.camera => Some("The camera is switched off on the device."),
+                Message::Look { .. } if !with.state.front => Some("The device's app is not in front: its camera cannot be used."),
+                Message::Show { .. } | Message::Speak { .. } if !with.state.messages => Some("Messages are switched off on the device."),
                 Message::Show { .. } | Message::Speak { .. } | Message::Look { .. } | Message::Words { .. } | Message::Follow { .. } => None,
                 _ => Some("Not something a device is sent."),
             };
             match (refused, id_of(&message)) {
-                (Some(why), Some(id)) => { let _ = std::fs::write(mine.join("in").join(format!("{id}.error")), why); }
+                (Some(why), Some(id)) => { let _ = std::fs::write(with.mine.join("in").join(format!("{id}.error")), why); }
                 (Some(_), None) => {}
-                (None, _) => channel.send(&message)?,
+                (None, _) => with.channel.send(&message)?,
             }
+        }
+        Ok(())
+    }
+}
+
+/// What became of something sent: done, or why not; and a photo, put together from its pieces.
+#[derive(Default)]
+struct Results { photo_next: HashMap<String, u32> }
+
+impl Part for Results {
+    fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        let into = with.mine.join("in");
+        match message {
+            Message::Done { id, problem } => {
+                if safe(id) {
+                    let ending = if problem.is_empty() { "done" } else { "error" };
+                    let _ = std::fs::write(into.join(format!("{id}.{ending}")), problem);
+                }
+            }
+            Message::PhotoPart { id, index, last, data } => {
+                if !safe(id) || !with.peer.look { return Ok(true) }
+                let part = into.join(format!("{id}.part"));
+                let expected = self.photo_next.get(id).copied().unwrap_or(0);
+                let kept = match unhex(data) { Some(bytes) if *index == expected => append(&part, &bytes, MOST_PHOTO).is_ok(), _ => false };
+                if !kept {
+                    self.photo_next.remove(id);
+                    let _ = std::fs::remove_file(&part);
+                    let _ = std::fs::write(into.join(format!("{id}.error")), "The photo did not arrive whole.");
+                } else if *last {
+                    self.photo_next.remove(id);
+                    let _ = std::fs::rename(&part, into.join(format!("{id}.jpg")));
+                } else { self.photo_next.insert(id.clone(), expected + 1); }
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+}
+
+/// What is said to the device after its name: kept until it ended, for the speech model.
+#[derive(Default)]
+struct Heard { hearing: HashSet<String> }
+
+impl Part for Heard {
+    fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        let into = with.mine.join("heard");
+        match message {
+            Message::Heard { id } => {
+                if safe(id) && with.peer.listen {
+                    let _ = std::fs::write(into.join(format!("{id}.pcm")), b"");
+                    self.hearing.insert(id.clone());
+                }
+            }
+            Message::Sound { id, data } => {
+                if self.hearing.contains(id) { if let Some(bytes) = unhex(data) { let _ = append(&into.join(format!("{id}.pcm")), &bytes, MOST_SOUND); } }
+            }
+            Message::HeardEnd { id } => { if self.hearing.remove(id) { let _ = std::fs::write(into.join(format!("{id}.end")), b""); } }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+}
+
+/// Where the person is and where the device is, as it says: the last of each, in memory.
+struct Position;
+
+impl Part for Position {
+    fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        match *message {
+            Message::Target { bearing, distance, sure } => {
+                live().lock().unwrap().entry(with.key.to_string()).or_default().target = Some((Target { bearing, distance, sure }, Instant::now()));
+            }
+            Message::Pose { x, y, heading, tilt } => {
+                live().lock().unwrap().entry(with.key.to_string()).or_default().pose = Some((Pose { x, y, heading, tilt }, Instant::now()));
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+}
+
+/// The connection itself: who the device is to this Mac, whether it is still there, what
+/// it says of itself. Everything else it carries is a `Part`.
+fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut DeviceState, stop: &AtomicBool) -> io::Result<()> {
+    let mine = folder(home, key);
+    let mut parts: Vec<Box<dyn Part>> = vec![
+        Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Outbox),
+        Box::new(Results::default()), Box::new(Heard::default()), Box::new(Position),
+    ];
+    let mut touched = Instant::now();
+    let mut heard_from = Instant::now();
+    let mut pinged: Option<Instant> = None;
+    let mut peer_read = Instant::now() - Duration::from_secs(60);
+    let mut peer = Peer::computer("", &[]);
+    while !stop.load(Ordering::SeqCst) {
+        // The switches for this device, as the user last set them; forgotten: goodbye.
+        if peer_read.elapsed() >= Duration::from_secs(1) {
+            peer_read = Instant::now();
+            match Peers::load(home).list.into_iter().find(|p| p.key == key) { Some(p) => peer = p, None => return Ok(()) }
+        }
+        {
+            let mut with = With { channel: &mut *channel, home, key, mine: &mine, peer: &peer, state: &*state };
+            for part in parts.iter_mut() { part.turn(&mut with)?; }
         }
         if touched.elapsed() >= Duration::from_secs(2) { touched = Instant::now(); keep(home, key, state, now()); }
         // Still there?
@@ -435,55 +618,16 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
         match message {
             Message::Device { state: new } => {
                 // Following switched off on the phone itself (a touch, "stop", its camera
-                // switch): the droid is told to stop following.
-                if state.following && !new.following { crate::droid::follow::want(home, key, false); }
+                // switch): this Mac no longer wants it either.
+                if state.following && !new.following { follow_want(home, key, false); }
                 *state = new; touched = Instant::now(); keep(home, key, state, now());
             }
-            Message::Reply { id, reply } => {
-                // Only what is shown there can be answered there, and once. It stays "shown"
-                // until it is gone from this Mac: then the device is told to clear it.
-                if shown.contains(&id) && peer.asks && answered.insert(id.clone()) { let _ = asks::deliver(&asks_dir, &id, &reply); }
-            }
-            Message::Done { id, problem } if safe(&id) => {
-                let ending = if problem.is_empty() { "done" } else { "error" };
-                let _ = std::fs::write(mine.join("in").join(format!("{id}.{ending}")), problem);
-            }
-            Message::PhotoPart { id, index, last, data } if safe(&id) && peer.look => {
-                let part = mine.join("in").join(format!("{id}.part"));
-                let expected = photo_next.get(&id).copied().unwrap_or(0);
-                let bytes = unhex(&data);
-                let kept = match bytes { Some(bytes) if index == expected => append(&part, &bytes, MOST_PHOTO).is_ok(), _ => false };
-                if !kept {
-                    photo_next.remove(&id);
-                    let _ = std::fs::remove_file(&part);
-                    let _ = std::fs::write(mine.join("in").join(format!("{id}.error")), "The photo did not arrive whole.");
-                } else if last {
-                    photo_next.remove(&id);
-                    let _ = std::fs::rename(&part, mine.join("in").join(format!("{id}.jpg")));
-                } else { photo_next.insert(id, expected + 1); }
-            }
-            Message::Heard { id } if safe(&id) && peer.listen => {
-                let _ = std::fs::write(mine.join("heard").join(format!("{id}.pcm")), b"");
-                hearing.insert(id);
-            }
-            Message::Sound { id, data } if hearing.contains(&id) => {
-                if let Some(bytes) = unhex(&data) { let _ = append(&mine.join("heard").join(format!("{id}.pcm")), &bytes, MOST_SOUND); }
-            }
-            Message::HeardEnd { id } if hearing.remove(&id) => { let _ = std::fs::write(mine.join("heard").join(format!("{id}.end")), b""); }
-            Message::Target { bearing, distance, sure } => {
-                live().lock().unwrap().entry(key.to_string()).or_default().target = Some((Target { bearing, distance, sure }, Instant::now()));
-            }
-            Message::Pose { x, y, heading, tilt } => {
-                live().lock().unwrap().entry(key.to_string()).or_default().pose = Some((Pose { x, y, heading, tilt }, Instant::now()));
-            }
-            // A picture for the live view: kept in memory only, and only while it is wanted.
-            Message::View { data, person } if watch_told => {
-                if let Some(picture) = unhex(&data).filter(|p| !p.is_empty()) {
-                    live().lock().unwrap().entry(key.to_string()).or_default().view = Some((View { picture, person }, Instant::now()));
-                }
-            }
             Message::Ping => channel.send(&Message::Pong)?,
-            _ => {}
+            Message::Pong => {}
+            other => {
+                let mut with = With { channel: &mut *channel, home, key, mine: &mine, peer: &peer, state: &*state };
+                for part in parts.iter_mut() { if part.take(&mut with, &other)? { break } }
+            }
         }
     }
     Ok(())

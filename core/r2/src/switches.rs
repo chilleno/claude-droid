@@ -3,6 +3,7 @@
 
 use droid_core::droid::service::ask_running_server;
 use droid_core::hooks::{decide, mac_queue_line, muted_after, reached_a_droid, Action, Hook, MacQueued, MacReaction, MacSounds, Switches, EVENTS};
+use droid_core::notices::{tell_all, Notice, NoticePlace};
 use droid_core::session::SessionInfo;
 use droid_core::settings::Settings;
 use std::io::Read;
@@ -42,23 +43,62 @@ fn tell_the_mac(event: &str, what: MacReaction, session: &SessionInfo) {
     }
 }
 
-/// Send what was decided. Prints START when a server should be started (the caller does it).
-/// A reaction that reaches no droid goes to the Mac instead, when the Mac plays that one.
+/// A droid, through the droid server on this computer: one place a notice goes.
+struct DroidPlace {
+    port: u16,
+    /// What the server answered to the last event.
+    answer: std::cell::RefCell<Option<String>>,
+}
+
+impl NoticePlace for DroidPlace {
+    fn tell(&self, notice: &Notice, _: &SessionInfo, _: &dyn Fn() -> bool) {
+        match notice {
+            Notice::Event(event) => *self.answer.borrow_mut() = ask_running_server(self.port, &format!("/notify?event={event}")),
+            Notice::Working { ttl, force } => {
+                ask_running_server(self.port, &format!("/working?on=1&ttl={ttl}{}", if *force { "&force=1" } else { "" }));
+            }
+        }
+    }
+    fn heard(&self, notice: &Notice) -> bool {
+        match notice {
+            Notice::Event(_) => reached_a_droid(self.answer.borrow().as_deref()),
+            // The answer to "working" does not say whether a droid is there; the status does.
+            Notice::Working { .. } => reached_a_droid(ask_running_server(self.port, "/status").as_deref()),
+        }
+    }
+}
+
+/// The app on this computer (Droid Ears, or Droid Link, which hands it on): another place.
+/// It plays the Mac's own sound only when nobody before it was heard.
+struct AppPlace { mac: MacSounds }
+
+impl NoticePlace for AppPlace {
+    fn tell(&self, notice: &Notice, session: &SessionInfo, heard_before: &dyn Fn() -> bool) {
+        match notice {
+            Notice::Event(event) => {
+                // Asked only when the answer matters: with the Mac's sounds off, or this
+                // event not chosen, whether a droid was heard changes nothing.
+                let wanted = self.mac.reaction(event, false);
+                let what = if wanted.sound { self.mac.reaction(event, heard_before()) } else { wanted };
+                tell_the_mac(event, what, session);
+            }
+            Notice::Working { .. } => {
+                if self.mac.wants("working") && !heard_before() { tell_the_mac("working", self.mac.reaction("working", false), session); }
+            }
+        }
+    }
+}
+
+/// Send what was decided to every place a notice goes. Prints START when a server should
+/// be started (the caller does it).
 fn send(actions: Vec<Action>, session: &SessionInfo) {
-    let mac = MacSounds::read(&settings());
+    let droid = DroidPlace { port: port(), answer: Default::default() };
+    let app = AppPlace { mac: MacSounds::read(&settings()) };
+    let places: [&dyn NoticePlace; 2] = [&droid, &app];
     for action in actions {
         match action {
-            Action::Notify(event) => {
-                let answer = ask_running_server(port(), &format!("/notify?event={event}"));
-                tell_the_mac(&event, mac.reaction(&event, reached_a_droid(answer.as_deref())), session);
-            }
-            Action::Working { ttl, force } => {
-                ask_running_server(port(), &format!("/working?on=1&ttl={ttl}{}", if force { "&force=1" } else { "" }));
-                // The answer to "working" does not say whether a droid is there; the status does.
-                if mac.wants("working") && !reached_a_droid(ask_running_server(port(), "/status").as_deref()) {
-                    tell_the_mac("working", mac.reaction("working", false), session);
-                }
-            }
+            Action::Notify(event) => tell_all(&places, &Notice::Event(event), session),
+            Action::Working { ttl, force } => tell_all(&places, &Notice::Working { ttl, force }, session),
             Action::StartServer => println!("START"),
         }
     }
@@ -226,19 +266,18 @@ fn device(args: &[String]) {
         // The droid follows the person its phone sees. Droid Ears does the steering; here it
         // is only asked for, and what came of it is told.
         "follow" => {
-            use droid_core::droid::follow;
             let stop = matches!(argument(2), "stop" | "off");
             let device = match devices::find(&home, which(1), now) { Ok(device) => device, Err(why) => failed(why) };
             let wait = |done: &dyn Fn(&str) -> bool| {
                 for _ in 0..50 {
-                    let state = follow::told(&home, &device.key);
+                    let state = devices::follow_told(&home, &device.key);
                     if done(&state) { return state }
                     std::thread::sleep(std::time::Duration::from_millis(100));
                 }
                 String::new()
             };
             if stop {
-                follow::want(&home, &device.key, false);
+                devices::follow_want(&home, &device.key, false);
                 let state = wait(&|s| !s.starts_with("following"));
                 println!("STOPPED: {}", if state.is_empty() { "it was not following".into() } else { state });
                 return;
@@ -246,11 +285,11 @@ fn device(args: &[String]) {
             if !device.state.camera { failed("The camera is switched off on the device.".into()) }
             if !device.state.front { failed("The device's app is not in front: its camera cannot be used.".into()) }
             if !device.look { failed("Photos from this device are switched off on the Mac, and following needs its camera.".into()) }
-            follow::tell(&home, &device.key, "");
-            follow::want(&home, &device.key, true);
+            devices::follow_tell(&home, &device.key, "");
+            devices::follow_want(&home, &device.key, true);
             match wait(&|s| !s.is_empty()).as_str() {
                 "following" => println!("FOLLOWING: the droid follows the person {} sees. It stops by itself when it loses them, tips, or hears nothing from the phone; `droidctl device follow {} stop` stops it.", device.name, if which(1).is_empty() { "-" } else { which(1) }),
-                "" => { follow::want(&home, &device.key, false); failed("Droid Ears did not take it up (is it running, with the droid connected to it?).".into()) }
+                "" => { devices::follow_want(&home, &device.key, false); failed("Droid Ears did not take it up (is it running, with the droid connected to it?).".into()) }
                 ended => failed(format!("It did not start: {}.", ended.trim_start_matches("ended: "))),
             }
         }

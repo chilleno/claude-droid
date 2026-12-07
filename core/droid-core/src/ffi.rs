@@ -546,14 +546,14 @@ pub fn device_view(key: String) -> Option<DeviceView> {
 
 /// How following stands for a device: "", "following", or "ended: why".
 #[uniffi::export]
-pub fn device_follow_state(key: String) -> String { crate::droid::follow::told(&remote_home(), &key) }
+pub fn device_follow_state(key: String) -> String { crate::remote::devices::follow_told(&remote_home(), &key) }
 
 /// Ask the droid to follow with this device, or to stop. The app's regular look takes it up.
 #[uniffi::export]
 pub fn device_follow(key: String, on: bool) {
     let home = remote_home();
-    if on { crate::droid::follow::tell(&home, &key, ""); }
-    crate::droid::follow::want(&home, &key, on)
+    if on { crate::remote::devices::follow_tell(&home, &key, ""); }
+    crate::remote::devices::follow_want(&home, &key, on)
 }
 
 /// The device's side (the phone app): one connection to the paired Mac, kept open.
@@ -956,6 +956,22 @@ struct Running {
     listener: Arc<dyn DroidListener>,
 }
 
+/// A phone riding on the droid, as the eyes the droid follows by. The droid's side asks for
+/// "something that says where the person is"; the phones' side has phones. Here, where the
+/// app is put together, the two are joined; neither knows the other.
+struct PhoneOnDroid { home: std::path::PathBuf, key: String }
+
+impl crate::droid::follow::PersonSource for PhoneOnDroid {
+    fn seen(&self) -> Option<crate::droid::follow::Seen> {
+        crate::remote::devices::target(&self.key, std::time::Duration::from_millis(500))
+            .map(|t| crate::droid::follow::Seen { bearing: t.bearing, distance: t.distance, sure: t.sure })
+    }
+    fn tilt(&self) -> Option<f32> { crate::remote::devices::pose(&self.key, std::time::Duration::from_secs(1)).map(|p| p.tilt) }
+    fn wanted(&self) -> bool { crate::remote::devices::follow_wanted(&self.home, &self.key) }
+    fn began(&self) { crate::remote::devices::follow_began(&self.home, &self.key) }
+    fn ended(&self, why: &str) { crate::remote::devices::follow_ended(&self.home, &self.key, why) }
+}
+
 /// The droid service inside the app: Bluetooth link, macros, reactions and the HTTP API that
 /// the Droid Controls window, `droidctl` and the Claude hooks use.
 #[derive(uniffi::Object)]
@@ -1040,23 +1056,25 @@ impl DroidHost {
     /// "", "following", or "ended: why".
     pub fn follow_sync(&self) -> String {
         use crate::droid::follow;
+        use crate::remote::devices;
         let home = remote_home();
         let mut current = self.following.lock().unwrap();
-        if current.as_ref().is_some_and(|(key, run)| run.over() || !follow::wanted(&home, key)) {
+        if current.as_ref().is_some_and(|(key, run)| run.over() || !devices::follow_wanted(&home, key)) {
             if let Some((_, run)) = current.take() { run.stop() }
         }
         if current.is_none() {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-            if let Some(device) = crate::remote::devices::list(&home, now).into_iter().find(|d| d.here && follow::wanted(&home, &d.key)) {
+            if let Some(device) = devices::list(&home, now).into_iter().find(|d| d.here && devices::follow_wanted(&home, &d.key)) {
                 let service = self.running.lock().unwrap().as_ref().map(|r| r.service.clone());
                 match service {
                     Some(service) if service.status().connected => {
                         let speed = crate::settings::Settings::new(home.join("config")).get_or("follow_speed", "90").parse().unwrap_or(90);
-                        *current = Some((device.key.clone(), follow::start(service, home.clone(), device.key, speed)));
+                        let eyes = Arc::new(PhoneOnDroid { home: home.clone(), key: device.key.clone() });
+                        *current = Some((device.key, follow::start(service, eyes, speed)));
                     }
                     _ => {
-                        follow::want(&home, &device.key, false);
-                        follow::tell(&home, &device.key, "ended: no droid is connected to Droid Ears");
+                        devices::follow_want(&home, &device.key, false);
+                        devices::follow_tell(&home, &device.key, "ended: no droid is connected to Droid Ears");
                     }
                 }
             }

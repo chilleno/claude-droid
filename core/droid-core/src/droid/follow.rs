@@ -8,13 +8,11 @@
 //! itself.
 //!
 //! `Follower` is the deciding, with no droid and no clock of its own; `Following` runs it
-//! against the droid service.
+//! against the droid service. Who says where the person is — a phone, or anything else —
+//! is not known here: it is a `PersonSource`, handed in.
 
 use super::protocol::Motor;
 use super::service::Service;
-use crate::remote::devices;
-use crate::remote::wire::Message;
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -28,6 +26,21 @@ pub struct Seen {
     pub distance: f32,
     /// 0 to 1; 0 when nobody is seen.
     pub sure: f32,
+}
+
+/// The eyes the droid follows by: whatever says where the person is. The droid's side
+/// states what it needs; the one who has eyes supplies it.
+pub trait PersonSource: Send + Sync + 'static {
+    /// Where the person is, when that is fresh; nothing when there is no fresh word.
+    fn seen(&self) -> Option<Seen>;
+    /// How far the droid leans, in degrees, when that is known.
+    fn tilt(&self) -> Option<f32>;
+    /// Whether following is still wanted.
+    fn wanted(&self) -> bool;
+    /// Following has begun.
+    fn began(&self);
+    /// Following is over, and why (after "It stopped because ").
+    fn ended(&self, why: &str);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,23 +156,13 @@ impl Drop for Following {
 
 fn now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) }
 
-/// What a device's folder says about following: wanted, and how it stands.
-pub fn wanted(home: &Path, key: &str) -> bool { devices::folder(home, key).join("follow.want").exists() }
-pub fn want(home: &Path, key: &str, on: bool) {
-    let file = devices::folder(home, key).join("follow.want");
-    if on { let _ = std::fs::write(file, b""); } else { let _ = std::fs::remove_file(file); }
-}
-pub fn told(home: &Path, key: &str) -> String { std::fs::read_to_string(devices::folder(home, key).join("follow.state")).unwrap_or_default() }
-pub fn tell(home: &Path, key: &str, state: &str) { let _ = std::fs::write(devices::folder(home, key).join("follow.state"), state); }
-
-/// Start following with the device `key` (the phone on the droid), at `speed` (0 to 255).
-pub fn start(service: Service, home: PathBuf, key: String, speed: u8) -> Following {
+/// Start following, at `speed` (0 to 255), going by what `eyes` say.
+pub fn start(service: Service, eyes: Arc<dyn PersonSource>, speed: u8) -> Following {
     let stop = Arc::new(AtomicBool::new(false));
     let state = Arc::new(Mutex::new("following".to_string()));
     let (stopping, telling) = (stop.clone(), state.clone());
     std::thread::spawn(move || {
-        tell(&home, &key, "following");
-        let _ = devices::send(&home, &key, &Message::Follow { on: true });
+        eyes.began();
         // Slowly, and the speed it had is given back afterwards.
         let before: Arc<Mutex<Option<[u8; 3]>>> = Arc::new(Mutex::new(None));
         let keep = before.clone();
@@ -171,11 +174,9 @@ pub fn start(service: Service, home: PathBuf, key: String, speed: u8) -> Followi
         });
         let mut follower = Follower::new(Rules::default(), now());
         let why = loop {
-            if stopping.load(Ordering::SeqCst) || !wanted(&home, &key) { break "it was told to" }
+            if stopping.load(Ordering::SeqCst) || !eyes.wanted() { break "it was told to" }
             if !service.status().connected { break "no droid is connected" }
-            let seen = devices::target(&key, Duration::from_millis(500)).map(|t| Seen { bearing: t.bearing, distance: t.distance, sure: t.sure });
-            let tilt = devices::pose(&key, Duration::from_secs(1)).map(|p| p.tilt);
-            match follower.step(seen, tilt, now()) {
+            match follower.step(eyes.seen(), eyes.tilt(), now()) {
                 Step::Ended(why) => break why,
                 Step::Go(go) => service.with_engine(move |engine, at| match go.key() {
                     // Each order ends by itself after a moment: silence stops the droid.
@@ -193,10 +194,7 @@ pub fn start(service: Service, home: PathBuf, key: String, speed: u8) -> Followi
             }
             engine.note(format!(">>> FOLLOW ended: {why}"));
         });
-        want(&home, &key, false);
-        let _ = devices::send(&home, &key, &Message::Follow { on: false });
-        let _ = devices::send(&home, &key, &Message::Show { id: devices::new_id(), title: "Stopped following".into(), text: format!("It stopped because {why}."), seconds: 20 });
-        tell(&home, &key, &format!("ended: {why}"));
+        eyes.ended(why);
         *telling.lock().unwrap() = format!("ended: {why}");
     });
     Following { stop, state }

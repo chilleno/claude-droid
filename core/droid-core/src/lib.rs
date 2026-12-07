@@ -9,6 +9,7 @@ pub mod ears;
 pub mod ffi;
 pub mod history;
 pub mod hooks;
+pub mod notices;
 pub mod prompts;
 pub mod session;
 pub mod sessions;
