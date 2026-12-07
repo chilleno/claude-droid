@@ -109,6 +109,8 @@ pub fn run(args: &[String]) -> bool {
         // r2 channel   this plugin's Claude Code channel (an MCP server on standard input/output)
         "channel" => crate::channel::run(),
         "remote" => remote(&args[1..]),
+        // r2 device …   the phones that are a screen, a voice, ears and eyes for this Mac
+        "device" => device(&args[1..]),
         // r2 sessions [ID]   the Claude Code sessions running here; with an id, what was last said
         "sessions" => sessions(argument(1)),
         "config" => config(&args[1..]),
@@ -159,6 +161,79 @@ fn sessions(id: &str) {
     let Some(session) = running.iter().find(|s| s.id == id) else { println!("no running session with that id (droidctl sessions)"); std::process::exit(1) };
     for line in sessions::recent(&session.transcript, 5) {
         println!("--- {} {}\n{}", if line.user { "you" } else { "claude" }, line.at, line.text);
+    }
+}
+
+/// `r2 device …`: the devices paired with this Mac, and what Claude does with one: show
+/// text on it, have it speak, take a photo with it. WHICH is a device's name, its place
+/// ("kitchen", "droid") or its fingerprint; "-" or nothing means the only one that is there.
+/// Droid Ears holds the connections: what is asked here is left for it.
+fn device(args: &[String]) {
+    use droid_core::remote::devices;
+    let argument = |index: usize| args.get(index).map(String::as_str).unwrap_or("");
+    let which = |index: usize| match argument(index) { "-" => "", other => other };
+    let usage = || {
+        println!("usage: droidctl device list\n       droidctl device show WHICH TEXT [--title TITLE] [--seconds N]\n       droidctl device say WHICH TEXT\n       droidctl device look WHICH [back|wide|front]\n       droidctl device place WHICH PLACE");
+        std::process::exit(64);
+    };
+    let home = home();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let failed = |why: String| -> ! { println!("NOT_DONE: {why}"); std::process::exit(1) };
+    match argument(0) {
+        "list" => {
+            let all = devices::list(&home, now);
+            if all.is_empty() { println!("no devices (pair one from the Droid Eyes app on a phone)") }
+            for d in all {
+                let able = [("camera", d.state.camera && d.look), ("microphone", d.state.microphone && d.listen), ("messages", d.state.messages)]
+                    .iter().filter(|(_, on)| *on).map(|(name, _)| *name).collect::<Vec<_>>().join(", ");
+                println!("{}  {}  place: {}  {}{}", d.name, d.fingerprint, if d.place.is_empty() { "-" } else { &d.place },
+                         if d.here { "there" } else { "away" },
+                         if d.here { format!("  ({}{})", if able.is_empty() { "nothing switched on".into() } else { able },
+                                             if d.state.front { "" } else { "; the app is not in front" }) } else { String::new() });
+            }
+        }
+        "show" => {
+            if args.len() < 3 { usage() }
+            let (mut title, mut seconds, mut words) = (String::new(), 0u32, vec![]);
+            let mut rest = args[2..].iter();
+            while let Some(word) = rest.next() {
+                match word.as_str() {
+                    "--title" => title = rest.next().cloned().unwrap_or_default(),
+                    "--seconds" => seconds = rest.next().and_then(|n| n.parse().ok()).unwrap_or(0),
+                    _ => words.push(word.clone()),
+                }
+            }
+            match devices::show(&home, which(1), &title, &words.join(" "), seconds) {
+                Ok(name) => println!("SHOWN: on {name}."),
+                Err(why) => failed(why),
+            }
+        }
+        "say" => {
+            if args.len() < 3 { usage() }
+            match devices::say(&home, which(1), &args[2..].join(" ")) {
+                Ok(name) => println!("SAID: {name} is saying it."),
+                Err(why) => failed(why),
+            }
+        }
+        "look" => {
+            let camera = match argument(2) { "" => "back", "back" | "wide" | "front" => argument(2), _ => { usage(); "" } };
+            match devices::look(&home, which(1), camera, std::time::Duration::from_secs(15)) {
+                // The picture is for the one who asked: read it, then remove it.
+                Ok(file) => println!("PHOTO: {}\nRead that file to see it, then delete it: photos are not kept.", file.display()),
+                Err(why) => failed(why),
+            }
+        }
+        "place" => {
+            if args.len() < 3 { usage() }
+            let place = args[2..].join(" ");
+            let Some(found) = devices::list(&home, now).into_iter().find(|d| d.name.eq_ignore_ascii_case(argument(1)) || d.fingerprint == argument(1)
+                                                                              || (!d.place.is_empty() && d.place.eq_ignore_ascii_case(argument(1)))) else {
+                failed(format!("no device is called \"{}\"", argument(1)))
+            };
+            if devices::set(&home, &found.key, |p| p.place = place.trim().to_string()) { println!("{} now stands: {}", found.name, place.trim()) }
+            else { failed("it could not be kept".into()) }
+        }
+        _ => usage(),
     }
 }
 

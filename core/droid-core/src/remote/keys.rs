@@ -121,6 +121,25 @@ pub struct Peer {
     pub notices: bool,
     #[serde(default = "yes")]
     pub asks: bool,
+    /// It is a device (a phone): a screen, a speaker, a microphone and a camera for this Mac.
+    #[serde(default)]
+    pub device: bool,
+    /// Where a device stands: a room, or "droid" for the one the droid carries.
+    #[serde(default)]
+    pub place: String,
+    /// What a device may be asked for from this Mac: a photo, what is said to it.
+    #[serde(default = "yes")]
+    pub look: bool,
+    #[serde(default = "yes")]
+    pub listen: bool,
+}
+
+impl Peer {
+    /// A computer, with everything taken from it.
+    pub fn computer(name: &str, key: &[u8]) -> Peer {
+        Peer { name: name.to_string(), key: hex(key), address: String::new(), port: 0, receiver: false,
+               notices: true, asks: true, device: false, place: String::new(), look: true, listen: true }
+    }
 }
 
 pub struct Peers {
@@ -206,8 +225,8 @@ mod tests {
         let mut peers = Peers::load(&dir);
         assert!(peers.list.is_empty());
         let key = vec![7u8; 32];
-        peers.add(Peer { name: "Mac mini".into(), key: hex(&key), address: "mini.local".into(), port: 8378, receiver: true, notices: true, asks: true });
-        peers.add(Peer { name: "Studio".into(), key: hex(&[9u8; 32]), address: String::new(), port: 0, receiver: false, notices: true, asks: false });
+        peers.add(Peer { address: "mini.local".into(), port: 8378, receiver: true, ..Peer::computer("Mac mini", &key) });
+        peers.add(Peer { asks: false, ..Peer::computer("Studio", &[9u8; 32]) });
         peers.save().unwrap();
         let read = Peers::load(&dir);
         assert_eq!(read.list.len(), 2);
@@ -215,7 +234,7 @@ mod tests {
         assert_eq!(read.receiver().map(|p| p.name.as_str()), Some("Mac mini"));
         // Paired again: replaced, not doubled.
         let mut peers = read;
-        peers.add(Peer { name: "Mac mini (new name)".into(), key: hex(&key), address: String::new(), port: 0, receiver: false, notices: true, asks: true });
+        peers.add(Peer::computer("Mac mini (new name)", &key));
         assert_eq!(peers.list.len(), 2);
         assert!(peers.forget("Studio"));
         assert!(peers.forget(&fingerprint(&key)));
@@ -225,6 +244,7 @@ mod tests {
         std::fs::write(dir.join("peers.json"), r#"[{"name":"Old","key":"00"}]"#).unwrap();
         let old = Peers::load(&dir);
         assert!(old.list[0].asks && old.list[0].notices && !old.list[0].receiver);
+        assert!(!old.list[0].device && old.list[0].look && old.list[0].listen && old.list[0].place.is_empty());
         assert_eq!(unhex("0aff"), Some(vec![10, 255]));
         assert_eq!(unhex("0g"), None);
         assert_eq!(unhex("abc"), None);

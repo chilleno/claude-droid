@@ -137,20 +137,7 @@ pub enum AskReply {
 /// What Claude is waiting for, oldest first. `dir` is the folder the hook and the app share.
 #[uniffi::export]
 pub fn asks_pending(dir: String) -> Vec<AskItem> {
-    crate::asks::pending(std::path::Path::new(&dir)).into_iter().map(|ask| AskItem {
-        id: ask.id,
-        kind: match ask.kind { crate::asks::Kind::Question => AskKind::Question, crate::asks::Kind::Permission => AskKind::Permission },
-        pid: ask.pid,
-        place: ask.place,
-        questions: ask.questions.into_iter().map(|q| AskQuestion {
-            question: q.question, header: q.header, multi: q.multi,
-            options: q.options.into_iter().map(|o| AskChoice { label: o.label, description: o.description }).collect(),
-        }).collect(),
-        tool: ask.tool,
-        detail: ask.detail,
-        session: label(ask.session),
-        remote: ask.remote,
-    }).collect()
+    crate::asks::pending(std::path::Path::new(&dir)).into_iter().map(ask_item).collect()
 }
 
 /// Tell the hook the app has the ask; only then does it wait without a limit.
@@ -160,13 +147,7 @@ pub fn ask_mark_seen(dir: String, id: String) { crate::asks::mark_seen(std::path
 /// Hand the user's decision to the hook. False when it could not be written.
 #[uniffi::export]
 pub fn ask_answer(dir: String, id: String, reply: AskReply) -> bool {
-    let reply = match reply {
-        AskReply::Terminal => crate::asks::Reply::Terminal,
-        AskReply::Answers { answers } => crate::asks::Reply::Answers(answers.into_iter().collect()),
-        AskReply::Allow => crate::asks::Reply::Allow,
-        AskReply::Deny => crate::asks::Reply::Deny,
-    };
-    crate::asks::deliver(std::path::Path::new(&dir), &id, &reply).is_ok()
+    crate::asks::deliver(std::path::Path::new(&dir), &id, &ask_reply(reply)).is_ok()
 }
 
 /// True while the ask's file is there (a question from another computer lasts that long).
@@ -256,7 +237,7 @@ fn remote_home() -> std::path::PathBuf { std::path::PathBuf::from(prepare_data_h
 /// The computers paired with this one.
 #[uniffi::export]
 pub fn remote_peers() -> Vec<RemotePeer> {
-    crate::remote::keys::Peers::load(&remote_home()).list.into_iter().map(|p| RemotePeer {
+    crate::remote::keys::Peers::load(&remote_home()).list.into_iter().filter(|p| !p.device).map(|p| RemotePeer {
         fingerprint: crate::remote::keys::unhex(&p.key).map(|k| crate::remote::keys::fingerprint(&k)).unwrap_or_default(),
         address: if p.address.is_empty() { String::new() } else { format!("{}:{}", p.address, p.port) },
         name: p.name, receiver: p.receiver, notices: p.notices, asks: p.asks,
@@ -350,6 +331,237 @@ impl RemoteNode {
         let s = self.forwarder.lock().unwrap().as_ref().map(|f| f.status()).unwrap_or_default();
         RemoteStatus { receiver: s.receiver, reachable: s.reachable, last: s.last }
     }
+}
+
+// ---- devices: phones that are a screen, a voice, ears and eyes ----
+
+fn ask_item(ask: crate::asks::Ask) -> AskItem {
+    AskItem {
+        id: ask.id,
+        kind: match ask.kind { crate::asks::Kind::Question => AskKind::Question, crate::asks::Kind::Permission => AskKind::Permission },
+        pid: ask.pid,
+        place: ask.place,
+        questions: ask.questions.into_iter().map(|q| AskQuestion {
+            question: q.question, header: q.header, multi: q.multi,
+            options: q.options.into_iter().map(|o| AskChoice { label: o.label, description: o.description }).collect(),
+        }).collect(),
+        tool: ask.tool,
+        detail: ask.detail,
+        session: label(ask.session),
+        remote: ask.remote,
+    }
+}
+
+fn ask_reply(reply: AskReply) -> crate::asks::Reply {
+    match reply {
+        AskReply::Terminal => crate::asks::Reply::Terminal,
+        AskReply::Answers { answers } => crate::asks::Reply::Answers(answers.into_iter().collect()),
+        AskReply::Allow => crate::asks::Reply::Allow,
+        AskReply::Deny => crate::asks::Reply::Deny,
+    }
+}
+
+/// What a device says of itself: what it is, and the switches on the device.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct DeviceStatus {
+    /// "iPhone", "iPad", "Mac".
+    pub model: String,
+    /// 0 to 1; negative when not known.
+    pub battery: f32,
+    pub charging: bool,
+    /// The app is in front: the camera can be used.
+    pub front: bool,
+    pub camera: bool,
+    pub microphone: bool,
+    pub messages: bool,
+    pub following: bool,
+}
+
+impl From<DeviceStatus> for crate::remote::wire::DeviceState {
+    fn from(s: DeviceStatus) -> Self {
+        Self { model: s.model, battery: s.battery, charging: s.charging, front: s.front, camera: s.camera, microphone: s.microphone, messages: s.messages, following: s.following }
+    }
+}
+
+impl From<crate::remote::wire::DeviceState> for DeviceStatus {
+    fn from(s: crate::remote::wire::DeviceState) -> Self {
+        Self { model: s.model, battery: s.battery, charging: s.charging, front: s.front, camera: s.camera, microphone: s.microphone, messages: s.messages, following: s.following }
+    }
+}
+
+/// A device paired with this Mac, for the list in Settings.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct DeviceItem {
+    pub key: String,
+    pub fingerprint: String,
+    pub name: String,
+    /// A room, or "droid".
+    pub place: String,
+    /// It is connected right now.
+    pub here: bool,
+    pub status: DeviceStatus,
+    /// What this Mac shows on it and asks of it.
+    pub asks: bool,
+    pub notices: bool,
+    pub look: bool,
+    pub listen: bool,
+}
+
+/// The devices paired with this Mac, those that are there first.
+#[uniffi::export]
+pub fn devices_list(now: f64) -> Vec<DeviceItem> {
+    crate::remote::devices::list(&remote_home(), now).into_iter().map(|d| DeviceItem {
+        key: d.key, fingerprint: d.fingerprint, name: d.name, place: d.place, here: d.here, status: d.state.into(),
+        asks: d.asks, notices: d.notices, look: d.look, listen: d.listen,
+    }).collect()
+}
+
+/// Where a device stands and what this Mac shows on it and asks of it.
+#[uniffi::export]
+pub fn device_set(fingerprint: String, place: String, asks: bool, notices: bool, look: bool, listen: bool) -> bool {
+    crate::remote::devices::set(&remote_home(), &fingerprint, |p| {
+        p.place = place.trim().to_string(); p.asks = asks; p.notices = notices; p.look = look; p.listen = listen;
+    })
+}
+
+/// Something said to a device after its name: which device, and the sound as samples
+/// (16 kHz, mono, -1 to 1), for the speech model.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct DeviceSaid {
+    pub key: String,
+    pub name: String,
+    pub place: String,
+    pub id: String,
+    pub samples: Vec<f32>,
+}
+
+/// What was said to the devices and is whole: taken once.
+#[uniffi::export]
+pub fn devices_said() -> Vec<DeviceSaid> {
+    let home = remote_home();
+    let peers = crate::remote::keys::Peers::load(&home);
+    crate::remote::devices::take_said(&home).into_iter().map(|said| {
+        let peer = peers.list.iter().find(|p| p.key == said.key);
+        DeviceSaid {
+            name: peer.map(|p| p.name.clone()).unwrap_or_default(), place: peer.map(|p| p.place.clone()).unwrap_or_default(),
+            samples: said.sound.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0).collect(),
+            key: said.key, id: said.id,
+        }
+    }).collect()
+}
+
+/// Show on a device what the Mac understood, while the user speaks to it.
+#[uniffi::export]
+pub fn device_words(key: String, id: String, text: String) -> bool {
+    crate::remote::devices::send(&remote_home(), &key, &crate::remote::wire::Message::Words { id, text }).is_ok()
+}
+
+/// Show text on a device, by its key. No waiting: for the app's own notices.
+#[uniffi::export]
+pub fn device_show(key: String, title: String, text: String, seconds: u32) -> bool {
+    let id = crate::remote::devices::new_id();
+    crate::remote::devices::send(&remote_home(), &key, &crate::remote::wire::Message::Show { id, title, text, seconds }).is_ok()
+}
+
+/// Have a device say something, by its key. No waiting.
+#[uniffi::export]
+pub fn device_speak(key: String, text: String) -> bool {
+    let id = crate::remote::devices::new_id();
+    crate::remote::devices::send(&remote_home(), &key, &crate::remote::wire::Message::Speak { id, text }).is_ok()
+}
+
+/// What the Mac wants of the device, or what became of the connection.
+#[derive(uniffi::Enum, Clone, Debug, PartialEq)]
+pub enum DeviceEvent {
+    Connected { mac: String },
+    Disconnected { why: String },
+    Ask { ask: AskItem },
+    Cancel { id: String },
+    Show { id: String, title: String, text: String, seconds: u32 },
+    Speak { id: String, text: String },
+    Look { id: String, camera: String },
+    Words { id: String, text: String },
+    Follow { on: bool },
+}
+
+/// The device's side (the phone app): one connection to the paired Mac, kept open.
+#[derive(uniffi::Object)]
+pub struct DeviceLink {
+    home: std::path::PathBuf,
+    link: crate::remote::device::Link,
+}
+
+#[uniffi::export]
+impl DeviceLink {
+    /// `home`: the app's own folder, where its key and its paired Mac are kept.
+    #[uniffi::constructor]
+    pub fn new(home: String, name: String, status: DeviceStatus) -> Arc<Self> {
+        let home = std::path::PathBuf::from(home);
+        let _ = std::fs::create_dir_all(&home);
+        Arc::new(Self { link: crate::remote::device::Link::start(&home, &name, status.into()), home })
+    }
+
+    /// The paired Mac's name; nothing while not paired.
+    pub fn mac(&self) -> Option<String> { crate::remote::keys::Peers::load(&self.home).receiver().map(|p| p.name.clone()) }
+
+    /// This device's key, short: shown on both screens.
+    pub fn fingerprint(&self) -> String {
+        crate::remote::keys::Identity::load_or_create(&self.home).map(|i| i.fingerprint()).unwrap_or_default()
+    }
+
+    /// Pair with the Mac at `address` using the code it shows. Not for the main thread.
+    pub fn pair(&self, address: String, code: String, name: String) -> RemotePairing {
+        match crate::remote::sender::pair(&self.home, &address, &code, &name) {
+            Ok(name) => RemotePairing { ok: true, text: name },
+            Err(e) => RemotePairing { ok: false, text: e.to_string() },
+        }
+    }
+
+    /// Forget the paired Mac.
+    pub fn unpair(&self) -> bool {
+        let mut peers = crate::remote::keys::Peers::load(&self.home);
+        peers.list.clear();
+        peers.save().is_ok()
+    }
+
+    /// The Mac was found again on the network at another address.
+    pub fn found_at(&self, host: String, port: u16) -> bool { crate::remote::device::set_address(&self.home, &host, port) }
+
+    pub fn there(&self) -> bool { self.link.there() }
+
+    /// What happened since the last look. The app asks a few times a second.
+    pub fn events(&self) -> Vec<DeviceEvent> {
+        use crate::remote::device::Event;
+        self.link.events().into_iter().map(|event| match event {
+            Event::Connected { mac } => DeviceEvent::Connected { mac },
+            Event::Disconnected { why } => DeviceEvent::Disconnected { why },
+            Event::Ask { ask } => DeviceEvent::Ask { ask: ask_item(ask) },
+            Event::Cancel { id } => DeviceEvent::Cancel { id },
+            Event::Show { id, title, text, seconds } => DeviceEvent::Show { id, title, text, seconds },
+            Event::Speak { id, text } => DeviceEvent::Speak { id, text },
+            Event::Look { id, camera } => DeviceEvent::Look { id, camera },
+            Event::Words { id, text } => DeviceEvent::Words { id, text },
+            Event::Follow { on } => DeviceEvent::Follow { on },
+        }).collect()
+    }
+
+    pub fn set_status(&self, status: DeviceStatus) { self.link.set_state(status.into()) }
+    pub fn reply(&self, id: String, reply: AskReply) { self.link.reply(&id, ask_reply(reply)) }
+    /// It was shown or said (`problem` empty), or could not be.
+    pub fn done(&self, id: String, problem: String) { self.link.done(&id, &problem) }
+    /// The photo the Mac asked for, as a JPEG.
+    pub fn photo(&self, id: String, picture: Vec<u8>) { self.link.photo(&id, &picture) }
+    /// The name was said: `id` is new each time; sound follows until `heard_end`.
+    pub fn heard(&self, id: String) { self.link.heard(&id) }
+    /// Sound after the name: samples at 16 kHz, mono, -1 to 1.
+    pub fn sound(&self, id: String, samples: Vec<f32>) {
+        let bytes: Vec<u8> = samples.iter().flat_map(|s| ((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()).collect();
+        self.link.sound(&id, &bytes)
+    }
+    pub fn heard_end(&self, id: String) { self.link.heard_end(&id) }
+    pub fn target(&self, bearing: f32, distance: f32, sure: f32) { self.link.target(bearing, distance, sure) }
+    pub fn pose(&self, x: f32, y: f32, heading: f32, tilt: f32) { self.link.pose(x, y, heading, tilt) }
+    pub fn stop(&self) { self.link.stop() }
 }
 
 // ---- the Sessions window ----

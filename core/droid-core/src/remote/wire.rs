@@ -46,7 +46,69 @@ pub enum Message {
     SessionLines { id: String, lines: Vec<crate::sessions::Line> },
     /// The receiver will not take this, and why ("switched off", "not paired").
     Refused { reason: String },
+
+    // A device: a phone that is a screen, a speaker, a microphone and a camera for the Mac.
+    // It keeps one connection open; after `Hello` it says `Device`, and from then on both
+    // sides send as things happen.
+    /// From the device: what it is and what it may be used for. First, and on every change.
+    Device { state: DeviceState },
+    /// To the device: text to show, for `seconds` (0: until something else is shown).
+    Show { id: String, title: String, text: String, #[serde(default)] seconds: u32 },
+    /// To the device: say this aloud.
+    Speak { id: String, text: String },
+    /// To the device: take one photo now. `camera`: "back", "wide" or "front".
+    Look { id: String, #[serde(default)] camera: String },
+    /// To the device: what the Mac understood of what is being said, to show meanwhile.
+    Words { id: String, text: String },
+    /// From the device: it showed or said it (`problem` empty), or could not, and why.
+    Done { id: String, #[serde(default)] problem: String },
+    /// From the device: a piece of the photo asked for with `Look` (hex), in order.
+    PhotoPart { id: String, index: u32, last: bool, data: String },
+    /// From the device: its name was said (`id` is new); the sound after it follows, as
+    /// 16 kHz 16-bit mono (hex), until `HeardEnd`.
+    Heard { id: String },
+    Sound { id: String, data: String },
+    HeardEnd { id: String },
+    /// From the device on the droid, while following: where the person is. `bearing` in
+    /// degrees (0 ahead, positive to the right), `distance` in metres (0: not known),
+    /// `sure` from 0 to 1 (0: nobody seen).
+    Target { bearing: f32, distance: f32, sure: f32 },
+    /// From the device on the droid: where it is since it started (metres), which way it
+    /// points (degrees), and how far it leans (degrees from upright).
+    Pose { x: f32, y: f32, heading: f32, tilt: f32 },
+    /// To the device: start or stop finding the person to follow.
+    Follow { on: bool },
 }
+
+/// What a device says of itself.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DeviceState {
+    /// "iPhone", "iPad", "Mac" (the pretend phone).
+    #[serde(default)]
+    pub model: String,
+    /// 0 to 1; negative when not known.
+    #[serde(default)]
+    pub battery: f32,
+    #[serde(default)]
+    pub charging: bool,
+    /// The app is in front and the screen is on: the camera can be used.
+    #[serde(default)]
+    pub front: bool,
+    /// The switches on the device itself: off there wins over anything the Mac asks.
+    #[serde(default)]
+    pub camera: bool,
+    #[serde(default)]
+    pub microphone: bool,
+    #[serde(default)]
+    pub messages: bool,
+    /// It is finding a person to follow right now.
+    #[serde(default)]
+    pub following: bool,
+}
+
+/// The largest piece of a photo or of sound in one message: as hex it is twice that, well
+/// inside a frame.
+pub const PIECE: usize = 24_000;
 
 impl Message {
     pub fn to_bytes(&self) -> Vec<u8> { serde_json::to_vec(self).unwrap_or_default() }
@@ -114,9 +176,23 @@ mod tests {
             Message::Said { id: "17-0".into(), problem: String::new() },
             Message::SessionLines { id: "s-1".into(), lines: vec![crate::sessions::Line { user: true, text: "hi".into(), at: String::new() }] },
             Message::Refused { reason: "not paired".into() },
+            Message::Device { state: DeviceState { model: "iPhone".into(), battery: 0.8, charging: true, front: true, camera: true, microphone: false, messages: true, following: false } },
+            Message::Show { id: "a".into(), title: "Done".into(), text: "The tests pass.".into(), seconds: 20 },
+            Message::Speak { id: "b".into(), text: "The tests pass.".into() },
+            Message::Look { id: "c".into(), camera: "wide".into() },
+            Message::Words { id: "d".into(), text: "run the".into() },
+            Message::Done { id: "a".into(), problem: String::new() },
+            Message::PhotoPart { id: "c".into(), index: 0, last: true, data: "ffd8".into() },
+            Message::Heard { id: "h".into() }, Message::Sound { id: "h".into(), data: "0001".into() }, Message::HeardEnd { id: "h".into() },
+            Message::Target { bearing: -12.5, distance: 1.8, sure: 0.9 },
+            Message::Pose { x: 1.0, y: -2.0, heading: 90.0, tilt: 3.0 },
+            Message::Follow { on: true },
         ];
         for message in all { assert_eq!(Message::from_bytes(&message.to_bytes()).unwrap(), message) }
         assert!(Message::from_bytes(b"{\"kind\":\"format_disk\"}").is_err());
         assert!(Message::from_bytes(b"not json").is_err());
+        // The largest piece, as hex with everything around it, fits a frame with room to spare.
+        let piece = Message::PhotoPart { id: "x".repeat(64), index: u32::MAX, last: false, data: "f".repeat(PIECE * 2) };
+        assert!(piece.to_bytes().len() < MAX_FRAME - 1024);
     }
 }

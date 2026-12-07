@@ -1,0 +1,393 @@
+//! The phone's side: a device that is a screen, a speaker, a microphone and a camera for
+//! the Mac it was paired with. See `devices` for the Mac's side.
+//!
+//! It keeps one connection to the Mac open and opens it again whenever it is lost. What the
+//! Mac sends becomes events the app takes (`events`); what the app has to say goes out
+//! through the methods here. Nothing waits on the network: the app's screen never stalls.
+
+use super::keys::Peers;
+use super::sender;
+use super::wire::{DeviceState, Message, PIECE};
+use crate::asks::{Ask, Reply};
+use std::collections::VecDeque;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// What the Mac wants of the device, or what became of the connection.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// The connection is there; the Mac's name.
+    Connected { mac: String },
+    /// It is gone, and why; it is tried again by itself.
+    Disconnected { why: String },
+    /// A question or permission to show, and one to take off the screen.
+    Ask { ask: Ask },
+    Cancel { id: String },
+    Show { id: String, title: String, text: String, seconds: u32 },
+    Speak { id: String, text: String },
+    Look { id: String, camera: String },
+    Words { id: String, text: String },
+    Follow { on: bool },
+}
+
+struct Shared {
+    home: PathBuf,
+    name: String,
+    stop: AtomicBool,
+    there: AtomicBool,
+    state: Mutex<DeviceState>,
+    state_changed: AtomicBool,
+    out: Mutex<VecDeque<Message>>,
+    events: Mutex<VecDeque<Event>>,
+}
+
+pub struct Link { shared: Arc<Shared> }
+
+/// The most messages kept for sending; more than that and the oldest go (sound, positions).
+const MOST_WAITING: usize = 2000;
+
+fn hex(bytes: &[u8]) -> String { super::keys::hex(bytes) }
+
+impl Link {
+    /// Start, and keep trying. `home`: where this device's key and its paired Mac are kept.
+    pub fn start(home: &Path, name: &str, state: DeviceState) -> Link {
+        let shared = Arc::new(Shared {
+            home: home.to_path_buf(), name: name.to_string(), stop: AtomicBool::new(false), there: AtomicBool::new(false),
+            state: Mutex::new(state), state_changed: AtomicBool::new(false), out: Mutex::new(VecDeque::new()), events: Mutex::new(VecDeque::new()),
+        });
+        let running = shared.clone();
+        std::thread::spawn(move || run(&running));
+        Link { shared }
+    }
+
+    pub fn stop(&self) { self.shared.stop.store(true, Ordering::SeqCst) }
+
+    /// The connection to the Mac is there right now.
+    pub fn there(&self) -> bool { self.shared.there.load(Ordering::SeqCst) }
+
+    /// What happened since the last look.
+    pub fn events(&self) -> Vec<Event> { self.shared.events.lock().unwrap().drain(..).collect() }
+
+    /// What the device may be used for changed (a switch, the battery, the app in front).
+    pub fn set_state(&self, state: DeviceState) {
+        let mut kept = self.shared.state.lock().unwrap();
+        if *kept != state { *kept = state; self.shared.state_changed.store(true, Ordering::SeqCst); }
+    }
+
+    fn send(&self, message: Message) {
+        if !self.there() { return }
+        let mut out = self.shared.out.lock().unwrap();
+        if out.len() >= MOST_WAITING { out.pop_front(); }
+        out.push_back(message);
+    }
+
+    /// The user answered a question or permission here.
+    pub fn reply(&self, id: &str, reply: Reply) { self.send(Message::Reply { id: id.into(), reply }) }
+
+    /// It was shown or said; or it could not be, and why.
+    pub fn done(&self, id: &str, problem: &str) { self.send(Message::Done { id: id.into(), problem: problem.into() }) }
+
+    /// The photo the Mac asked for, as a JPEG.
+    pub fn photo(&self, id: &str, picture: &[u8]) {
+        let pieces: Vec<&[u8]> = picture.chunks(PIECE).collect();
+        let count = pieces.len();
+        for (index, piece) in pieces.into_iter().enumerate() {
+            self.send(Message::PhotoPart { id: id.into(), index: index as u32, last: index + 1 == count, data: hex(piece) });
+        }
+    }
+
+    /// The name was said: what follows is for the Mac. `id` is new for each time.
+    pub fn heard(&self, id: &str) { self.send(Message::Heard { id: id.into() }) }
+    /// Sound after the name: 16 kHz, 16-bit, mono.
+    pub fn sound(&self, id: &str, sound: &[u8]) {
+        for piece in sound.chunks(PIECE) { self.send(Message::Sound { id: id.into(), data: hex(piece) }) }
+    }
+    pub fn heard_end(&self, id: &str) { self.send(Message::HeardEnd { id: id.into() }) }
+
+    /// While following: where the person is.
+    pub fn target(&self, bearing: f32, distance: f32, sure: f32) { self.send(Message::Target { bearing, distance, sure }) }
+    /// On the droid: where the device is and how far it leans.
+    pub fn pose(&self, x: f32, y: f32, heading: f32, tilt: f32) { self.send(Message::Pose { x, y, heading, tilt }) }
+}
+
+impl Drop for Link {
+    fn drop(&mut self) { self.stop() }
+}
+
+/// Where the paired Mac is now (found again on the network): kept for the next connection.
+pub fn set_address(home: &Path, host: &str, port: u16) -> bool {
+    let mut peers = Peers::load(home);
+    let mut changed = false;
+    for p in peers.list.iter_mut().filter(|p| p.receiver) {
+        if p.address != host || p.port != port { p.address = host.to_string(); p.port = port; changed = true }
+    }
+    changed && peers.save().is_ok()
+}
+
+fn tell(shared: &Shared, event: Event) {
+    let mut events = shared.events.lock().unwrap();
+    if events.len() >= MOST_WAITING { events.pop_front(); }
+    events.push_back(event);
+}
+
+fn pause(shared: &Shared, long: Duration) {
+    let began = Instant::now();
+    while began.elapsed() < long && !shared.stop.load(Ordering::SeqCst) { std::thread::sleep(Duration::from_millis(50)) }
+}
+
+fn run(shared: &Shared) {
+    let mut last_why = String::new();
+    while !shared.stop.load(Ordering::SeqCst) {
+        let Some(peer) = Peers::load(&shared.home).receiver().cloned() else { pause(shared, Duration::from_secs(1)); continue };
+        let why = match talk(shared, &peer) { Ok(()) => "the Mac closed the connection".to_string(), Err(e) => e.to_string() };
+        if shared.there.swap(false, Ordering::SeqCst) || why != last_why { tell(shared, Event::Disconnected { why: why.clone() }); }
+        last_why = why;
+        shared.out.lock().unwrap().clear();
+        pause(shared, Duration::from_secs(2));
+    }
+}
+
+fn talk(shared: &Shared, peer: &super::keys::Peer) -> io::Result<()> {
+    let mut channel = sender::open(&shared.home, peer, &shared.name, Duration::from_secs(2))?;
+    let state = shared.state.lock().unwrap().clone();
+    shared.state_changed.store(false, Ordering::SeqCst);
+    channel.send(&Message::Device { state })?;
+    shared.there.store(true, Ordering::SeqCst);
+    tell(shared, Event::Connected { mac: peer.name.clone() });
+    let mut heard_from = Instant::now();
+    while !shared.stop.load(Ordering::SeqCst) {
+        if shared.state_changed.swap(false, Ordering::SeqCst) {
+            let state = shared.state.lock().unwrap().clone();
+            channel.send(&Message::Device { state })?;
+        }
+        loop {
+            let Some(message) = shared.out.lock().unwrap().pop_front() else { break };
+            channel.send(&message)?;
+        }
+        // The Mac asks "still there?" every few seconds: silence means it is gone.
+        if heard_from.elapsed() > Duration::from_secs(20) { return Err(io::Error::other("the Mac stopped answering")) }
+        let stream = channel.stream();
+        stream.set_read_timeout(Some(Duration::from_millis(30)))?;
+        let mut byte = [0u8; 1];
+        match stream.peek(&mut byte) {
+            Ok(0) => return Ok(()),
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => continue,
+            Err(e) => return Err(e),
+        }
+        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+        let message = channel.recv()?;
+        heard_from = Instant::now();
+        match message {
+            Message::Ping => channel.send(&Message::Pong)?,
+            Message::Ask { ask } => tell(shared, Event::Ask { ask }),
+            Message::Cancel { id } => tell(shared, Event::Cancel { id }),
+            Message::Show { id, title, text, seconds } => tell(shared, Event::Show { id, title, text, seconds }),
+            Message::Speak { id, text } => tell(shared, Event::Speak { id, text }),
+            Message::Look { id, camera } => tell(shared, Event::Look { id, camera }),
+            Message::Words { id, text } => tell(shared, Event::Words { id, text }),
+            Message::Follow { on } => tell(shared, Event::Follow { on }),
+            Message::Refused { reason } => return Err(io::Error::other(reason)),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::asks::{self, Kind};
+    use crate::remote::devices;
+    use crate::remote::keys::Identity;
+    use crate::remote::receiver::Receiver;
+    use crate::remote::wire::DeviceState;
+
+    fn home(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("droid-core-device-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) }
+
+    fn wait<T>(what: &str, look: impl Fn() -> Option<T>) -> T {
+        let began = Instant::now();
+        loop {
+            if let Some(found) = look() { return found }
+            assert!(began.elapsed() < Duration::from_secs(8), "waited too long for {what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn all_on() -> DeviceState {
+        DeviceState { model: "iPhone".into(), battery: 0.9, charging: true, front: true, camera: true, microphone: true, messages: true, following: false }
+    }
+
+    /// The events of a link, kept as they come.
+    struct Taking<'a> { link: &'a Link, seen: std::cell::RefCell<Vec<Event>> }
+    impl Taking<'_> {
+        fn next<T>(&self, what: &str, pick: impl Fn(&Event) -> Option<T>) -> T {
+            wait(what, || {
+                self.seen.borrow_mut().extend(self.link.events());
+                let at = self.seen.borrow().iter().position(|e| pick(e).is_some())?;
+                pick(&self.seen.borrow_mut().remove(at))
+            })
+        }
+    }
+
+    /// A Mac that receives and a phone paired with it, over a real connection on this computer.
+    fn paired(name: &str) -> (PathBuf, PathBuf, Receiver) {
+        let (mac, phone) = (home(&format!("{name}-mac")), home(&format!("{name}-phone")));
+        crate::settings::Settings::new(mac.join("config")).set("remote_receive", "on").unwrap();
+        let receiver = Receiver::start(&mac, Identity::load_or_create(&mac).unwrap(), "Studio", 0).unwrap();
+        let code = receiver.open_pairing().unwrap();
+        let address = format!("127.0.0.1:{}", receiver.address.port());
+        assert_eq!(sender::pair(&phone, &address, &code, "Kitchen phone").unwrap(), "Studio");
+        // The Mac keeps the phone a moment after the phone knows it is paired.
+        wait("the phone kept on the Mac", || (!Peers::load(&mac).list.is_empty()).then_some(()));
+        std::thread::sleep(Duration::from_millis(50));
+        (mac, phone, receiver)
+    }
+
+    #[test]
+    fn a_phone_shows_what_the_mac_asks_and_its_answer_counts() {
+        let (mac, phone, receiver) = paired("asks");
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        let taking = Taking { link: &link, seen: Default::default() };
+        assert_eq!(taking.next("the connection", |e| match e { Event::Connected { mac } => Some(mac.clone()), _ => None }), "Studio");
+        // It is a device now, and it is there.
+        let device = wait("the device in the list", || devices::list(&mac, now()).into_iter().find(|d| d.here));
+        assert_eq!((device.name.as_str(), device.state.model.as_str(), device.state.camera), ("Kitchen phone", "iPhone", true));
+        assert!(devices::set(&mac, &device.fingerprint, |p| p.place = "kitchen".into()));
+        assert_eq!(devices::find(&mac, "Kitchen", now()).unwrap().key, device.key, "found by its place, capitals or not");
+        assert!(devices::find(&mac, "garage", now()).unwrap_err().contains("Kitchen phone (kitchen)"));
+
+        // A permission waiting on the Mac is shown on the phone; allowed there, it is allowed.
+        let dir = mac.join("asks");
+        let ask = Ask { id: "q-1".into(), kind: Kind::Permission, pid: std::process::id(), at: now() - 1.0, place: "shop".into(), session: Default::default(),
+                        remote: false, questions: vec![], tool: "Bash".into(), detail: "ls".into(), terminal: String::new(), tty: String::new(), transcript: String::new(), call: String::new() };
+        asks::post(&dir, &ask).unwrap();
+        let shown = taking.next("the question on the phone", |e| match e { Event::Ask { ask } => Some(ask.clone()), _ => None });
+        assert_eq!((shown.id.as_str(), shown.tool.as_str(), shown.detail.as_str()), ("q-1", "Bash", "ls"));
+        link.reply("q-1", Reply::Allow);
+        assert_eq!(wait("the answer on the Mac", || asks::reply(&dir, "q-1")), Reply::Allow);
+        // An answer to something that was never shown there is not taken.
+        link.reply("q-9", Reply::Allow);
+        // Answered: the hook takes it away, and the phone is told to clear it.
+        asks::forget(&dir, "q-1");
+        assert_eq!(taking.next("the question taken off the phone", |e| match e { Event::Cancel { id } => Some(id.clone()), _ => None }), "q-1");
+        assert!(asks::reply(&dir, "q-9").is_none());
+
+        // The switch on the Mac: with questions off for this device, none is shown there.
+        assert!(devices::set(&mac, &device.fingerprint, |p| p.asks = false));
+        std::thread::sleep(Duration::from_millis(1200));
+        asks::post(&dir, &Ask { id: "q-2".into(), ..ask.clone() }).unwrap();
+        std::thread::sleep(Duration::from_millis(900));
+        assert!(!link.events().iter().any(|e| matches!(e, Event::Ask { .. })));
+
+        // Gone: away within a moment of the connection closing.
+        link.stop();
+        wait("the device away", || (!devices::list(&mac, now())[0].here).then_some(()));
+        assert!(devices::find(&mac, "kitchen", now()).unwrap_err().contains("not there"));
+        receiver.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    #[test]
+    fn text_words_and_a_photo_go_to_and_from_the_phone() {
+        let (mac, phone, receiver) = paired("show");
+        let link = Arc::new(Link::start(&phone, "Desk phone", all_on()));
+        wait("the device there", || devices::list(&mac, now()).into_iter().find(|d| d.here));
+
+        // The phone's app, answering as the real one does.
+        let picture: Vec<u8> = (0..70_000u32).map(|n| (n % 251) as u8).collect();
+        let (app, sent) = (link.clone(), picture.clone());
+        let got: Arc<Mutex<Vec<Event>>> = Default::default();
+        let kept = got.clone();
+        let acting = std::thread::spawn(move || {
+            let began = Instant::now();
+            while began.elapsed() < Duration::from_secs(8) {
+                for event in app.events() {
+                    match &event {
+                        Event::Show { id, .. } | Event::Speak { id, .. } => app.done(id, ""),
+                        Event::Look { id, camera } if camera == "front" => app.done(id, "The front camera is covered."),
+                        Event::Look { id, .. } => app.photo(id, &sent),
+                        _ => {}
+                    }
+                    kept.lock().unwrap().push(event);
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
+
+        assert_eq!(devices::show(&mac, "", "Done", "The tests pass.", 20).unwrap(), "Desk phone");
+        assert_eq!(devices::say(&mac, "Desk phone", "The tests pass.").unwrap(), "Desk phone");
+        // A photo larger than one frame arrives whole.
+        let file = devices::look(&mac, "", "wide", Duration::from_secs(5)).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), picture);
+        // What the phone could not do comes back in its own words.
+        assert_eq!(devices::look(&mac, "", "front", Duration::from_secs(5)).unwrap_err(), "The front camera is covered.");
+        let events = got.lock().unwrap().clone();
+        assert!(events.iter().any(|e| matches!(e, Event::Show { title, text, seconds: 20, .. } if title == "Done" && text == "The tests pass.")));
+        assert!(events.iter().any(|e| matches!(e, Event::Speak { text, .. } if text == "The tests pass.")));
+
+        // The camera switched off on the phone: the Mac does not even ask.
+        link.set_state(DeviceState { camera: false, ..all_on() });
+        wait("the switch known on the Mac", || (!devices::list(&mac, now())[0].state.camera).then_some(()));
+        assert!(devices::look(&mac, "", "wide", Duration::from_secs(3)).unwrap_err().contains("switched off on the device"));
+        // Photos switched off on the Mac for this device: the same.
+        link.set_state(all_on());
+        wait("the switch back", || devices::list(&mac, now())[0].state.camera.then_some(()));
+        let fingerprint = devices::list(&mac, now())[0].fingerprint.clone();
+        assert!(devices::set(&mac, &fingerprint, |p| p.look = false));
+        std::thread::sleep(Duration::from_millis(1200));
+        assert!(devices::look(&mac, "", "wide", Duration::from_secs(3)).unwrap_err().contains("switched off on the Mac"));
+
+        // What is said after the name: whole on the Mac once it ended, and taken once.
+        let sound: Vec<u8> = (0..50_000u32).map(|n| (n % 13) as u8).collect();
+        link.heard("h-1");
+        link.sound("h-1", &sound);
+        assert!(devices::take_said(&mac).is_empty(), "not before it ended");
+        link.heard_end("h-1");
+        let said = wait("what was said", || devices::take_said(&mac).pop());
+        assert_eq!((said.id.as_str(), said.sound.len()), ("h-1", sound.len()));
+        assert_eq!(said.sound, sound);
+        assert!(devices::take_said(&mac).is_empty());
+
+        // Where the person is, for the one who steers: fresh, then stale.
+        link.target(-20.0, 2.5, 0.8);
+        link.pose(1.0, 2.0, 90.0, 4.0);
+        let key = devices::list(&mac, now())[0].key.clone();
+        let target = wait("the target", || devices::target(&key, Duration::from_secs(1)));
+        assert_eq!(target, devices::Target { bearing: -20.0, distance: 2.5, sure: 0.8 });
+        assert_eq!(wait("the pose", || devices::pose(&key, Duration::from_secs(1))).tilt, 4.0);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(devices::target(&key, Duration::from_millis(200)), None, "an old one is not steered by");
+
+        link.stop();
+        acting.join().unwrap();
+        receiver.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    #[test]
+    fn a_phone_that_was_forgotten_gets_nothing() {
+        let (mac, phone, receiver) = paired("forgotten");
+        let mut peers = Peers::load(&mac);
+        peers.list.clear();
+        peers.save().unwrap();
+        let link = Link::start(&phone, "Stranger", all_on());
+        std::thread::sleep(Duration::from_millis(700));
+        assert!(!link.there());
+        assert!(link.events().iter().all(|e| matches!(e, Event::Disconnected { .. })));
+        assert!(devices::list(&mac, now()).is_empty());
+        link.stop();
+        receiver.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+}

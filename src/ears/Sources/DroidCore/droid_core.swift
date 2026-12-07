@@ -672,6 +672,410 @@ fileprivate struct FfiConverterString: FfiConverter {
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
+    }
+}
+
+
+
+
+/**
+ * The device's side (the phone app): one connection to the paired Mac, kept open.
+ */
+public protocol DeviceLinkProtocol: AnyObject, Sendable {
+    
+    /**
+     * It was shown or said (`problem` empty), or could not be.
+     */
+    func done(id: String, problem: String) 
+    
+    /**
+     * What happened since the last look. The app asks a few times a second.
+     */
+    func events()  -> [DeviceEvent]
+    
+    /**
+     * This device's key, short: shown on both screens.
+     */
+    func fingerprint()  -> String
+    
+    /**
+     * The Mac was found again on the network at another address.
+     */
+    func foundAt(host: String, port: UInt16)  -> Bool
+    
+    /**
+     * The name was said: `id` is new each time; sound follows until `heard_end`.
+     */
+    func heard(id: String) 
+    
+    func heardEnd(id: String) 
+    
+    /**
+     * The paired Mac's name; nothing while not paired.
+     */
+    func mac()  -> String?
+    
+    /**
+     * Pair with the Mac at `address` using the code it shows. Not for the main thread.
+     */
+    func pair(address: String, code: String, name: String)  -> RemotePairing
+    
+    /**
+     * The photo the Mac asked for, as a JPEG.
+     */
+    func photo(id: String, picture: Data) 
+    
+    func pose(x: Float, y: Float, heading: Float, tilt: Float) 
+    
+    func reply(id: String, reply: AskReply) 
+    
+    func setStatus(status: DeviceStatus) 
+    
+    /**
+     * Sound after the name: samples at 16 kHz, mono, -1 to 1.
+     */
+    func sound(id: String, samples: [Float]) 
+    
+    func stop() 
+    
+    func target(bearing: Float, distance: Float, sure: Float) 
+    
+    func there()  -> Bool
+    
+    /**
+     * Forget the paired Mac.
+     */
+    func unpair()  -> Bool
+    
+}
+/**
+ * The device's side (the phone app): one connection to the paired Mac, kept open.
+ */
+open class DeviceLink: DeviceLinkProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_droid_core_fn_clone_devicelink(self.handle, $0) }
+    }
+    /**
+     * `home`: the app's own folder, where its key and its paired Mac are kept.
+     */
+public convenience init(home: String, name: String, status: DeviceStatus) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_constructor_devicelink_new(
+        FfiConverterString.lower(home),
+        FfiConverterString.lower(name),
+        FfiConverterTypeDeviceStatus_lower(status),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_droid_core_fn_free_devicelink(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * It was shown or said (`problem` empty), or could not be.
+     */
+open func done(id: String, problem: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_done(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(problem),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * What happened since the last look. The app asks a few times a second.
+     */
+open func events() -> [DeviceEvent]  {
+    return try!  FfiConverterSequenceTypeDeviceEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_events(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * This device's key, short: shown on both screens.
+     */
+open func fingerprint() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_fingerprint(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The Mac was found again on the network at another address.
+     */
+open func foundAt(host: String, port: UInt16) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_found_at(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(host),
+        FfiConverterUInt16.lower(port),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The name was said: `id` is new each time; sound follows until `heard_end`.
+     */
+open func heard(id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_heard(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+open func heardEnd(id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_heard_end(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The paired Mac's name; nothing while not paired.
+     */
+open func mac() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_mac(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Pair with the Mac at `address` using the code it shows. Not for the main thread.
+     */
+open func pair(address: String, code: String, name: String) -> RemotePairing  {
+    return try!  FfiConverterTypeRemotePairing_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_pair(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(address),
+        FfiConverterString.lower(code),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The photo the Mac asked for, as a JPEG.
+     */
+open func photo(id: String, picture: Data)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_photo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterData.lower(picture),uniffiCallStatus
+    )
+}
+}
+    
+open func pose(x: Float, y: Float, heading: Float, tilt: Float)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_pose(
+            self.uniffiCloneHandle(),
+        FfiConverterFloat.lower(x),
+        FfiConverterFloat.lower(y),
+        FfiConverterFloat.lower(heading),
+        FfiConverterFloat.lower(tilt),uniffiCallStatus
+    )
+}
+}
+    
+open func reply(id: String, reply: AskReply)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_reply(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterTypeAskReply_lower(reply),uniffiCallStatus
+    )
+}
+}
+    
+open func setStatus(status: DeviceStatus)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_set_status(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeDeviceStatus_lower(status),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sound after the name: samples at 16 kHz, mono, -1 to 1.
+     */
+open func sound(id: String, samples: [Float])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_sound(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterSequenceFloat.lower(samples),uniffiCallStatus
+    )
+}
+}
+    
+open func stop()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_stop(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func target(bearing: Float, distance: Float, sure: Float)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_target(
+            self.uniffiCloneHandle(),
+        FfiConverterFloat.lower(bearing),
+        FfiConverterFloat.lower(distance),
+        FfiConverterFloat.lower(sure),uniffiCallStatus
+    )
+}
+}
+    
+open func there() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_there(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Forget the paired Mac.
+     */
+open func unpair() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_method_devicelink_unpair(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceLink: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = DeviceLink
+
+    public static func lift(_ handle: UInt64) throws -> DeviceLink {
+        return DeviceLink(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: DeviceLink) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceLink {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: DeviceLink, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceLink_lift(_ handle: UInt64) throws -> DeviceLink {
+    return try FfiConverterTypeDeviceLink.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceLink_lower(_ value: DeviceLink) -> UInt64 {
+    return FfiConverterTypeDeviceLink.lower(value)
+}
+
+
+
 
 
 
@@ -3274,6 +3678,282 @@ public func FfiConverterTypeAskQuestion_lift(_ buf: RustBuffer) throws -> AskQue
 
 
 /**
+ * A device paired with this Mac, for the list in Settings.
+ */
+public struct DeviceItem: Equatable, Hashable {
+    public var key: String
+    public var fingerprint: String
+    public var name: String
+    /**
+     * A room, or "droid".
+     */
+    public var place: String
+    /**
+     * It is connected right now.
+     */
+    public var here: Bool
+    public var status: DeviceStatus
+    /**
+     * What this Mac shows on it and asks of it.
+     */
+    public var asks: Bool
+    public var notices: Bool
+    public var look: Bool
+    public var listen: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, fingerprint: String, name: String, 
+        /**
+         * A room, or "droid".
+         */place: String, 
+        /**
+         * It is connected right now.
+         */here: Bool, status: DeviceStatus, 
+        /**
+         * What this Mac shows on it and asks of it.
+         */asks: Bool, notices: Bool, look: Bool, listen: Bool) {
+        self.key = key
+        self.fingerprint = fingerprint
+        self.name = name
+        self.place = place
+        self.here = here
+        self.status = status
+        self.asks = asks
+        self.notices = notices
+        self.look = look
+        self.listen = listen
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceItem {
+        return
+            try DeviceItem(
+                key: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                place: FfiConverterString.read(from: &buf), 
+                here: FfiConverterBool.read(from: &buf), 
+                status: FfiConverterTypeDeviceStatus.read(from: &buf), 
+                asks: FfiConverterBool.read(from: &buf), 
+                notices: FfiConverterBool.read(from: &buf), 
+                look: FfiConverterBool.read(from: &buf), 
+                listen: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.fingerprint, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.place, into: &buf)
+        FfiConverterBool.write(value.here, into: &buf)
+        FfiConverterTypeDeviceStatus.write(value.status, into: &buf)
+        FfiConverterBool.write(value.asks, into: &buf)
+        FfiConverterBool.write(value.notices, into: &buf)
+        FfiConverterBool.write(value.look, into: &buf)
+        FfiConverterBool.write(value.listen, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceItem_lift(_ buf: RustBuffer) throws -> DeviceItem {
+    return try FfiConverterTypeDeviceItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceItem_lower(_ value: DeviceItem) -> RustBuffer {
+    return FfiConverterTypeDeviceItem.lower(value)
+}
+
+
+/**
+ * Something said to a device after its name: which device, and the sound as samples
+ * (16 kHz, mono, -1 to 1), for the speech model.
+ */
+public struct DeviceSaid: Equatable, Hashable {
+    public var key: String
+    public var name: String
+    public var place: String
+    public var id: String
+    public var samples: [Float]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, name: String, place: String, id: String, samples: [Float]) {
+        self.key = key
+        self.name = name
+        self.place = place
+        self.id = id
+        self.samples = samples
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceSaid: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceSaid: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceSaid {
+        return
+            try DeviceSaid(
+                key: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                place: FfiConverterString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf), 
+                samples: FfiConverterSequenceFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceSaid, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.place, into: &buf)
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterSequenceFloat.write(value.samples, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceSaid_lift(_ buf: RustBuffer) throws -> DeviceSaid {
+    return try FfiConverterTypeDeviceSaid.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceSaid_lower(_ value: DeviceSaid) -> RustBuffer {
+    return FfiConverterTypeDeviceSaid.lower(value)
+}
+
+
+/**
+ * What a device says of itself: what it is, and the switches on the device.
+ */
+public struct DeviceStatus: Equatable, Hashable {
+    /**
+     * "iPhone", "iPad", "Mac".
+     */
+    public var model: String
+    /**
+     * 0 to 1; negative when not known.
+     */
+    public var battery: Float
+    public var charging: Bool
+    /**
+     * The app is in front: the camera can be used.
+     */
+    public var front: Bool
+    public var camera: Bool
+    public var microphone: Bool
+    public var messages: Bool
+    public var following: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * "iPhone", "iPad", "Mac".
+         */model: String, 
+        /**
+         * 0 to 1; negative when not known.
+         */battery: Float, charging: Bool, 
+        /**
+         * The app is in front: the camera can be used.
+         */front: Bool, camera: Bool, microphone: Bool, messages: Bool, following: Bool) {
+        self.model = model
+        self.battery = battery
+        self.charging = charging
+        self.front = front
+        self.camera = camera
+        self.microphone = microphone
+        self.messages = messages
+        self.following = following
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceStatus: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceStatus {
+        return
+            try DeviceStatus(
+                model: FfiConverterString.read(from: &buf), 
+                battery: FfiConverterFloat.read(from: &buf), 
+                charging: FfiConverterBool.read(from: &buf), 
+                front: FfiConverterBool.read(from: &buf), 
+                camera: FfiConverterBool.read(from: &buf), 
+                microphone: FfiConverterBool.read(from: &buf), 
+                messages: FfiConverterBool.read(from: &buf), 
+                following: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceStatus, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.model, into: &buf)
+        FfiConverterFloat.write(value.battery, into: &buf)
+        FfiConverterBool.write(value.charging, into: &buf)
+        FfiConverterBool.write(value.front, into: &buf)
+        FfiConverterBool.write(value.camera, into: &buf)
+        FfiConverterBool.write(value.microphone, into: &buf)
+        FfiConverterBool.write(value.messages, into: &buf)
+        FfiConverterBool.write(value.following, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceStatus_lift(_ buf: RustBuffer) throws -> DeviceStatus {
+    return try FfiConverterTypeDeviceStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceStatus_lower(_ value: DeviceStatus) -> RustBuffer {
+    return FfiConverterTypeDeviceStatus.lower(value)
+}
+
+
+/**
  * A saved macro.
  */
 public struct DroidMacro: Equatable, Hashable {
@@ -5340,6 +6020,157 @@ public func FfiConverterTypeCountdownKind_lift(_ buf: RustBuffer) throws -> Coun
 
 
 
+/**
+ * What the Mac wants of the device, or what became of the connection.
+ */
+
+public enum DeviceEvent: Equatable, Hashable {
+    
+    case connected(mac: String
+    )
+    case disconnected(why: String
+    )
+    case ask(ask: AskItem
+    )
+    case cancel(id: String
+    )
+    case show(id: String, title: String, text: String, seconds: UInt32
+    )
+    case speak(id: String, text: String
+    )
+    case look(id: String, camera: String
+    )
+    case words(id: String, text: String
+    )
+    case follow(on: Bool
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DeviceEvent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
+    typealias SwiftType = DeviceEvent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceEvent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .connected(mac: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .disconnected(why: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .ask(ask: try FfiConverterTypeAskItem.read(from: &buf)
+        )
+        
+        case 4: return .cancel(id: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .show(id: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), seconds: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 6: return .speak(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 7: return .look(id: try FfiConverterString.read(from: &buf), camera: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 8: return .words(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 9: return .follow(on: try FfiConverterBool.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DeviceEvent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .connected(mac):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(mac, into: &buf)
+            
+        
+        case let .disconnected(why):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(why, into: &buf)
+            
+        
+        case let .ask(ask):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypeAskItem.write(ask, into: &buf)
+            
+        
+        case let .cancel(id):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(id, into: &buf)
+            
+        
+        case let .show(id,title,text,seconds):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterString.write(title, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            FfiConverterUInt32.write(seconds, into: &buf)
+            
+        
+        case let .speak(id,text):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case let .look(id,camera):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterString.write(camera, into: &buf)
+            
+        
+        case let .words(id,text):
+            writeInt(&buf, Int32(8))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case let .follow(on):
+            writeInt(&buf, Int32(9))
+            FfiConverterBool.write(on, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceEvent_lift(_ buf: RustBuffer) throws -> DeviceEvent {
+    return try FfiConverterTypeDeviceEvent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceEvent_lower(_ value: DeviceEvent) -> RustBuffer {
+    return FfiConverterTypeDeviceEvent.lower(value)
+}
+
+
+
 
 public enum DroidStart: Equatable, Hashable {
     
@@ -6273,6 +7104,56 @@ fileprivate struct FfiConverterSequenceTypeAskQuestion: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDeviceItem: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceItem]
+
+    public static func write(_ value: [DeviceItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDeviceSaid: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceSaid]
+
+    public static func write(_ value: [DeviceSaid], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceSaid.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceSaid] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceSaid]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceSaid.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDroidMacro: FfiConverterRustBuffer {
     typealias SwiftType = [DroidMacro]
 
@@ -6598,6 +7479,31 @@ fileprivate struct FfiConverterSequenceTypeSoundButton: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDeviceEvent: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceEvent]
+
+    public static func write(_ value: [DeviceEvent], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceEvent.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceEvent] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceEvent]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceEvent.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeEarsEffect: FfiConverterRustBuffer {
     typealias SwiftType = [EarsEffect]
 
@@ -6721,6 +7627,82 @@ public func coreVersion() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_droid_core_fn_func_core_version(uniffiCallStatus
+    )
+})
+}
+/**
+ * Where a device stands and what this Mac shows on it and asks of it.
+ */
+public func deviceSet(fingerprint: String, place: String, asks: Bool, notices: Bool, look: Bool, listen: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_device_set(
+        FfiConverterString.lower(fingerprint),
+        FfiConverterString.lower(place),
+        FfiConverterBool.lower(asks),
+        FfiConverterBool.lower(notices),
+        FfiConverterBool.lower(look),
+        FfiConverterBool.lower(listen),uniffiCallStatus
+    )
+})
+}
+/**
+ * Show text on a device, by its key. No waiting: for the app's own notices.
+ */
+public func deviceShow(key: String, title: String, text: String, seconds: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_device_show(
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(text),
+        FfiConverterUInt32.lower(seconds),uniffiCallStatus
+    )
+})
+}
+/**
+ * Have a device say something, by its key. No waiting.
+ */
+public func deviceSpeak(key: String, text: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_device_speak(
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * Show on a device what the Mac understood, while the user speaks to it.
+ */
+public func deviceWords(key: String, id: String, text: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_device_words(
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The devices paired with this Mac, those that are there first.
+ */
+public func devicesList(now: Double) -> [DeviceItem]  {
+    return try!  FfiConverterSequenceTypeDeviceItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_devices_list(
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * What was said to the devices and is whole: taken once.
+ */
+public func devicesSaid() -> [DeviceSaid]  {
+    return try!  FfiConverterSequenceTypeDeviceSaid.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_droid_core_fn_func_devices_said(uniffiCallStatus
     )
 })
 }
@@ -7103,6 +8085,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_droid_core_checksum_func_core_version() != 18751) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_droid_core_checksum_func_device_set() != 11867) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_device_show() != 13438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_device_speak() != 55477) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_device_words() != 25408) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_devices_list() != 4416) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_func_devices_said() != 26621) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_droid_core_checksum_func_is_claude_app() != 38425) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7188,6 +8188,57 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_func_without_name() != 3880) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_done() != 52632) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_events() != 22426) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_fingerprint() != 41274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_found_at() != 21608) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_heard() != 48542) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_heard_end() != 63930) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_mac() != 48357) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_pair() != 37100) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_photo() != 14322) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_pose() != 49037) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_reply() != 48012) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_set_status() != 26072) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_sound() != 44164) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_stop() != 63573) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_target() != 44364) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_there() != 35479) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_method_devicelink_unpair() != 31983) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_droidhost_center_head() != 59432) {
@@ -7428,6 +8479,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_method_settingsfile_set() != 38476) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_droid_core_checksum_constructor_devicelink_new() != 55861) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_droid_core_checksum_constructor_droidhost_new() != 10497) {

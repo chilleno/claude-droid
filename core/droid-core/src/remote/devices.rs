@@ -1,0 +1,400 @@
+//! The Mac's side of a device: a phone that is a screen, a speaker, a microphone and a
+//! camera for this Mac. See `device` for the phone's side.
+//!
+//! A device keeps one connection open. While it is there:
+//! - every question and permission waiting on this Mac is shown on it too, and an answer
+//!   given there counts as one given at the notch;
+//! - what is left for it in its `out` folder is sent: text to show, words to say, "take a
+//!   photo". Programs that are not the app (the `r2` switches Claude uses) leave things
+//!   there; that is why it is a folder and not memory;
+//! - what it sends is put in its `in` folder (a photo, "done"), and what is said to it in
+//!   `heard`.
+//!
+//! `devices/KEY/state.json` says what the device last told of itself and when it was last
+//! there; a device not heard of for a few seconds is away.
+
+use super::channel::Channel;
+use super::keys::{fingerprint, hex, unhex, Peer, Peers};
+use super::wire::{DeviceState, Message};
+use crate::asks;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::io;
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+/// A device not heard of for this long is away.
+const AWAY_AFTER: f64 = 6.0;
+/// The largest photo taken, and the most sound kept of one thing said (about five minutes).
+const MOST_PHOTO: u64 = 20 * 1024 * 1024;
+const MOST_SOUND: u64 = 10 * 1024 * 1024;
+
+fn now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) }
+
+fn safe(id: &str) -> bool { !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') }
+
+/// Where a device's files are.
+pub fn folder(home: &Path, key: &str) -> PathBuf { home.join("devices").join(key) }
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct Kept {
+    #[serde(default)]
+    state: DeviceState,
+    /// When it was last there, seconds since 1970; 0 once it said goodbye.
+    #[serde(default)]
+    at: f64,
+}
+
+fn keep(home: &Path, key: &str, state: &DeviceState, at: f64) {
+    let dir = folder(home, key);
+    let _ = std::fs::create_dir_all(&dir);
+    let beside = dir.join("state.new");
+    if let Ok(text) = serde_json::to_string(&Kept { state: state.clone(), at }) {
+        if std::fs::write(&beside, text).is_ok() { let _ = std::fs::rename(&beside, dir.join("state.json")); }
+    }
+}
+
+/// A device paired with this Mac.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Device {
+    /// Its public key, hex: also the name of its folder.
+    pub key: String,
+    pub fingerprint: String,
+    pub name: String,
+    /// A room, or "droid".
+    pub place: String,
+    /// It is connected right now.
+    pub here: bool,
+    pub state: DeviceState,
+    /// What this Mac lets it do and asks of it.
+    pub asks: bool,
+    pub notices: bool,
+    pub look: bool,
+    pub listen: bool,
+}
+
+/// The devices paired with this Mac, those that are there first.
+pub fn list(home: &Path, now: f64) -> Vec<Device> {
+    let mut all: Vec<Device> = Peers::load(home).list.into_iter().filter(|p| p.device).map(|p| {
+        let kept: Kept = std::fs::read_to_string(folder(home, &p.key).join("state.json")).ok()
+            .and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        Device { fingerprint: unhex(&p.key).map(|k| fingerprint(&k)).unwrap_or_default(), here: now - kept.at < AWAY_AFTER,
+                 state: kept.state, key: p.key, name: p.name, place: p.place, asks: p.asks, notices: p.notices, look: p.look, listen: p.listen }
+    }).collect();
+    all.sort_by_key(|d| !d.here);
+    all
+}
+
+fn same(a: &str, b: &str) -> bool { !a.trim().is_empty() && a.trim().eq_ignore_ascii_case(b.trim()) }
+
+/// The device meant by `which`: its name, its place or its fingerprint; nothing means the
+/// only one there is. It must be there. The error is for the one who asked, in words.
+pub fn find(home: &Path, which: &str, now: f64) -> Result<Device, String> {
+    let all = list(home, now);
+    if all.is_empty() { return Err("No device is paired with this Mac.".into()) }
+    let names = || all.iter().map(|d| if d.place.is_empty() { d.name.clone() } else { format!("{} ({})", d.name, d.place) }).collect::<Vec<_>>().join(", ");
+    let matching: Vec<&Device> = if which.trim().is_empty() { all.iter().collect() }
+        else { all.iter().filter(|d| same(&d.name, which) || same(&d.place, which) || d.fingerprint == which.trim()).collect() };
+    if matching.is_empty() { return Err(format!("No device is called \"{}\" or stands there. The devices: {}.", which.trim(), names())) }
+    let here: Vec<&Device> = matching.iter().copied().filter(|d| d.here).collect();
+    match here.len() {
+        0 => Err(format!("{} is not there right now (the app is closed, or the phone sleeps).", matching[0].name)),
+        1 => Ok(here[0].clone()),
+        _ if which.trim().is_empty() => Err(format!("Several devices are there; say which: {}.", names())),
+        _ => Ok(here[0].clone()),
+    }
+}
+
+/// Where a device stands, and what this Mac asks of it. True when it was found and kept.
+pub fn set(home: &Path, which: &str, change: impl Fn(&mut Peer)) -> bool {
+    let mut peers = Peers::load(home);
+    let mut found = false;
+    for p in peers.list.iter_mut().filter(|p| p.device) {
+        if p.key == which || unhex(&p.key).map(|k| fingerprint(&k)).as_deref() == Some(which) { change(p); found = true }
+    }
+    found && peers.save().is_ok()
+}
+
+/// A new id for something sent to a device.
+pub fn new_id() -> String {
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    format!("{}-{}-{}", (now() * 1000.0) as u64, std::process::id(), COUNT.fetch_add(1, Ordering::SeqCst))
+}
+
+fn id_of(message: &Message) -> Option<&str> {
+    match message {
+        Message::Show { id, .. } | Message::Speak { id, .. } | Message::Look { id, .. } | Message::Words { id, .. } => Some(id),
+        _ => None,
+    }
+}
+
+/// Leave a message for a device; its connection sends it within a moment.
+pub fn send(home: &Path, key: &str, message: &Message) -> io::Result<()> {
+    let out = folder(home, key).join("out");
+    std::fs::create_dir_all(&out)?;
+    let name = id_of(message).filter(|id| safe(id)).map(str::to_string).unwrap_or_else(new_id);
+    let beside = out.join(format!("{name}.new"));
+    std::fs::write(&beside, message.to_bytes())?;
+    std::fs::rename(&beside, out.join(format!("{name}.json")))
+}
+
+/// What became of something sent: nothing yet, done, or why not.
+pub fn outcome(home: &Path, key: &str, id: &str) -> Option<Result<(), String>> {
+    let dir = folder(home, key).join("in");
+    if let Ok(why) = std::fs::read_to_string(dir.join(format!("{id}.error"))) { return Some(Err(why)) }
+    dir.join(format!("{id}.done")).exists().then_some(Ok(()))
+}
+
+fn wait_for<T>(within: Duration, look: impl Fn() -> Option<T>) -> Option<T> {
+    let began = Instant::now();
+    loop {
+        if let Some(found) = look() { return Some(found) }
+        if began.elapsed() >= within { return None }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn forget_outcome(home: &Path, key: &str, id: &str) {
+    for ending in ["done", "error", "part"] { let _ = std::fs::remove_file(folder(home, key).join("in").join(format!("{id}.{ending}"))); }
+}
+
+fn sent_and_done(home: &Path, device: &Device, message: Message, id: &str, within: Duration) -> Result<(), String> {
+    send(home, &device.key, &message).map_err(|e| format!("It could not be left for {}: {e}", device.name))?;
+    let result = wait_for(within, || outcome(home, &device.key, id));
+    forget_outcome(home, &device.key, id);
+    match result {
+        Some(Ok(())) => Ok(()),
+        Some(Err(why)) => Err(why),
+        None => { let _ = std::fs::remove_file(folder(home, &device.key).join("out").join(format!("{id}.json")));
+                  Err(format!("{} did not answer in time.", device.name)) }
+    }
+}
+
+/// Show text on a device. Answers the device's name.
+pub fn show(home: &Path, which: &str, title: &str, text: &str, seconds: u32) -> Result<String, String> {
+    let device = find(home, which, now())?;
+    let id = new_id();
+    sent_and_done(home, &device, Message::Show { id: id.clone(), title: title.into(), text: text.into(), seconds }, &id, Duration::from_secs(5))?;
+    Ok(device.name)
+}
+
+/// Have a device say something aloud. Answers the device's name once it began to speak.
+pub fn say(home: &Path, which: &str, text: &str) -> Result<String, String> {
+    let device = find(home, which, now())?;
+    let id = new_id();
+    sent_and_done(home, &device, Message::Speak { id: id.clone(), text: text.into() }, &id, Duration::from_secs(5))?;
+    Ok(device.name)
+}
+
+/// Have a device take one photo. Answers where the picture is: a file the one who asked
+/// reads and then removes.
+pub fn look(home: &Path, which: &str, camera: &str, within: Duration) -> Result<PathBuf, String> {
+    let device = find(home, which, now())?;
+    let id = new_id();
+    send(home, &device.key, &Message::Look { id: id.clone(), camera: camera.into() }).map_err(|e| format!("It could not be left for {}: {e}", device.name))?;
+    let dir = folder(home, &device.key).join("in");
+    let picture = dir.join(format!("{id}.jpg"));
+    let result = wait_for(within, || if picture.exists() { Some(Ok(())) } else { outcome(home, &device.key, &id) });
+    match result {
+        Some(Ok(())) if picture.exists() => Ok(picture),
+        Some(Err(why)) => { forget_outcome(home, &device.key, &id); Err(why) }
+        _ => { forget_outcome(home, &device.key, &id);
+               let _ = std::fs::remove_file(folder(home, &device.key).join("out").join(format!("{id}.json")));
+               Err(format!("{} did not send a photo in time.", device.name)) }
+    }
+}
+
+/// Something said to a device after its name, whole: the sound (16 kHz, 16-bit, mono) and
+/// which device heard it. Taken once: the files go.
+pub struct Said { pub key: String, pub id: String, pub sound: Vec<u8> }
+
+/// What was said to the devices and is whole, oldest first. The app takes it, understands
+/// it and hands the words on.
+pub fn take_said(home: &Path) -> Vec<Said> {
+    let mut all = vec![];
+    for device in Peers::load(home).list.iter().filter(|p| p.device) {
+        let dir = folder(home, &device.key).join("heard");
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let mut ended: Vec<String> = entries.flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".end").map(str::to_string)).collect();
+        ended.sort();
+        for id in ended {
+            let sound = std::fs::read(dir.join(format!("{id}.pcm"))).unwrap_or_default();
+            let _ = std::fs::remove_file(dir.join(format!("{id}.pcm")));
+            let _ = std::fs::remove_file(dir.join(format!("{id}.end")));
+            if !sound.is_empty() { all.push(Said { key: device.key.clone(), id, sound }) }
+        }
+    }
+    all
+}
+
+/// Where the person to follow is, as the device on the droid last said.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Target { pub bearing: f32, pub distance: f32, pub sure: f32 }
+
+/// Where the device on the droid is, and how far it leans.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose { pub x: f32, pub y: f32, pub heading: f32, pub tilt: f32 }
+
+#[derive(Default)]
+struct Live { target: Option<(Target, Instant)>, pose: Option<(Pose, Instant)> }
+
+fn live() -> &'static Mutex<HashMap<String, Live>> {
+    static LIVE: OnceLock<Mutex<HashMap<String, Live>>> = OnceLock::new();
+    LIVE.get_or_init(Default::default)
+}
+
+/// The last `Target` of a device, when it is no older than `fresh`. Only in the program
+/// that holds the connection (the app).
+pub fn target(key: &str, fresh: Duration) -> Option<Target> {
+    live().lock().unwrap().get(key).and_then(|l| l.target).filter(|(_, at)| at.elapsed() <= fresh).map(|(t, _)| t)
+}
+
+/// The last `Pose` of a device, when it is no older than `fresh`.
+pub fn pose(key: &str, fresh: Duration) -> Option<Pose> {
+    live().lock().unwrap().get(key).and_then(|l| l.pose).filter(|(_, at)| at.elapsed() <= fresh).map(|(p, _)| p)
+}
+
+fn append(path: &Path, bytes: &[u8], most: u64) -> io::Result<()> {
+    use std::io::Write;
+    if std::fs::metadata(path).map_or(0, |m| m.len()) + bytes.len() as u64 > most { return Err(io::Error::other("too large")) }
+    std::fs::OpenOptions::new().create(true).append(true).open(path)?.write_all(bytes)
+}
+
+/// Hold a device's connection until it goes. `stop`: the receiver is being switched off.
+/// `name`: what the device calls itself now (it may have been renamed since it was paired).
+pub fn serve(mut channel: Channel<TcpStream>, home: &Path, peer: &Peer, name: &str, first: DeviceState, stop: &AtomicBool) -> io::Result<()> {
+    let key = hex(&channel.their_key);
+    let mine = folder(home, &key);
+    for part in ["out", "in", "heard"] { std::fs::create_dir_all(mine.join(part))?; }
+    // What was left while it was away is too old to show now.
+    if let Ok(entries) = std::fs::read_dir(mine.join("out")) { for entry in entries.flatten() { let _ = std::fs::remove_file(entry.path()); } }
+    if !peer.device || peer.name != name {
+        let mut peers = Peers::load(home);
+        for p in peers.list.iter_mut().filter(|p| p.key == key) { p.device = true; p.name = name.to_string(); }
+        peers.save()?;
+    }
+    let mut state = first;
+    keep(home, &key, &state, now());
+    let outcome = hold(&mut channel, home, &key, &mut state, stop);
+    keep(home, &key, &state, 0.0);
+    live().lock().unwrap().remove(&key);
+    outcome
+}
+
+fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut DeviceState, stop: &AtomicBool) -> io::Result<()> {
+    let asks_dir = home.join("asks");
+    let mine = folder(home, key);
+    let mut shown: HashSet<String> = HashSet::new();
+    let mut answered: HashSet<String> = HashSet::new();
+    let mut photo_next: HashMap<String, u32> = HashMap::new();
+    let mut hearing: HashSet<String> = HashSet::new();
+    let mut touched = Instant::now();
+    let mut heard_from = Instant::now();
+    let mut pinged: Option<Instant> = None;
+    let mut peer_read = Instant::now() - Duration::from_secs(60);
+    let mut peer = Peer::computer("", &[]);
+    while !stop.load(Ordering::SeqCst) {
+        // The switches for this device, as the user last set them; forgotten: goodbye.
+        if peer_read.elapsed() >= Duration::from_secs(1) {
+            peer_read = Instant::now();
+            match Peers::load(home).list.into_iter().find(|p| p.key == key) { Some(p) => peer = p, None => return Ok(()) }
+        }
+        // Questions and permissions: shown here too; gone from this Mac, gone from there.
+        let pending = if peer.asks && state.messages { asks::pending(&asks_dir) } else { vec![] };
+        let at = now();
+        for ask in &pending {
+            // A moment's wait: one the terminal takes at once never reaches the phone.
+            if shown.contains(&ask.id) || at - ask.at < 0.4 { continue }
+            channel.send(&Message::Ask { ask: ask.clone() })?;
+            shown.insert(ask.id.clone());
+        }
+        let gone: Vec<String> = shown.iter().filter(|id| !pending.iter().any(|a| &a.id == *id)).cloned().collect();
+        for id in gone { channel.send(&Message::Cancel { id: id.clone() })?; shown.remove(&id); answered.remove(&id); }
+        // What was left for it.
+        let mut waiting: Vec<PathBuf> = std::fs::read_dir(mine.join("out")).map(|entries| entries.flatten().map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "json")).collect()).unwrap_or_default();
+        waiting.sort();
+        for path in waiting {
+            let message = std::fs::read(&path).ok().and_then(|bytes| Message::from_bytes(&bytes).ok());
+            let _ = std::fs::remove_file(&path);
+            let Some(message) = message else { continue };
+            let refused = match &message {
+                Message::Look { .. } if !peer.look => Some("Photos from this device are switched off on the Mac."),
+                Message::Look { .. } if !state.camera => Some("The camera is switched off on the device."),
+                Message::Look { .. } if !state.front => Some("The device's app is not in front: its camera cannot be used."),
+                Message::Show { .. } | Message::Speak { .. } if !state.messages => Some("Messages are switched off on the device."),
+                Message::Show { .. } | Message::Speak { .. } | Message::Look { .. } | Message::Words { .. } | Message::Follow { .. } => None,
+                _ => Some("Not something a device is sent."),
+            };
+            match (refused, id_of(&message)) {
+                (Some(why), Some(id)) => { let _ = std::fs::write(mine.join("in").join(format!("{id}.error")), why); }
+                (Some(_), None) => {}
+                (None, _) => channel.send(&message)?,
+            }
+        }
+        if touched.elapsed() >= Duration::from_secs(2) { touched = Instant::now(); keep(home, key, state, now()); }
+        // Still there?
+        if pinged.is_some_and(|at| at.elapsed() > Duration::from_secs(8)) { return Ok(()) }
+        if pinged.is_none() && heard_from.elapsed() >= Duration::from_secs(5) { channel.send(&Message::Ping)?; pinged = Some(Instant::now()); }
+        // What it says.
+        let stream = channel.stream();
+        stream.set_read_timeout(Some(Duration::from_millis(50)))?;
+        let mut byte = [0u8; 1];
+        match stream.peek(&mut byte) {
+            Ok(0) => return Ok(()),
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => continue,
+            Err(e) => return Err(e),
+        }
+        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+        let message = channel.recv()?;
+        heard_from = Instant::now();
+        pinged = None;
+        match message {
+            Message::Device { state: new } => { *state = new; touched = Instant::now(); keep(home, key, state, now()); }
+            Message::Reply { id, reply } => {
+                // Only what is shown there can be answered there, and once. It stays "shown"
+                // until it is gone from this Mac: then the device is told to clear it.
+                if shown.contains(&id) && peer.asks && answered.insert(id.clone()) { let _ = asks::deliver(&asks_dir, &id, &reply); }
+            }
+            Message::Done { id, problem } if safe(&id) => {
+                let ending = if problem.is_empty() { "done" } else { "error" };
+                let _ = std::fs::write(mine.join("in").join(format!("{id}.{ending}")), problem);
+            }
+            Message::PhotoPart { id, index, last, data } if safe(&id) && peer.look => {
+                let part = mine.join("in").join(format!("{id}.part"));
+                let expected = photo_next.get(&id).copied().unwrap_or(0);
+                let bytes = unhex(&data);
+                let kept = match bytes { Some(bytes) if index == expected => append(&part, &bytes, MOST_PHOTO).is_ok(), _ => false };
+                if !kept {
+                    photo_next.remove(&id);
+                    let _ = std::fs::remove_file(&part);
+                    let _ = std::fs::write(mine.join("in").join(format!("{id}.error")), "The photo did not arrive whole.");
+                } else if last {
+                    photo_next.remove(&id);
+                    let _ = std::fs::rename(&part, mine.join("in").join(format!("{id}.jpg")));
+                } else { photo_next.insert(id, expected + 1); }
+            }
+            Message::Heard { id } if safe(&id) && peer.listen => {
+                let _ = std::fs::write(mine.join("heard").join(format!("{id}.pcm")), b"");
+                hearing.insert(id);
+            }
+            Message::Sound { id, data } if hearing.contains(&id) => {
+                if let Some(bytes) = unhex(&data) { let _ = append(&mine.join("heard").join(format!("{id}.pcm")), &bytes, MOST_SOUND); }
+            }
+            Message::HeardEnd { id } if hearing.remove(&id) => { let _ = std::fs::write(mine.join("heard").join(format!("{id}.end")), b""); }
+            Message::Target { bearing, distance, sure } => {
+                live().lock().unwrap().entry(key.to_string()).or_default().target = Some((Target { bearing, distance, sure }, Instant::now()));
+            }
+            Message::Pose { x, y, heading, tilt } => {
+                live().lock().unwrap().entry(key.to_string()).or_default().pose = Some((Pose { x, y, heading, tilt }, Instant::now()));
+            }
+            Message::Ping => channel.send(&Message::Pong)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}

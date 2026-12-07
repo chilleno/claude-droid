@@ -10,8 +10,12 @@
 //! - `wire`: the messages, and how they are framed on a connection.
 //! - `keys`: this computer's key, the paired computers, the pairing code.
 //! - `channel`: the encrypted connection, for pairing and for talking.
+//! - `devices`, `device`: phones that are a screen, a speaker, a microphone and a camera for
+//!   this Mac: the Mac's side and the phone's.
 
 pub mod channel;
+pub mod device;
+pub mod devices;
 pub mod forwarder;
 pub mod keys;
 pub mod receiver;

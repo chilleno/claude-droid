@@ -71,6 +71,8 @@ struct RuleRow: Identifiable, Equatable {
     var pairingCode = ""
     var pairingNote = ""
     var senders: [RemotePeer] = []
+    /// Phones paired as devices: a screen, a voice, ears and eyes for this Mac.
+    var devices: [DeviceItem] = []
     var myName = ""
     /// Where Claude's questions are answered: on (only while another app is in front),
     /// always, off.
@@ -110,6 +112,9 @@ struct RuleRow: Identifiable, Equatable {
     @ObservationIgnored var onPairing: () -> Void = {}
     @ObservationIgnored var onSender: (RemotePeer) -> Void = { _ in }
     @ObservationIgnored var onForgetSender: (RemotePeer) -> Void = { _ in }
+    @ObservationIgnored var onDevice: (DeviceItem) -> Void = { _ in }
+    @ObservationIgnored var onForgetDevice: (DeviceItem) -> Void = { _ in }
+    @ObservationIgnored var onDevicesLook: () -> Void = {}
     @ObservationIgnored var onSaveRules: () -> Void = {}
     @ObservationIgnored var onRevertRules: () -> Void = {}
 }
@@ -407,9 +412,62 @@ struct SettingsView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             otherComputers
+            if model.receiving { phones }
         }
         .formStyle(.grouped)
         .disabled(false)
+    }
+
+    /// Phones with the Droid Eyes app: where each stands, and what this Mac shows on it and
+    /// asks of it. They are paired with the same code as a computer.
+    @ViewBuilder private var phones: some View {
+        Section {
+            if model.devices.isEmpty {
+                Text("No phone is paired yet.").foregroundStyle(.secondary)
+            }
+            ForEach(model.devices, id: \.fingerprint) { device in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Circle().fill(device.here ? Theme.connected : Color.secondary.opacity(0.4)).frame(width: 8, height: 8)
+                        Text(device.name).fontWeight(.medium)
+                        Text(deviceLine(device)).font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        Button { model.onForgetDevice(device) } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.borderless).help("forget this phone: it can no longer connect")
+                            .accessibilityLabel(Text("forget \(device.name)"))
+                    }
+                    HStack(spacing: 10) {
+                        TextField("Place", text: Binding(get: { device.place }, set: { var d = device; d.place = $0; model.onDevice(d) }),
+                                  prompt: Text("kitchen, desk, droid…"))
+                            .textFieldStyle(.roundedBorder).frame(width: 150).labelsHidden()
+                        Toggle("questions", isOn: Binding(get: { device.asks }, set: { var d = device; d.asks = $0; model.onDevice(d) })).toggleStyle(.checkbox)
+                        Toggle("notices", isOn: Binding(get: { device.notices }, set: { var d = device; d.notices = $0; model.onDevice(d) })).toggleStyle(.checkbox)
+                        Toggle("photos", isOn: Binding(get: { device.look }, set: { var d = device; d.look = $0; model.onDevice(d) })).toggleStyle(.checkbox)
+                        Toggle("listening", isOn: Binding(get: { device.listen }, set: { var d = device; d.listen = $0; model.onDevice(d) })).toggleStyle(.checkbox)
+                    }
+                }
+            }
+        } header: { Text("Phones") } footer: {
+            Text("A phone with the Droid Eyes app is a screen, a voice, ears and eyes for Claude on this Mac. Pair it with a code from “Show a code…” above. A photo is taken only when asked for, and the phone shows it; the switches on the phone itself win over these.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .task {
+            // Which phones are there changes by itself: look again every few seconds.
+            while !Task.isCancelled {
+                model.onDevicesLook()
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+    }
+
+    private func deviceLine(_ device: DeviceItem) -> String {
+        guard device.here else { return "away" }
+        var parts: [String] = []
+        if device.status.battery >= 0 { parts.append("\(Int((device.status.battery * 100).rounded())) %\(device.status.charging ? ", charging" : "")") }
+        if !device.status.front { parts.append("app not in front") }
+        let off = [("camera", device.status.camera), ("microphone", device.status.microphone), ("messages", device.status.messages)].filter { !$0.1 }.map(\.0)
+        if !off.isEmpty { parts.append("off on the phone: " + off.joined(separator: ", ")) }
+        return parts.isEmpty ? "there" : parts.joined(separator: " · ")
     }
 
     /// Questions and notices from other computers running Claude, through Droid Link.
@@ -633,7 +691,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         model.onPairing = { [unowned self] in
             model.pairingCode = ears.remote.openPairing()
-            model.pairingNote = "On the other computer, open Droid Link, choose \(remoteComputerName()) and type this code. It works once, for two minutes. This Mac's key: \(remoteFingerprint())."
+            model.pairingNote = "On the other computer open Droid Link, or on a phone open Droid Eyes; choose \(remoteComputerName()) and type this code. It works once, for two minutes. This Mac's key: \(remoteFingerprint())."
             let code = model.pairingCode
             DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
                 guard let self, self.model.pairingCode == code else { return }
@@ -645,6 +703,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             self.model.pairingCode = ""
             self.model.pairingNote = line
             self.model.senders = remotePeers().filter { !$0.receiver }
+            self.model.devices = devicesList(now: Date().timeIntervalSince1970)
         }
         model.onSender = { [unowned self] peer in
             _ = remotePeerSet(fingerprint: peer.fingerprint, notices: peer.notices, asks: peer.asks)
@@ -653,6 +712,20 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.onForgetSender = { [unowned self] peer in
             _ = remoteForget(fingerprint: peer.fingerprint)
             model.senders = remotePeers().filter { !$0.receiver }
+        }
+        model.onDevicesLook = { [unowned self] in
+            let now = devicesList(now: Date().timeIntervalSince1970)
+            // Not while a place is being typed: the list would jump under the cursor.
+            if now.map(\.fingerprint) != model.devices.map(\.fingerprint) || now.map(\.here) != model.devices.map(\.here)
+                || now.map(\.status) != model.devices.map(\.status) { model.devices = now }
+        }
+        model.onDevice = { [unowned self] device in
+            _ = deviceSet(fingerprint: device.fingerprint, place: device.place, asks: device.asks, notices: device.notices, look: device.look, listen: device.listen)
+            if let at = model.devices.firstIndex(where: { $0.fingerprint == device.fingerprint }) { model.devices[at] = device }
+        }
+        model.onForgetDevice = { [unowned self] device in
+            _ = remoteForget(fingerprint: device.fingerprint)
+            model.devices = devicesList(now: Date().timeIntervalSince1970)
         }
         model.onOpenSounds = { [unowned self] in
             try? FileManager.default.createDirectory(atPath: MacSound.folder, withIntermediateDirectories: true)
@@ -782,6 +855,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.macScreen = ["active", "all"].contains(all["mac_screen"] ?? "") ? (all["mac_screen"] ?? "notch") : "notch"
         model.receiving = ears.remote.isOn
         model.senders = remotePeers().filter { !$0.receiver }
+        model.devices = devicesList(now: Date().timeIntervalSince1970)
         model.myName = remoteComputerName()
         model.macAsk = ["always", "off"].contains(all["mac_ask"] ?? "") ? (all["mac_ask"] ?? "on") : "on"
         model.askHandover = ["30", "60", "120", "300", "never"].contains(all["ask_handover"] ?? "") ? (all["ask_handover"] ?? "60") : "60"

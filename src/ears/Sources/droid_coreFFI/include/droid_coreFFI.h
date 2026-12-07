@@ -259,6 +259,106 @@ typedef struct UniffiVTableCallbackInterfaceDroidListener {
 } UniffiVTableCallbackInterfaceDroidListener;
 
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_DEVICELINK
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_DEVICELINK
+uint64_t uniffi_droid_core_fn_clone_devicelink(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FREE_DEVICELINK
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FREE_DEVICELINK
+void uniffi_droid_core_fn_free_devicelink(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CONSTRUCTOR_DEVICELINK_NEW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CONSTRUCTOR_DEVICELINK_NEW
+uint64_t uniffi_droid_core_fn_constructor_devicelink_new(RustBuffer home, RustBuffer name, RustBuffer status, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_DONE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_DONE
+void uniffi_droid_core_fn_method_devicelink_done(uint64_t ptr, RustBuffer id, RustBuffer problem, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_EVENTS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_EVENTS
+RustBuffer uniffi_droid_core_fn_method_devicelink_events(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_FINGERPRINT
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_FINGERPRINT
+RustBuffer uniffi_droid_core_fn_method_devicelink_fingerprint(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_FOUND_AT
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_FOUND_AT
+int8_t uniffi_droid_core_fn_method_devicelink_found_at(uint64_t ptr, RustBuffer host, uint16_t port, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_HEARD
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_HEARD
+void uniffi_droid_core_fn_method_devicelink_heard(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_HEARD_END
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_HEARD_END
+void uniffi_droid_core_fn_method_devicelink_heard_end(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_MAC
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_MAC
+RustBuffer uniffi_droid_core_fn_method_devicelink_mac(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_PAIR
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_PAIR
+RustBuffer uniffi_droid_core_fn_method_devicelink_pair(uint64_t ptr, RustBuffer address, RustBuffer code, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_PHOTO
+void uniffi_droid_core_fn_method_devicelink_photo(uint64_t ptr, RustBuffer id, RustBuffer picture, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_POSE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_POSE
+void uniffi_droid_core_fn_method_devicelink_pose(uint64_t ptr, float x, float y, float heading, float tilt, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_REPLY
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_REPLY
+void uniffi_droid_core_fn_method_devicelink_reply(uint64_t ptr, RustBuffer id, RustBuffer reply, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_SET_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_SET_STATUS
+void uniffi_droid_core_fn_method_devicelink_set_status(uint64_t ptr, RustBuffer status, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_SOUND
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_SOUND
+void uniffi_droid_core_fn_method_devicelink_sound(uint64_t ptr, RustBuffer id, RustBuffer samples, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_STOP
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_STOP
+void uniffi_droid_core_fn_method_devicelink_stop(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_TARGET
+void uniffi_droid_core_fn_method_devicelink_target(uint64_t ptr, float bearing, float distance, float sure, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_THERE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_THERE
+int8_t uniffi_droid_core_fn_method_devicelink_there(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_UNPAIR
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_METHOD_DEVICELINK_UNPAIR
+int8_t uniffi_droid_core_fn_method_devicelink_unpair(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_DROIDHOST
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_CLONE_DROIDHOST
 uint64_t uniffi_droid_core_fn_clone_droidhost(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -817,6 +917,37 @@ RustBuffer uniffi_droid_core_fn_func_core_version(RustCallStatus *_Nonnull out_s
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SET
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SET
+int8_t uniffi_droid_core_fn_func_device_set(RustBuffer fingerprint, RustBuffer place, int8_t asks, int8_t notices, int8_t look, int8_t listen, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SHOW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SHOW
+int8_t uniffi_droid_core_fn_func_device_show(RustBuffer key, RustBuffer title, RustBuffer text, uint32_t seconds, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SPEAK
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_SPEAK
+int8_t uniffi_droid_core_fn_func_device_speak(RustBuffer key, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_WORDS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICE_WORDS
+int8_t uniffi_droid_core_fn_func_device_words(RustBuffer key, RustBuffer id, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICES_LIST
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICES_LIST
+RustBuffer uniffi_droid_core_fn_func_devices_list(double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICES_SAID
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_DEVICES_SAID
+RustBuffer uniffi_droid_core_fn_func_devices_said(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_IS_CLAUDE_APP
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_FN_FUNC_IS_CLAUDE_APP
 int8_t uniffi_droid_core_fn_func_is_claude_app(RustBuffer bundle, RustCallStatus *_Nonnull out_status
@@ -1273,6 +1404,42 @@ uint16_t uniffi_droid_core_checksum_func_core_version(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SET
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SET
+uint16_t uniffi_droid_core_checksum_func_device_set(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SHOW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SHOW
+uint16_t uniffi_droid_core_checksum_func_device_show(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SPEAK
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_SPEAK
+uint16_t uniffi_droid_core_checksum_func_device_speak(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_WORDS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICE_WORDS
+uint16_t uniffi_droid_core_checksum_func_device_words(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICES_LIST
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICES_LIST
+uint16_t uniffi_droid_core_checksum_func_devices_list(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICES_SAID
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_DEVICES_SAID
+uint16_t uniffi_droid_core_checksum_func_devices_said(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_IS_CLAUDE_APP
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_IS_CLAUDE_APP
 uint16_t uniffi_droid_core_checksum_func_is_claude_app(void
@@ -1444,6 +1611,108 @@ uint16_t uniffi_droid_core_checksum_func_update_judge(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_WITHOUT_NAME
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_FUNC_WITHOUT_NAME
 uint16_t uniffi_droid_core_checksum_func_without_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_DONE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_DONE
+uint16_t uniffi_droid_core_checksum_method_devicelink_done(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_EVENTS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_EVENTS
+uint16_t uniffi_droid_core_checksum_method_devicelink_events(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_FINGERPRINT
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_FINGERPRINT
+uint16_t uniffi_droid_core_checksum_method_devicelink_fingerprint(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_FOUND_AT
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_FOUND_AT
+uint16_t uniffi_droid_core_checksum_method_devicelink_found_at(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_HEARD
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_HEARD
+uint16_t uniffi_droid_core_checksum_method_devicelink_heard(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_HEARD_END
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_HEARD_END
+uint16_t uniffi_droid_core_checksum_method_devicelink_heard_end(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_MAC
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_MAC
+uint16_t uniffi_droid_core_checksum_method_devicelink_mac(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_PAIR
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_PAIR
+uint16_t uniffi_droid_core_checksum_method_devicelink_pair(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_PHOTO
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_PHOTO
+uint16_t uniffi_droid_core_checksum_method_devicelink_photo(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_POSE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_POSE
+uint16_t uniffi_droid_core_checksum_method_devicelink_pose(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_REPLY
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_REPLY
+uint16_t uniffi_droid_core_checksum_method_devicelink_reply(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_SET_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_SET_STATUS
+uint16_t uniffi_droid_core_checksum_method_devicelink_set_status(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_SOUND
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_SOUND
+uint16_t uniffi_droid_core_checksum_method_devicelink_sound(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_STOP
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_STOP
+uint16_t uniffi_droid_core_checksum_method_devicelink_stop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_TARGET
+uint16_t uniffi_droid_core_checksum_method_devicelink_target(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_THERE
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_THERE
+uint16_t uniffi_droid_core_checksum_method_devicelink_there(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_UNPAIR
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_DEVICELINK_UNPAIR
+uint16_t uniffi_droid_core_checksum_method_devicelink_unpair(void
     
 );
 #endif
@@ -1924,6 +2193,12 @@ uint16_t uniffi_droid_core_checksum_method_settingsfile_get(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_SETTINGSFILE_SET
 #define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_METHOD_SETTINGSFILE_SET
 uint16_t uniffi_droid_core_checksum_method_settingsfile_set(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_CONSTRUCTOR_DEVICELINK_NEW
+#define UNIFFI_FFIDEF_UNIFFI_DROID_CORE_CHECKSUM_CONSTRUCTOR_DEVICELINK_NEW
+uint16_t uniffi_droid_core_checksum_constructor_devicelink_new(void
     
 );
 #endif

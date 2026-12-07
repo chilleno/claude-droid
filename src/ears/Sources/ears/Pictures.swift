@@ -247,7 +247,13 @@ private struct NotchOnScreen: View {
             model.senders = [RemotePeer(name: "Mac mini", fingerprint: "3fa9-c1e2", receiver: false, address: "", notices: true, asks: true),
                              RemotePeer(name: "Studio", fingerprint: "77b0-19de", receiver: false, address: "", notices: true, asks: false)]
             model.pairingCode = "482913"
-            model.pairingNote = "On the other computer, open Droid Link, choose MacBook Pro and type this code. It works once, for two minutes."
+            model.pairingNote = "On the other computer open Droid Link, or on a phone open Droid Eyes; choose MacBook Pro and type this code. It works once, for two minutes."
+            let all = DeviceStatus(model: "iPhone", battery: 0.82, charging: true, front: true, camera: true, microphone: true, messages: true, following: false)
+            var dark = all; dark.front = false; dark.camera = false; dark.battery = 0.41; dark.charging = false
+            model.devices = [
+                DeviceItem(key: "a", fingerprint: "51c2-0d9e", name: "Kitchen phone", place: "kitchen", here: true, status: all, asks: true, notices: true, look: true, listen: true),
+                DeviceItem(key: "b", fingerprint: "9e07-44aa", name: "Old iPhone", place: "droid", here: true, status: dark, asks: false, notices: true, look: true, listen: false),
+                DeviceItem(key: "c", fingerprint: "c310-7b2f", name: "Desk phone", place: "", here: false, status: all, asks: true, notices: true, look: false, listen: true)]
         }
         model.macEvents = macSoundEvents()
         model.macOn = Set(macEventsOn(setting: nil))
@@ -364,7 +370,7 @@ private struct NotchOnScreen: View {
         ("settings-dictation", { settings(1) }),
         ("settings-droid", { settings(2) }),
         ("settings-notifications", { settings(4, height: 900) }),
-        ("settings-other-computers", { settings(4, height: 1500, receiving: true) }),
+        ("settings-other-computers", { settings(4, height: 1900, receiving: true) }),
         ("link-window", {
             let model = LinkModel()
             model.receiver = "MacBook Pro"; model.reachable = true; model.last = "MacBook Pro answered the permission for Bash"

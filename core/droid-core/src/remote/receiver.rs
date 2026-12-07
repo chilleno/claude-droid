@@ -107,8 +107,7 @@ fn pair(stream: TcpStream, shared: &Shared) -> io::Result<()> {
     match pair_as_receiver(stream, &shared.me, &code.code, &shared.name) {
         Ok((channel, name)) => {
             let mut peers = Peers::load(&shared.home);
-            peers.add(Peer { name: name.clone(), key: hex(&channel.their_key), address: String::new(), port: 0,
-                             receiver: false, notices: true, asks: true });
+            peers.add(Peer::computer(&name, &channel.their_key));
             peers.save()?;
             tell(shared, format!("Paired with {name}."));
             Ok(())
@@ -169,6 +168,13 @@ fn talk(stream: TcpStream, shared: &Shared) -> io::Result<()> {
                 }
             }
             Ok(())
+        }
+        Message::Device { state } => {
+            if crate::settings::Settings::new(shared.home.join("config")).get_or("remote_receive", "off") != "on" {
+                return channel.send(&Message::Refused { reason: "receiving from other computers is switched off".into() });
+            }
+            if !peer.device { tell(shared, format!("{computer} is connected as a device.")); }
+            super::devices::serve(channel, &shared.home, &peer, &computer, state, &shared.stop)
         }
         Message::Ping => channel.send(&Message::Pong),
         _ => Ok(()),

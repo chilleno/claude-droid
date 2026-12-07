@@ -6,7 +6,7 @@
 //! as it always did. Nothing waits long on a receiver that does not answer.
 
 use super::channel::{pair_as_sender, talk_as_sender};
-use super::keys::{hex, unhex, Identity, Peer, Peers};
+use super::keys::{unhex, Identity, Peer, Peers};
 use super::wire::{write_frame, Message};
 use crate::asks::{Ask, Reply};
 use crate::hooks::MacQueued;
@@ -55,7 +55,7 @@ pub fn pair(home: &Path, address: &str, code: &str, my_name: &str) -> io::Result
     let (channel, name) = pair_as_sender(stream, &me, code, my_name)?;
     let mut peers = Peers::load(home);
     for peer in &mut peers.list { peer.receiver = false }
-    peers.add(Peer { name: name.clone(), key: hex(&channel.their_key), address: host, port, receiver: true, notices: true, asks: true });
+    peers.add(Peer { address: host, port, receiver: true, ..Peer::computer(&name, &channel.their_key) });
     peers.save()?;
     Ok(name)
 }
@@ -66,7 +66,7 @@ pub enum Outcome {
     Fallback(String),
 }
 
-fn open(home: &Path, peer: &Peer, my_name: &str, within: Duration) -> io::Result<super::channel::Channel<TcpStream>> {
+pub(crate) fn open(home: &Path, peer: &Peer, my_name: &str, within: Duration) -> io::Result<super::channel::Channel<TcpStream>> {
     let me = Identity::load_or_create(home)?;
     let key = unhex(&peer.key).ok_or_else(|| io::Error::other("a broken key"))?;
     let mut stream = reach(&peer.address, if peer.port == 0 { super::PORT } else { peer.port }, within)?;
