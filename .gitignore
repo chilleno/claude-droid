@@ -5,6 +5,10 @@
 # Rust and Swift build output
 target/
 .build/
+# The core built for iPhones (droidctl eyes ios), and what Xcode leaves in the project
+src/eyes/build/
+xcuserdata/
+*.xcworkspace/
 
 # Private check data: real voice recordings and what was said in them. They stay on this
 # Mac only. The synthetic recording (04-…) and tests/data/audio/expected-public.txt are the

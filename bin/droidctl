@@ -369,13 +369,54 @@ ensure_eyes_built() {
   fi
 }
 
+# The iPhone app. Needs Xcode (not only the command line tools) with the iOS platform.
+#   droidctl eyes ios        build the core for iPhones, then the app, unsigned: it proves
+#                            that everything compiles and links for a phone
+#   droidctl eyes ios open   the same core, then the project in Xcode: choose your team
+#                            under Signing & Capabilities, plug the phone in, press Run
+eyes_ios() {
+  local xcode; xcode="$(xcode-select -p 2>/dev/null)"
+  case "$xcode" in */Xcode*.app/*) ;; *) echo "NEED_XCODE: the iPhone app needs Xcode (App Store), then: sudo xcode-select -s /Applications/Xcode.app && sudo xcodebuild -license"; return 5 ;; esac
+  xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 || { echo "NEED_XCODE: Xcode is there but not ready (its licence: sudo xcodebuild -license; its iOS platform: Xcode > Settings > Components)"; return 5; }
+  find_cargo || { echo "NEED_RUST: building the core needs Rust (https://rustup.rs)."; return 5; }
+  local out="$HOME_DIR/build-core-ios" src="$ROOT/src/eyes" rustup target
+  rustup="$(dirname "$CARGO")/rustup"
+  for target in aarch64-apple-ios aarch64-apple-ios-sim; do
+    "$rustup" target list --installed 2>/dev/null | grep -qx "$target" || { echo "adding Rust's $target..."; "$rustup" target add "$target" >/dev/null 2>&1 || { echo "FAILED: could not add Rust's $target"; return 5; }; }
+    echo "building the core for $target..."
+    (cd "$ROOT/core" && CARGO_TARGET_DIR="$out" IPHONEOS_DEPLOYMENT_TARGET=17.0 nice -n 10 "$CARGO" build --release -p droid-core --lib --target "$target" >"$HOME_DIR/build-core-ios.log" 2>&1) \
+      || { echo "BUILD_FAILED: see $HOME_DIR/build-core-ios.log"; tail -5 "$HOME_DIR/build-core-ios.log"; return 5; }
+  done
+  # One framework holding both, where the package looks for it. Made again only when a
+  # library changed, so that Xcode does not link everything anew each time.
+  local made="$src/build/DroidCoreLib.xcframework"
+  if [ ! -d "$made" ] || [ -n "$(find "$out"/aarch64-apple-ios*/release/libdroid_core.a -newer "$made/Info.plist" 2>/dev/null | head -1)" ]; then
+    rm -rf "$made"; mkdir -p "$src/build"
+    xcodebuild -create-xcframework -library "$out/aarch64-apple-ios/release/libdroid_core.a" -library "$out/aarch64-apple-ios-sim/release/libdroid_core.a" \
+      -output "$made" >/dev/null 2>&1 || { echo "FAILED: could not put the core together for Xcode"; return 5; }
+  fi
+  if [ "${1:-}" = "open" ]; then
+    open "$src/ios/DroidEyes.xcodeproj"
+    echo "OPENED: the project in Xcode. Choose your team under Signing & Capabilities, plug the iPhone in, choose it at the top, press Run."
+    return 0
+  fi
+  echo "building the iPhone app (unsigned)..."
+  if (cd "$src/ios" && nice -n 10 xcodebuild -project DroidEyes.xcodeproj -scheme "Droid Eyes" -configuration Release -destination 'generic/platform=iOS' \
+        -derivedDataPath "$HOME_DIR/build-eyes-ios" CODE_SIGNING_ALLOWED=NO build >"$HOME_DIR/build-eyes-ios.log" 2>&1); then
+    echo "BUILT: $HOME_DIR/build-eyes-ios/Build/Products/Release-iphoneos/Droid Eyes.app (unsigned: it compiles and links for an iPhone; to put it on one: droidctl eyes ios open)"
+  else
+    echo "BUILD_FAILED: see $HOME_DIR/build-eyes-ios.log"; grep -m5 "error:" "$HOME_DIR/build-eyes-ios.log"; return 5
+  fi
+}
+
 cmd_eyes() {
   case "${1:-}" in
     build) ensure_eyes_built && echo "built: $EYES" ;;
     # The pretend phone in a window of its own. It keeps its pairing in ~/.claude-droid/eyes-mac.
     open) ensure_eyes_built || return $?; "$EYES" >/dev/null 2>&1 & echo "OPENED: the pretend phone (a window called Droid Eyes). Pair it with a code from Droid Ears: Settings > Notifications > Other computers > Show a code." ;;
     pictures) ensure_eyes_built || return $?; "$EYES" --picture all "${2:-$HOME_DIR/pictures-eyes}" && echo "drawn: ${2:-$HOME_DIR/pictures-eyes}" ;;
-    *) echo "usage: droidctl eyes build | open | pictures [FOLDER]"; return 64 ;;
+    ios) shift; eyes_ios "$@" ;;
+    *) echo "usage: droidctl eyes build | open | pictures [FOLDER] | ios [open]"; return 64 ;;
   esac
 }
 
@@ -1115,6 +1156,7 @@ droidctl — control a Droid Depot droid
   droidctl device place WHICH PLACE                         where one stands: a room, or "droid"
   droidctl device follow WHICH [stop]                       the droid follows the person its phone sees (the phone rides on the droid)
   droidctl eyes open            the phone app in a Mac window (a pretend phone), to try it without a phone
+  droidctl eyes ios [open]      build the iPhone app (needs Xcode); open: the project in Xcode, to put it on a phone
   droidctl sessions [ID]        the Claude Code sessions running here; with an id, the last messages
   droidctl app open             open it (ears start does this once the app is installed)
   droidctl app uninstall        remove the app (settings and history stay)

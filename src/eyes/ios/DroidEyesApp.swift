@@ -1,6 +1,5 @@
-// Droid Eyes on an iPhone: the app around EyesKit. NOT BUILT YET — this Mac had no Xcode
-// when it was written, so no compiler has seen this file. It belongs to the Xcode project
-// that is still to be made (docs/IPHONE-PLAN.md); it is not part of the Swift package.
+// Droid Eyes on an iPhone: the app around EyesKit, built by the Xcode project beside this
+// file (`droidctl eyes ios`). It is not part of the Swift package.
 //
 // What only an iPhone does, and EyesKit leaves to the app:
 // - the screen stays on and dims itself (a phone on a stand, on its charger);

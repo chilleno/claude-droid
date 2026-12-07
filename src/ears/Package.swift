@@ -24,7 +24,11 @@ let package = Package(
         // output (see `build_core` in bin/droidctl) and are not edited by hand.
         .target(name: "droid_coreFFI", path: "Sources/droid_coreFFI"),
         .target(name: "DroidCore", dependencies: ["droid_coreFFI"], path: "Sources/DroidCore",
-                linkerSettings: [.unsafeFlags(["-L", coreLibrary]), .linkedLibrary("droid_core"),
+                linkerSettings: [// On the Mac the core is the library droidctl built. For an iPhone it
+                                 // comes from the phone app's package (../eyes), as a framework
+                                 // holding the builds for the phone and for the simulator.
+                                 .unsafeFlags(["-L", coreLibrary], .when(platforms: [.macOS])),
+                                 .linkedLibrary("droid_core", .when(platforms: [.macOS])),
                                  // The core talks to the droid over Bluetooth.
                                  .linkedFramework("CoreBluetooth")]),
         // The Mac's translator, asked from a small program of its own (see Sources/translate).

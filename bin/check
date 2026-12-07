@@ -163,6 +163,16 @@ if nice -n 10 "$ROOT/bin/droidctl" eyes build >/dev/null 2>&1 && [ -x "$EYES" ];
   else skip "V2 no kept phone screens (bin/check --keep-pictures)"; fi
 else skip "E1, V2 the pretend phone could not be built (see $HOME_DIR/build-eyes.log)"; fi
 
+# --- I1: the iPhone app compiles and links for a phone (needs Xcode) ------------------------
+case "$(xcode-select -p 2>/dev/null)" in
+  */Xcode*.app/*)
+    if xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+      out="$(nice -n 10 "$ROOT/bin/droidctl" eyes ios 2>&1 | tail -1)"
+      case "$out" in BUILT*) pass "I1 the iPhone app builds for a phone (unsigned; not run on one)" ;; *) fail "I1 the iPhone app does not build"; echo "      $out" ;; esac
+    else skip "I1 Xcode is not ready (licence or iOS platform)"; fi ;;
+  *) skip "I1 no Xcode: the iPhone app is not built" ;;
+esac
+
 # --- R1, R2: simulated keys --------------------------------------------------------------
 pid="$(cat "$HOME_DIR/ears.pid" 2>/dev/null)"
 running=0; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && running=1
