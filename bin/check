@@ -29,6 +29,11 @@ KEYS=0; IDLE=0; SAVE=0; KEEP=0
 for a in "$@"; do case "$a" in --keys) KEYS=1 ;; --esc-idle) IDLE=1 ;; --save-baseline) SAVE=1 ;; --keep-pictures) KEEP=1 ;; *) echo "usage: bin/check [--keys] [--esc-idle] [--save-baseline] [--keep-pictures]"; exit 64 ;; esac; done
 failed=0
 pass() { echo "PASS  $1"; }
+# A check that describes where the project is going and is known not to hold yet
+# (docs/SPLIT-PLAN.md says at which step it must). It is shown every time, never hidden, and
+# does not fail the run; the day it holds it reports PASS, and its `due` line is removed.
+dues=0
+due() { echo "DUE   $1"; dues=$((dues + 1)); }
 fail() { echo "FAIL  $1"; failed=1; }
 skip() { echo "SKIP  $1"; }
 
@@ -173,6 +178,40 @@ case "$(xcode-select -p 2>/dev/null)" in
   *) skip "I1 no Xcode: the iPhone app is not built" ;;
 esac
 
+# --- L1, X1, A1: droid code only where a droid was asked for (docs/SPLIT-PLAN.md) ----------
+# L1: Droid Link, the app for computers that only forward Claude's questions, carries
+# nothing of the droid: no droid program, no droid instructions for Claude, no Bluetooth.
+LINKDIR="$HOME_DIR/check-link"
+if nice -n 10 "$ROOT/bin/droidctl" link bundle "$LINKDIR" >/dev/null 2>&1 && [ -d "$LINKDIR/Droid Link.app" ]; then
+  link="$LINKDIR/Droid Link.app"; found=""
+  for name in droidctl r2 droid-server; do
+    [ -n "$(find "$link" -type f -name "$name" | head -1)" ] && found="$found; a program called $name"
+  done
+  [ -n "$(find "$link" -type d -path '*skills/droid' | head -1)" ] && found="$found; the droid's instructions for Claude"
+  /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$link/Contents/Info.plist" >/dev/null 2>&1 && found="$found; a request for Bluetooth"
+  otool -L "$link/Contents/MacOS/Droid Link" 2>/dev/null | grep -q CoreBluetooth && found="$found; its program is linked to Bluetooth"
+  strings "$link/Contents/MacOS/Droid Link" 2>/dev/null | grep -q btleplug && found="$found; its program holds the droid's Bluetooth code"
+  rm -rf "$LINKDIR"
+  if [ -z "$found" ]; then pass "L1 Droid Link carries nothing of the droid"
+  else due "L1 Droid Link still carries${found#;} (step 8)"; fi
+else skip "L1 Droid Link could not be put together"; fi
+# X1: the phone app carries nothing of the droid either. Looked at when I1 built it.
+phone="$HOME_DIR/build-eyes-ios/Build/Products/Release-iphoneos/Droid Eyes.app/Droid Eyes"
+if [ -f "$phone" ]; then
+  found=""
+  otool -L "$phone" 2>/dev/null | grep -q CoreBluetooth && found="$found; it is linked to Bluetooth"
+  strings "$phone" 2>/dev/null | grep -q btleplug && found="$found; it holds the droid's Bluetooth code"
+  if [ -z "$found" ]; then pass "X1 the phone app carries nothing of the droid"
+  else due "X1 the phone app:${found#;} (step 9)"; fi
+else skip "X1 no phone app built to look at"; fi
+# A1: nobody said they have a droid (a fresh data folder): a Claude session that starts
+# asks for no droid server. Only the decision is asked for; nothing is started.
+fresh="$(mktemp -d -t droid-a1)"
+answer="$(echo '{"hook_event_name":"SessionStart","cwd":"/tmp"}' | DROID_HOME="$fresh" DROID_PORT=18377 "$ROOT/bin/prebuilt/r2" hook session-start 2>/dev/null)"
+rm -rf "$fresh"
+if [ "$answer" = START ]; then due "A1 a session start asks for a droid server though nobody has a droid (step 7)"
+else pass "A1 without a droid switched on, a session start asks for no droid server"; fi
+
 # --- R1, R2: simulated keys --------------------------------------------------------------
 pid="$(cat "$HOME_DIR/ears.pid" 2>/dev/null)"
 running=0; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && running=1
@@ -194,5 +233,7 @@ else skip "R2 Esc while idle (run with --esc-idle)"; fi
 if out="$(nice -n 10 "$ROOT/bin/guard" --all 2>&1)"; then pass "G1 nothing private in the committed files"
 else fail "G1 private data in the committed files"; echo "$out" | head -12; fi
 
-[ "$failed" = 0 ] && echo "ALL CHECKS PASSED" || echo "SOME CHECKS FAILED"
+if [ "$failed" != 0 ]; then echo "SOME CHECKS FAILED"
+elif [ "$dues" != 0 ]; then echo "NOTHING FAILED — $dues DUE: not yet as it must be (docs/SPLIT-PLAN.md)"
+else echo "ALL CHECKS PASSED"; fi
 exit $failed

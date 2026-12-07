@@ -708,6 +708,12 @@ cmd_link() {
       echo "DMG: $image ($(du -h "$image" | cut -f1 | tr -d ' '), version $version, Apple silicon, macOS 14 or later)"
       if [ -n "$identity" ]; then notarize_image "$image" "$identity" || return 1
       else echo "Not notarized (no Developer ID certificate): the first time, people allow it under System Settings > Privacy & Security."; fi ;;
+    # Only put together, at a place of the caller's choosing: nothing is stopped, installed
+    # or opened. For the check that looks at what Droid Link carries.
+    bundle)
+      [ -n "${2:-}" ] || { echo "usage: droidctl link bundle FOLDER"; return 64; }
+      ensure_ears_built || return $?
+      rm -rf "$2/Droid Link.app"; mkdir -p "$2" && bundle_link "$2/Droid Link.app" && echo "BUNDLED: $2/Droid Link.app" ;;
     open) open "$LINK_APP" ;;
     uninstall) pkill -f "Droid Link.app/Contents/MacOS/Droid Link" 2>/dev/null; rm -rf "$LINK_APP"; echo "REMOVED: $LINK_APP" ;;
     status) [ -d "$LINK_APP" ] && echo "installed: $LINK_APP" || echo "not installed (droidctl link install)" ;;
