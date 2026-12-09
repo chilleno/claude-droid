@@ -113,6 +113,11 @@ eyes_ios() {
     xcodebuild -create-xcframework -library "$out/aarch64-apple-ios/release/libeyes_app.a" -library "$out/aarch64-apple-ios-sim/release/libeyes_app.a" \
       -output "$made" >/dev/null 2>&1 || { echo "FAILED: could not put the core together for Xcode"; return 5; }
   fi
+  # The icon is drawn by a small script, so no picture file is kept in the repository.
+  if [ ! -f "$src/build/Assets.xcassets/AppIcon.appiconset/icon-1024.png" ] || [ "$src/icon/make-icon.swift" -nt "$src/build/Assets.xcassets/AppIcon.appiconset/icon-1024.png" ]; then
+    rm -rf "$src/build/Assets.xcassets"
+    nice -n 10 swift "$src/icon/make-icon.swift" "$src/build/Assets.xcassets" >/dev/null 2>&1 || { echo "FAILED: the phone app's icon could not be drawn"; return 5; }
+  fi
   if [ "${1:-}" = "open" ]; then
     open "$src/ios/DroidEyes.xcodeproj"
     echo "OPENED: the project in Xcode. Choose your team under Signing & Capabilities, plug the iPhone in, choose it at the top, press Run."
