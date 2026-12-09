@@ -53,7 +53,7 @@ Apple silicon, macOS 14 or later.
     <td width="50%"><img src="docs/images/dictation-box.png" alt="The dictation box with the words as they are recognised and a countdown before pasting."><br><sub><b>Dictation.</b> The words appear as you speak; it pastes when you stop.</sub><br><br><img src="docs/images/notch-notice.png" alt="A small droid at the notch saying Claude has a question, with the session's details."><br><sub><b>Notices.</b> A small droid looks out of the notch when Claude needs you.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/settings-notifications.png" alt="The Notifications settings: what the Mac does, which moments, which screen, and the sound."><br><sub><b>Notifications.</b> Which moments, which screen, which sound.</sub></td>
+    <td width="50%"><img src="docs/images/settings-notifications.png" alt="The Notices settings: what the Mac does, which moments, which screen, and the sound."><br><sub><b>Notifications.</b> Which moments, which screen, which sound.</sub></td>
     <td width="50%"><img src="docs/images/droid-controls.png" alt="Droid Controls: a drive pad and a button for every sound of the droid."><br><sub><b>With a droid.</b> Drive it, play its sounds, build macros.</sub></td>
   </tr>
 </table>
@@ -82,7 +82,7 @@ Bluetooth.
 ## Everyday use
 
 Everything lives under the **waveform icon** in the menu bar: start or stop a recording, the
-voice history, *Notifications…*, *Settings…* (⌘,) and *Setup…* to run the setup window again.
+voice history, *My devices…*, *Notices…*, *Settings…* (⌘,) and *Setup…* to run the setup window again.
 Every change in Settings is saved at once.
 
 ### Dictation
@@ -93,11 +93,10 @@ Every change in Settings is saved at once.
   countdown in the box warns you, and speaking again resets it.
 - Every dictation is also on the clipboard, in case it landed in the wrong window.
 - Music or video that is playing is paused or muted while you speak.
-- **Settings › Dictation:** the key and how it is pressed, other names, the silence length,
-  the Mac's sound while recording, pasting into every app or only into Claude and terminals,
-  and translation.
-- **Settings › Replacements:** words the speech model keeps getting wrong, put right before
-  pasting ("clod" → "Claude").
+- **Settings › Talking:** the key and how it is pressed, the name, translation, the speech
+  model, and *Fix words…* for words the speech model keeps getting wrong ("clod" →
+  "Claude"). Under *More options*: the silence length, music while you speak, pasting into
+  every app or only into Claude and terminals.
 - **Speech models:** Parakeet v3 is the default and the one this is tested with. Others from
   the same library can be chosen in the setup window; a model is downloaded only when picked.
 
@@ -115,7 +114,7 @@ types your choice into that very session (found by its terminal, never by which 
 front). The first time, macOS asks whether Droid Ears may control iTerm2. A question with
 several choices, and sessions in other terminals, keep the old way: the notch holds it, the
 terminal waits until you answer or press *Answer in the terminal*, and after a minute it goes
-to the terminal by itself (*Notifications… › Not answered there*). Sessions of the Claude
+to the terminal by itself (*Settings › Claude › More options*). Sessions of the Claude
 desktop app show the question in the app at once; the notch only announces it.
 
 **Which session is asking** is shown on every question and notice, so you know without
@@ -123,7 +122,7 @@ looking: the session's title (the name in Claude's sidebar), then its folder, br
 profile and — when `gh` is installed and signed in — the pull request of its branch:
 "Claude has a question · Checkout page", "shop · feature/checkout · Opus 5.5 · #42".
 
-Under *Notifications…* choose when this happens: **always**, **only while another app is in
+Under *Settings › Claude* choose when this happens: **always**, **only while another app is in
 front** (Claude's own window asks as usual), or **never**. It needs a Claude Code session that
 was started after the plugin was added or updated (or `/reload-plugins` in an open one).
 
@@ -133,7 +132,7 @@ Your main Mac runs Droid Ears. Any other computer whose Claude sessions you want
 from it gets **Droid Link** instead: a small menu bar app, with no dictation, no droid and
 no microphone, only the local network.
 
-1. On your main Mac: *Notifications… › Other computers › Receive from other computers*,
+1. On your main Mac: *Settings › Devices › Let other computers and phones connect*,
    then *Show a code*.
 2. On the other computer: [download Droid Link](https://github.com/chilleno/claude-droid/releases/latest)
    (`Droid-Link-VERSION.dmg`) and drag it onto Applications. Open it (press *Open* when
@@ -153,9 +152,10 @@ connection is encrypted and both sides prove who they are (the Noise protocol); 
 a computer that was not paired is taken. On your main Mac each paired computer has its own
 ticks for notices and for questions, and can be forgotten at any time.
 
-### Notifications
+### Notices
 
-*Notifications…* in the waveform menu (also the last tab of Settings) holds all of it:
+*Notices…* in the waveform menu (the Notices tab of Settings) holds it; where questions
+show and on which screen is under *Settings › Claude*:
 
 - what the Mac does: a sound, the small droid at the notch, questions at the notch;
 - which moments: by default only when Claude has finished (done, yes, no) or is waiting for
@@ -171,7 +171,7 @@ With a droid connected, the droid makes the sound and the Mac stays quiet.
 
 ### Translation
 
-*Settings › Dictation › Translate before pasting*: Spanish → English or English → Spanish.
+*Settings › Talking › Translate before pasting*: Spanish → English or English → Spanish.
 What you say in the source language is pasted in the other one; what you already say in the
 target language is pasted as it is. While it translates, the box says so. It adds about a
 second. The Mac's own translator does it, on the Mac, for free; the Mac may ask to download
@@ -181,8 +181,8 @@ be put right there.
 
 ### Claude Code
 
-*Settings › General › Claude Code* shows where the `claude` program was found and every
-Claude Code profile on the Mac, each with *Connect* or "plugin connected". `~/.claude` and the
+*Settings › Claude* shows every Claude Code profile on the Mac, each with *Connect* or
+"connected"; where the `claude` program was found is under *More options*. `~/.claude` and the
 folders beside it named `~/.claude-something` are found by themselves; *Add a folder…* takes
 any other, and *Choose…* points the app at a `claude` program it did not find. The plugins
 inside the app are updated with the app.
@@ -210,7 +210,7 @@ claude plugin install claude-droid@claude-droid
 
 ### Updates and login
 
-*Settings › General*: open Droid Ears at login, and the update check. New versions are
+*Settings › App*: open Droid Ears at login, and the update check. New versions are
 published as [releases](https://github.com/chilleno/claude-droid/releases); the app never
 downloads or installs anything by itself.
 
@@ -338,7 +338,7 @@ The others, each with its own `help`:
   *Connect* once.
 - **Coming from the old name, droid-depot?** Nothing is lost. Your data folder moves from
   `~/.droid-depot` to `~/.claude-droid` by itself (a link stays at the old place), and
-  *Settings › General › Claude Code* shows each profile with the old plugin as "old version"
+  *Settings › Claude* shows each profile with the old plugin as "old version"
   with an *Update* button, which swaps it for the new one. The app has a new identity, so
   macOS asks once more for the microphone, Accessibility and Bluetooth, and *Open at login*
   has to be switched on again.

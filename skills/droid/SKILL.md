@@ -232,8 +232,8 @@ carries). Questions and permissions show on them by themselves; you do the rest:
 phonectl list                         # which phones there are, and which are there now
 phonectl say kitchen "The tests pass."          # speak it there
 phonectl show kitchen "42 tests pass." --title Done --seconds 30
-phonectl look kitchen                 # one photo: prints PHOTO: /path/to.jpg
-phonectl look droid wide              # back | wide | front
+phonectl look kitchen                 # one photo, front camera: prints PHOTO: /path/to.jpg
+phonectl look droid back              # front (default) | back | wide
 phonectl follow droid                 # the droid follows the person its phone sees
 phonectl follow droid stop
 ```

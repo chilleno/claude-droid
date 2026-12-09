@@ -28,7 +28,7 @@ INSTALL
 PAIRING WITH YOUR MAC
 
   On the Mac where you answer (Droid Ears):
-    Settings > Notifications > Other computers > "Receive from other computers",
+    Settings > Devices > "Let other computers and phones connect",
     then "Show a code".
 
   Here, in Droid Link's window:
