@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -43,13 +43,19 @@ enum Pictures {
         case "following": model.following = true
         case "following-watched": model.following = true; model.watched = true
         case "not-listening": model.attending = false
-        case "sessions", "session-write", "session-busy":
+        case "talking": model.names = ["claudito"]; model.talking = true; model.talkWords = "run the tests again and tell me"
+        case "understanding": model.names = ["claudito"]; model.understanding = true; model.talkWords = "run the tests again and tell me what fails"
+        case "sessions", "session-write", "session-busy", "session-talking":
             model.names = ["claudito"]
             model.sessions = [
                 DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "idle", whyNot: "", chosen: true),
                 DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main", status: "busy", whyNot: "Claude is working there. A message can be sent when it is idle.", chosen: false),
                 DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false)]
-            if name == "session-write" { model.picked = "a"; model.writing = "Run the tests again and tell me what fails."; model.toldNote = "Sent to Fix the login redirect" }
+            let said = [DeviceLine(user: true, text: "Why does the login send people back to the start page?"),
+                        DeviceLine(user: false, text: "`onLogin` moves on before the session is saved, so the next page finds nobody logged in and sends them back.\n\nI can make it **wait for the session** first. One place to change."),
+                        DeviceLine(user: true, text: "Do it.")]
+            if name == "session-write" { model.picked = "a"; model.lines = said; model.writing = "Run the tests again and tell me what fails."; model.toldNote = "Sent to Fix the login redirect" }
+            if name == "session-talking" { model.picked = "a"; model.lines = said; model.talking = true; model.talkWords = "and then run the tests" }
             if name == "session-busy" { model.picked = "b" }
         case "watched": model.watched = true
         case "watched-question": model.watched = true; model.asks = [ask("a", .question, [which])]

@@ -650,6 +650,12 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
     func choose(session: String) 
     
     /**
+     * The Talk button was pressed: `sound` follows until `heard_end`; a `Dictated` event
+     * answers with the words.
+     */
+    func dictate(id: String) 
+    
+    /**
      * It was shown or said (`problem` empty), or could not be.
      */
     func done(id: String, problem: String) 
@@ -675,6 +681,11 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
      * The paired Mac's name; nothing while not paired.
      */
     func mac()  -> String?
+    
+    /**
+     * The session whose conversation the device shows now ("": none any more).
+     */
+    func `open`(session: String) 
     
     /**
      * Pair with the Mac at `address` using the code it shows. Not for the main thread.
@@ -813,6 +824,19 @@ open func choose(session: String)  {try! rustCall() {
 }
     
     /**
+     * The Talk button was pressed: `sound` follows until `heard_end`; a `Dictated` event
+     * answers with the words.
+     */
+open func dictate(id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_dictate(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * It was shown or said (`problem` empty), or could not be.
      */
 open func done(id: String, problem: String)  {try! rustCall() {
@@ -880,6 +904,18 @@ open func mac() -> String?  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * The session whose conversation the device shows now ("": none any more).
+     */
+open func `open`(session: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_open(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(session),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -1271,6 +1307,63 @@ public func FfiConverterTypeDeviceItem_lift(_ buf: RustBuffer) throws -> DeviceI
 
 
 /**
+ * One thing said in a session: by the user, or by Claude.
+ */
+public struct DeviceLine: Equatable, Hashable {
+    public var user: Bool
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(user: Bool, text: String) {
+        self.user = user
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceLine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceLine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceLine {
+        return
+            try DeviceLine(
+                user: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceLine, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.user, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceLine_lift(_ buf: RustBuffer) throws -> DeviceLine {
+    return try FfiConverterTypeDeviceLine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceLine_lower(_ value: DeviceLine) -> RustBuffer {
+    return FfiConverterTypeDeviceLine.lower(value)
+}
+
+
+/**
  * Something said to a device after its name: which device, and the sound as samples
  * (16 kHz, mono, -1 to 1), for the speech model.
  */
@@ -1280,15 +1373,23 @@ public struct DeviceSaid: Equatable, Hashable {
     public var place: String
     public var id: String
     public var samples: [Float]
+    /**
+     * Said with the phone's Talk button: the words go back to the phone, to no session.
+     */
+    public var dictation: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(key: String, name: String, place: String, id: String, samples: [Float]) {
+    public init(key: String, name: String, place: String, id: String, samples: [Float], 
+        /**
+         * Said with the phone's Talk button: the words go back to the phone, to no session.
+         */dictation: Bool) {
         self.key = key
         self.name = name
         self.place = place
         self.id = id
         self.samples = samples
+        self.dictation = dictation
     }
 
     
@@ -1311,7 +1412,8 @@ public struct FfiConverterTypeDeviceSaid: FfiConverterRustBuffer {
                 name: FfiConverterString.read(from: &buf), 
                 place: FfiConverterString.read(from: &buf), 
                 id: FfiConverterString.read(from: &buf), 
-                samples: FfiConverterSequenceFloat.read(from: &buf)
+                samples: FfiConverterSequenceFloat.read(from: &buf), 
+                dictation: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -1321,6 +1423,7 @@ public struct FfiConverterTypeDeviceSaid: FfiConverterRustBuffer {
         FfiConverterString.write(value.place, into: &buf)
         FfiConverterString.write(value.id, into: &buf)
         FfiConverterSequenceFloat.write(value.samples, into: &buf)
+        FfiConverterBool.write(value.dictation, into: &buf)
     }
 }
 
@@ -1633,6 +1736,10 @@ public enum DeviceEvent: Equatable, Hashable {
     )
     case told(id: String, session: String, problem: String
     )
+    case dictated(id: String, text: String, problem: String
+    )
+    case lines(session: String, lines: [DeviceLine]
+    )
 
 
 
@@ -1691,6 +1798,12 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         )
         
         case 13: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 14: return .dictated(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 15: return .lines(session: try FfiConverterString.read(from: &buf), lines: try FfiConverterSequenceTypeDeviceLine.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -1772,6 +1885,19 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(session, into: &buf)
             FfiConverterString.write(problem, into: &buf)
+            
+        
+        case let .dictated(id,text,problem):
+            writeInt(&buf, Int32(14))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            FfiConverterString.write(problem, into: &buf)
+            
+        
+        case let .lines(session,lines):
+            writeInt(&buf, Int32(15))
+            FfiConverterString.write(session, into: &buf)
+            FfiConverterSequenceTypeDeviceLine.write(lines, into: &buf)
             
         }
     }
@@ -1919,6 +2045,31 @@ fileprivate struct FfiConverterSequenceTypeDeviceItem: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDeviceLine: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceLine]
+
+    public static func write(_ value: [DeviceLine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceLine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceLine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceLine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceLine.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDeviceSaid: FfiConverterRustBuffer {
     typealias SwiftType = [DeviceSaid]
 
@@ -1989,6 +2140,20 @@ fileprivate struct FfiConverterSequenceTypeDeviceEvent: FfiConverterRustBuffer {
         }
         return seq
     }
+}
+/**
+ * Give a device the words of what was said with its Talk button, or why there are none.
+ */
+public func deviceDictated(key: String, id: String, text: String, problem: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_func_device_dictated(
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(problem),uniffiCallStatus
+    )
+})
 }
 /**
  * Ask the droid to follow with this device, or to stop. The app's regular look takes it up.
@@ -2166,6 +2331,9 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_phone_kit_checksum_func_device_dictated() != 51337) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_phone_kit_checksum_func_device_follow() != 61955) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2208,6 +2376,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_phone_kit_checksum_method_devicelink_choose() != 64962) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_phone_kit_checksum_method_devicelink_dictate() != 57375) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_phone_kit_checksum_method_devicelink_done() != 46712) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2224,6 +2395,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_mac() != 23072) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_open() != 22571) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_pair() != 6120) {

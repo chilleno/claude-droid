@@ -56,6 +56,7 @@ public struct EyesView: View {
             Spacer(minLength: 0)
             Group {
                 if let ask = model.asks.first { AskCard(ask: ask, more: model.asks.count - 1, answer: model.onAnswer, draft: model.draft).id(ask.id) }
+                else if model.talking || model.understanding { TalkCard(model: model) }
                 else if model.listening || !model.words.isEmpty { heard }
                 else if let shown = model.shown { ShownCard(shown: shown, dismiss: model.onDismissShown) }
                 else { Idle(model: model) }
@@ -68,12 +69,16 @@ public struct EyesView: View {
 
     /// Whether this device takes part, and the way to Claude's sessions.
     private var bottom: some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 12) {
             if model.attending {
-                Button { model.sessionsOpen = true } label: { Label("Sessions", systemImage: "bubble.left.and.bubble.right") }
-                    .buttonStyle(Big(colour: Look.card)).disabled(!model.there)
-                Button { model.onAttend(false) } label: { Label("Stop listening", systemImage: "ear.trianglebadge.exclamationmark") }
-                    .buttonStyle(Big(colour: Look.card))
+                if !model.talkNote.isEmpty { Text(model.talkNote).font(.callout).foregroundStyle(Look.bad).multilineTextAlignment(.center) }
+                TalkButton(model: model)
+                HStack(spacing: 12) {
+                    Button { model.sessionsOpen = true } label: { Label("Sessions", systemImage: "bubble.left.and.bubble.right") }
+                        .buttonStyle(Big(colour: Look.card)).disabled(!model.there)
+                    Button { model.onAttend(false) } label: { Label("Stop listening", systemImage: "ear.trianglebadge.exclamationmark") }
+                        .buttonStyle(Big(colour: Look.card))
+                }
             } else {
                 Button { model.onAttend(true) } label: { Label("Listen here", systemImage: "ear") }
                     .buttonStyle(Big(colour: Look.accent))
@@ -107,7 +112,7 @@ struct Idle: View {
                 else if !model.attending { Text("Not listening here. Nothing is shown or heard until you press the button.").foregroundStyle(Look.quiet).multilineTextAlignment(.center) }
                 else if model.speaking { Label("Speaking", systemImage: "speaker.wave.2.fill").foregroundStyle(Look.accent) }
                 else if model.there, model.microphoneOn {
-                    Text(model.names.first.map { "Say “\($0)” to talk to Claude" } ?? "Say the name to talk to Claude").foregroundStyle(Look.quiet)
+                    Text(model.names.first.map { "Press Talk, or say “\($0)”" } ?? "Press Talk to talk to Claude").foregroundStyle(Look.quiet)
                 }
                 else if model.there { Text("The microphone is off").foregroundStyle(Look.quiet) }
             }
@@ -165,6 +170,46 @@ struct WatchedBar: View {
         .frame(maxWidth: .infinity)
         .background(Look.accent)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// The Talk button: a tap starts and the next tap ends; held down, letting go ends. As the
+/// key on the Mac: the words are read before they are sent, and nothing sends them by itself.
+struct TalkButton: View {
+    let model: EyesModel
+    var body: some View {
+        let (title, sign, colour): (String, String, Color) =
+            model.talking ? ("Tap when you are done", "stop.fill", Look.bad)
+            : model.understanding ? ("Understanding…", "ellipsis", Look.card)
+            : ("Talk", "mic.fill", Look.accent)
+        return Label(title, systemImage: sign)
+            .font(.title3.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 18)
+            .background(colour, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.14)))
+            .opacity(model.there && !model.understanding ? 1 : 0.5)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !model.talkPressed { model.talkPressed = true; model.onTalkDown() } }
+                .onEnded { _ in model.talkPressed = false; model.onTalkUp() })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(model.talking ? "Stop talking" : "Talk"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.onTalkDown(); model.onTalkUp() }
+    }
+}
+
+/// While the Talk button records, and while the Mac understands what was said.
+struct TalkCard: View {
+    let model: EyesModel
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: model.talking ? "waveform" : "ellipsis").font(.system(size: 54)).foregroundStyle(Look.accent)
+                .symbolEffect(.variableColor.iterative, isActive: model.talking && model.pretendTime == nil)
+            Text(model.talkWords.isEmpty ? (model.talking ? "Speak…" : "Understanding…") : model.talkWords)
+                .font(.title2).multilineTextAlignment(.center)
+            Text("You read the words before they are sent.").font(.footnote).foregroundStyle(Look.quiet)
+            Button("Cancel") { model.onCancelTalk() }.buttonStyle(.plain).foregroundStyle(Look.quiet).font(.headline).padding(.top, 4)
+        }
     }
 }
 
@@ -319,6 +364,14 @@ struct DeviceSettings: View {
                 Text("A photo is taken only when asked for, one at a time, and this screen says so while it is taken. Photos and sound are not kept. Until the name is said, no sound leaves this device. Everything goes to your Mac only, encrypted, on your own network.")
             }
             Section {
+                LabeledContent("Voice", value: model.voiceName)
+                Button("Hear it") { model.onTryVoice() }
+            } header: { Text("Reading aloud") } footer: {
+                Text(model.voiceNatural
+                     ? "The most natural voice on this device for its language."
+                     : "This is the small built-in voice, which sounds synthetic. For a natural one, download an Enhanced or Premium voice once: Settings › Accessibility › Spoken Content › Voices. Droid Eyes then uses it by itself.")
+            }
+            Section {
                 LabeledContent("Paired with", value: model.mac ?? "—")
                 LabeledContent("This device’s key", value: model.fingerprint)
                 Button("Forget this Mac", role: .destructive) { model.onUnpair(); model.settingsOpen = false }
@@ -389,17 +442,36 @@ public struct SessionsSheet: View {
     @ViewBuilder private func write(to session: DeviceSession) -> some View {
         HStack(spacing: 10) {
             Circle().fill(colour(session)).frame(width: 12, height: 12)
-            Text(session.title).font(.title2.weight(.bold)).lineLimit(2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.title).font(.title3.weight(.bold)).lineLimit(1)
+                Text(session.status == "idle" ? session.line : "\(session.status) · \(session.line)").font(.footnote).foregroundStyle(Look.quiet).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button { model.onChoose(session.chosen ? "" : session.id) } label: { Image(systemName: session.chosen ? "mic.fill" : "mic").font(.title3) }
+                .buttonStyle(.plain).foregroundStyle(session.chosen ? Look.accent : Look.quiet)
+                .accessibilityLabel(Text(session.chosen ? "Marked: its answers are read here" : "Mark it: read its answers here"))
         }
-        Text(session.status == "idle" ? session.line : "\(session.status) · \(session.line)").font(.subheadline).foregroundStyle(Look.quiet)
+        if session.chosen { Label("Its answers are read aloud here", systemImage: "speaker.wave.2.fill").font(.footnote).foregroundStyle(Look.accent) }
+        else { Text("Tap the mic to hear its answers here.").font(.footnote).foregroundStyle(Look.quiet) }
+        chat
         if session.whyNot.isEmpty {
-            TextField("Write to Claude…", text: $model.writing, axis: .vertical)
-                .lineLimit(3...8).textFieldStyle(.plain).padding(14)
-                .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
-                .accessibilityLabel(Text("Message for \(session.title)"))
-            Button { model.onTell() } label: { Label(model.telling ? "Sending…" : "Send", systemImage: "paperplane.fill") }
-                .buttonStyle(Big(colour: Look.accent))
-                .disabled(model.telling || model.writing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if model.talking || model.understanding {
+                Text(model.talkWords.isEmpty ? (model.talking ? "Speak…" : "Understanding…") : model.talkWords)
+                    .font(.body).foregroundStyle(Look.accent).frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
+            } else {
+                TextField("Write to Claude…", text: $model.writing, axis: .vertical)
+                    .lineLimit(1...5).textFieldStyle(.plain).padding(14)
+                    .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityLabel(Text("Message for \(session.title)"))
+            }
+            if !model.talkNote.isEmpty { Text(model.talkNote).font(.callout).foregroundStyle(Look.bad) }
+            HStack(spacing: 12) {
+                TalkButton(model: model)
+                Button { model.onTell() } label: { Label(model.telling ? "Sending…" : "Send", systemImage: "paperplane.fill") }
+                    .buttonStyle(Big(colour: Look.accent))
+                    .disabled(model.telling || model.talking || model.writing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         } else {
             Text(session.whyNot).font(.callout).foregroundStyle(Look.quiet).padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
@@ -408,13 +480,35 @@ public struct SessionsSheet: View {
             Label(model.toldNote, systemImage: model.toldFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(model.toldFailed ? Look.bad : Look.good).font(.callout)
         }
-        Button { model.onChoose(session.chosen ? "" : session.id) } label: {
-            Label(session.chosen ? "What I say aloud goes here" : "Send what I say aloud here", systemImage: session.chosen ? "mic.fill" : "mic")
+    }
+
+    /// What was last said in the session: the user's words to the right, Claude's to the
+    /// left, the newest at the bottom and in view.
+    private var chat: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 10) {
+                    if model.lines.isEmpty {
+                        Text("Nothing said yet, or still loading…").font(.footnote).foregroundStyle(Look.quiet).padding(.top, 30)
+                    }
+                    ForEach(Array(model.lines.enumerated()), id: \.offset) { index, line in
+                        HStack {
+                            if line.user { Spacer(minLength: 40) }
+                            Text(Words.format(line.text)).font(.callout)
+                                .padding(.horizontal, 12).padding(.vertical, 9)
+                                .background(line.user ? Look.accent.opacity(0.55) : Look.card, in: RoundedRectangle(cornerRadius: 12))
+                                .textSelection(.enabled)
+                            if !line.user { Spacer(minLength: 40) }
+                        }
+                        .id(index)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .onChange(of: model.lines.count) { _, count in if count > 0 { reader.scrollTo(count - 1, anchor: .bottom) } }
+            .onAppear { if !model.lines.isEmpty { reader.scrollTo(model.lines.count - 1, anchor: .bottom) } }
         }
-        .buttonStyle(Big(colour: Look.card))
-        Text("Claude answers on this device. Say “\(model.names.first ?? "the name")” and speak, or write above.")
-            .font(.footnote).foregroundStyle(Look.quiet)
-        Spacer(minLength: 0)
+        .frame(maxHeight: .infinity)
     }
 }
 

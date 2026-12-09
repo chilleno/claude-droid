@@ -210,7 +210,10 @@ pub fn look(home: &Path, which: &str, camera: &str, within: Duration) -> Result<
 
 /// Something said to a device after its name, whole: the sound (16 kHz, 16-bit, mono) and
 /// which device heard it. Taken once: the files go.
-pub struct Said { pub key: String, pub id: String, pub sound: Vec<u8> }
+///
+/// `dictation`: it was said with the Talk button: the words go back to the device, for the
+/// user to read before sending, and to no session.
+pub struct Said { pub key: String, pub id: String, pub sound: Vec<u8>, pub dictation: bool }
 
 /// What was said to the devices and is whole, oldest first. The app takes it, understands
 /// it and hands the words on.
@@ -225,7 +228,9 @@ pub fn take_said(home: &Path) -> Vec<Said> {
             let sound = std::fs::read(dir.join(format!("{id}.pcm"))).unwrap_or_default();
             let _ = std::fs::remove_file(dir.join(format!("{id}.pcm")));
             let _ = std::fs::remove_file(dir.join(format!("{id}.end")));
-            if !sound.is_empty() { all.push(Said { key: device.key.clone(), id, sound }) }
+            let dictation = std::fs::remove_file(dir.join(format!("{id}.dictate"))).is_ok();
+            // A dictation is answered even when nothing was heard: the device waits for it.
+            if !sound.is_empty() || dictation { all.push(Said { key: device.key.clone(), id, sound, dictation }) }
         }
     }
     all
@@ -265,8 +270,61 @@ pub fn written_message(text: &str, name: &str, place: &str) -> String { from_pho
 
 fn from_phone(text: &str, name: &str, place: &str, how: &str, note: &str) -> String {
     let wher = if place.trim().is_empty() { format!("the phone \"{name}\"") } else { format!("the phone \"{name}\" ({})", place.trim()) };
-    format!("{}\n\n[{how} {wher}, {note}. Answer there, in a sentence or two: `phonectl say \"{name}\" \"…\"` speaks it, \
-             `phonectl show \"{name}\" \"…\"` shows it. Longer work goes on here as usual.]", text.trim())
+    format!("{}\n\n[{how} {wher}, {note}. Your answer is read aloud to them there and shown on its screen: begin with \
+             what they need to hear, in a sentence or two. Longer work goes on here as usual.]", text.trim())
+}
+
+// ---- the answer goes back to the phone that asked ----
+//
+// A phone that wrote or spoke to a session is owed that session's answer. This Mac waits
+// for the session to finish its turn, reads what Claude said last, and sends it to that
+// phone: shown whole, its beginning said aloud. Claude does nothing for it.
+
+/// What a phone waits for: the answer of `session` to what begins with `text`, asked at `at`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Awaited { pub session: String, pub text: String, pub at: f64 }
+
+/// A phone asked a session something: its answer is owed there. One at a time per phone;
+/// a new question replaces the one before.
+pub fn expect_answer(home: &Path, key: &str, session: &str, text: &str) {
+    let awaited = Awaited { session: session.into(), text: text.trim().chars().take(80).collect(), at: now() };
+    if let Ok(bytes) = serde_json::to_vec(&awaited) { let _ = std::fs::write(folder(home, key).join("answer.want"), bytes); }
+}
+pub fn awaited(home: &Path, key: &str) -> Option<Awaited> {
+    std::fs::read(folder(home, key).join("answer.want")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok())
+}
+pub fn answer_done(home: &Path, key: &str) { let _ = std::fs::remove_file(folder(home, key).join("answer.want")); }
+
+/// Claude's last words after the user's message that begins with `sent`, in what was last
+/// said in a session (oldest first). None while that message is not there yet, or nothing
+/// was said after it.
+pub fn answer_to(lines: &[relay_core::sessions::Line], sent: &str) -> Option<String> {
+    // Typed into a terminal the message is one line; through the channel it keeps its own.
+    let flat = |text: &str| relay_core::sessions::typed_text(text);
+    let begins = flat(sent);
+    if begins.is_empty() { return None }
+    let asked = lines.iter().rposition(|line| line.user && flat(&line.text).starts_with(&begins))?;
+    lines[asked + 1..].iter().rev().find(|line| !line.user).map(|line| line.text.clone())
+}
+
+/// The part of an answer that is said aloud: its beginning, about `words` words, ended at a
+/// sentence; code is not read, and the signs of Markdown are not spoken.
+pub fn spoken_part(answer: &str, words: usize) -> String {
+    let mut plain = String::new();
+    let mut code = false;
+    for line in answer.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") { code = !code; continue }
+        if code || trimmed.starts_with('|') { continue }
+        let text = trimmed.trim_start_matches(['#', '>', '-', '*', ' ']).replace(['*', '`', '_'], "");
+        if !text.is_empty() { plain.push_str(&text); plain.push(' '); }
+    }
+    let all: Vec<&str> = plain.split_whitespace().collect();
+    if all.len() <= words { return all.join(" ") }
+    let mut said = all[..words].join(" ");
+    // Back to the end of the last whole sentence, when there is one in the second half.
+    if let Some(end) = said.rfind(['.', '!', '?', ':']) { if end > said.len() / 2 { said.truncate(end + 1) } }
+    said
 }
 
 /// The session one phone's user picked there for what is said aloud to it; nothing: the
@@ -520,7 +578,18 @@ impl Part for Questions {
 /// for it on this Mac and messages are on there: otherwise it is told of no session, and
 /// what it writes is refused.
 #[derive(Default)]
-struct Talk { told: Option<Vec<crate::wire::SessionBrief>>, looked: Option<Instant> }
+struct Talk {
+    told: Option<Vec<crate::wire::SessionBrief>>, looked: Option<Instant>,
+    /// The session whose conversation the device shows, what of it was last sent, and when
+    /// it was last looked at.
+    open: Option<String>, lines: Vec<relay_core::sessions::Line>, read: Option<Instant>,
+}
+
+/// As much of a conversation as a phone is sent: the last things said, cut so that all of
+/// it fits one message with room to spare (a frame holds 64 kB).
+pub fn lines_for_phone(lines: &[relay_core::sessions::Line]) -> Vec<relay_core::sessions::Line> {
+    relay_core::sessions::fitted(lines, 48_000)
+}
 
 impl Talk {
     fn sessions(with: &With) -> (Vec<relay_core::sessions::Session>, std::path::PathBuf) {
@@ -532,6 +601,19 @@ impl Talk {
 
 impl Part for Talk {
     fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        // The conversation that is open on the device: looked at every second and a half.
+        if let Some(open) = self.open.clone() {
+            if !(with.peer.listen && with.state.messages) { self.open = None; self.lines.clear(); }
+            else if !self.read.is_some_and(|at| at.elapsed() < Duration::from_millis(1500)) {
+                self.read = Some(Instant::now());
+                let (sessions, _) = Talk::sessions(with);
+                let lines = sessions.iter().find(|s| s.id == open).map(|s| lines_for_phone(&relay_core::sessions::recent(&s.transcript, 30))).unwrap_or_default();
+                if lines != self.lines {
+                    with.channel.send(&Message::Lines { session: open, lines: lines.clone() })?;
+                    self.lines = lines;
+                }
+            }
+        }
         if self.looked.is_some_and(|at| at.elapsed() < Duration::from_secs(3)) { return Ok(()) }
         self.looked = Some(Instant::now());
         let list = if with.peer.listen && with.state.messages {
@@ -549,11 +631,21 @@ impl Part for Talk {
             Message::Choose { session } => {
                 if with.peer.listen { choose_session(with.home, with.key, session); self.looked = None; }
             }
+            Message::Open { session } => {
+                self.open = (with.peer.listen && safe(session)).then(|| session.clone());
+                // Sent afresh, also when it is the one that was open before.
+                self.lines.clear();
+                self.read = None;
+                if self.open.is_some() { with.channel.send(&Message::Lines { session: session.clone(), lines: vec![] })?; }
+            }
             Message::Tell { id, session, text } => {
                 let outcome = if !with.peer.listen { Err("Talking to Claude from this phone is switched off on the Mac (My devices › Listening).".to_string()) } else {
                     let (sessions, asks_dir) = Talk::sessions(with);
                     let title = sessions.iter().find(|s| &s.id == session).map(|s| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() });
-                    relay_core::sessions::send(&sessions, &asks_dir, session, &written_message(text, &with.peer.name, &with.peer.place)).map(|()| title.unwrap_or_default())
+                    relay_core::sessions::send(&sessions, &asks_dir, session, &written_message(text, &with.peer.name, &with.peer.place)).map(|()| {
+                        expect_answer(with.home, with.key, session, text);
+                        title.unwrap_or_default()
+                    })
                 };
                 let (session, problem) = match outcome { Ok(title) => (title, String::new()), Err(why) => (String::new(), why) };
                 with.channel.send(&Message::Told { id: id.clone(), session, problem })?;
@@ -562,6 +654,79 @@ impl Part for Talk {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+}
+
+/// The last answer in what was last said in a session: Claude's last words, when nothing
+/// the user said came after them.
+pub fn last_answer(lines: &[relay_core::sessions::Line]) -> Option<String> {
+    lines.last().filter(|line| !line.user).map(|line| line.text.clone())
+}
+
+/// What a phone hears: the answer it is owed (see `expect_answer`), sent when the session
+/// it asked has finished its turn, given up after half an hour or when the session is gone;
+/// and every answer of the session marked on it (the mic in its list), wherever the question
+/// was asked — at the Mac, in the Claude app, anywhere. Only answers that come while the
+/// phone listens: the one already there when it was marked is not read.
+#[derive(Default)]
+struct Answers {
+    looked: Option<Instant>, seen: Option<String>,
+    /// The marked session, and the last answer of it that was read or already there.
+    marked: Option<(String, Option<String>)>,
+}
+
+impl Answers {
+    fn send(with: &mut With, session: &relay_core::sessions::Session, answer: &str) -> io::Result<()> {
+        // A phone that stopped listening meanwhile is left in peace.
+        if !with.state.messages { return Ok(()) }
+        let title = if session.info.title.is_empty() { session.info.folder() } else { session.info.title.clone() };
+        with.channel.send(&Message::Show { id: new_id(), title, text: answer.to_string(), seconds: 0 })?;
+        let said = spoken_part(answer, 60);
+        if !said.is_empty() { with.channel.send(&Message::Speak { id: new_id(), text: said })?; }
+        Ok(())
+    }
+
+    /// The marked session: a new answer once its turn is over and the answer stood still
+    /// for a look. Answers whether one was sent.
+    fn marked(&mut self, with: &mut With, sessions: &[relay_core::sessions::Session]) -> io::Result<bool> {
+        let chosen = if with.peer.listen && with.state.messages { chosen_session(with.home, with.key) } else { None };
+        let Some(chosen) = chosen else { self.marked = None; return Ok(false) };
+        let Some(session) = sessions.iter().find(|s| s.id == chosen) else { return Ok(false) };
+        let answer = last_answer(&relay_core::sessions::recent(&session.transcript, 4));
+        match &self.marked {
+            // Newly marked, or listening again: what is there now is not news.
+            Some((id, _)) if *id == chosen => {}
+            _ => { self.marked = Some((chosen, answer)); self.seen = None; return Ok(false) }
+        }
+        let read = self.marked.as_ref().and_then(|(_, read)| read.clone());
+        let Some(answer) = answer.filter(|a| Some(a) != read.as_ref() && session.status == "idle") else { return Ok(false) };
+        if self.seen.as_ref() != Some(&answer) { self.seen = Some(answer); return Ok(false) }
+        self.seen = None;
+        if let Some((_, read)) = self.marked.as_mut() { *read = Some(answer.clone()) }
+        Answers::send(with, session, &answer)?;
+        Ok(true)
+    }
+}
+
+impl Part for Answers {
+    fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        if self.looked.is_some_and(|at| at.elapsed() < Duration::from_secs(2)) { return Ok(()) }
+        self.looked = Some(Instant::now());
+        let (sessions, _) = Talk::sessions(with);
+        let Some(wanted) = awaited(with.home, with.key) else { self.marked(with, &sessions)?; return Ok(()) };
+        // What the phone asked the marked session itself: the marked reading would say it
+        // twice.
+        if self.marked.as_ref().is_some_and(|(id, _)| *id == wanted.session) { self.marked = None }
+        let Some(session) = sessions.iter().find(|s| s.id == wanted.session) else { answer_done(with.home, with.key); return Ok(()) };
+        if now() - wanted.at > 1800.0 { answer_done(with.home, with.key); return Ok(()) }
+        // Its turn is over when it is idle and what it said last stayed the same for a look.
+        let answer = if session.status == "idle" { answer_to(&relay_core::sessions::recent(&session.transcript, 12), &wanted.text) } else { None };
+        let Some(answer) = answer else { self.seen = None; return Ok(()) };
+        if self.seen.as_ref() != Some(&answer) { self.seen = Some(answer); return Ok(()) }
+        self.seen = None;
+        answer_done(with.home, with.key);
+        let session = session.clone();
+        Answers::send(with, &session, &answer)
     }
 }
 
@@ -582,7 +747,7 @@ impl Part for Outbox {
                 Message::Look { .. } if !with.state.camera => Some("The camera is switched off on the device."),
                 Message::Look { .. } if !with.state.front => Some("The device's app is not in front: its camera cannot be used."),
                 Message::Show { .. } | Message::Speak { .. } if !with.state.messages => Some("Messages are switched off on the device."),
-                Message::Show { .. } | Message::Speak { .. } | Message::Look { .. } | Message::Words { .. } | Message::Follow { .. } => None,
+                Message::Show { .. } | Message::Speak { .. } | Message::Look { .. } | Message::Words { .. } | Message::Follow { .. } | Message::Dictated { .. } => None,
                 _ => Some("Not something a device is sent."),
             };
             match (refused, id_of(&message)) {
@@ -643,6 +808,17 @@ impl Part for Heard {
                     self.hearing.insert(id.clone());
                 }
             }
+            Message::Dictate { id } => {
+                if !safe(id) { return Ok(true) }
+                if !with.peer.listen {
+                    with.channel.send(&Message::Dictated { id: id.clone(), text: String::new(),
+                        problem: "Talking to Claude from this phone is switched off on the Mac (My devices › Listening).".into() })?;
+                    return Ok(true);
+                }
+                let _ = std::fs::write(into.join(format!("{id}.pcm")), b"");
+                let _ = std::fs::write(into.join(format!("{id}.dictate")), b"");
+                self.hearing.insert(id.clone());
+            }
             Message::Sound { id, data } => {
                 if self.hearing.contains(id) { if let Some(bytes) = unhex(data) { let _ = append(&into.join(format!("{id}.pcm")), &bytes, MOST_SOUND); } }
             }
@@ -676,7 +852,7 @@ impl Part for Position {
 fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut DeviceState, stop: &AtomicBool) -> io::Result<()> {
     let mine = folder(home, key);
     let mut parts: Vec<Box<dyn Part>> = vec![
-        Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Talk::default()), Box::new(Outbox),
+        Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Talk::default()), Box::new(Answers::default()), Box::new(Outbox),
         Box::new(Results::default()), Box::new(Heard::default()), Box::new(Position),
     ];
     let mut touched = Instant::now();
@@ -749,11 +925,49 @@ mod tests {
     fn what_is_said_to_a_phone_tells_claude_where_to_answer() {
         let message = said_message("  run the tests again ", "Kitchen phone", "kitchen");
         assert!(message.starts_with("run the tests again\n\n[Said aloud to the phone \"Kitchen phone\" (kitchen)"));
-        assert!(message.contains("phonectl say \"Kitchen phone\""));
+        assert!(message.contains("Your answer is read aloud to them there"));
         assert!(said_message("hi", "Desk", " ").contains("the phone \"Desk\", not typed"));
         let written = written_message("run them", "Kitchen phone", "kitchen");
         assert!(written.starts_with("run them\n\n[Written on the phone \"Kitchen phone\" (kitchen), by the user"));
-        assert!(written.contains("phonectl show \"Kitchen phone\""));
+        assert!(!written.contains("phonectl"), "Claude needs no command to answer there");
+        // A long conversation still fits one message to the phone.
+        let long: Vec<relay_core::sessions::Line> = (0..30).map(|i| relay_core::sessions::Line { user: i % 2 == 0, text: "word ".repeat(4000), at: String::new() }).collect();
+        let sent = Message::Lines { session: "s".into(), lines: lines_for_phone(&long) };
+        assert!(sent.to_bytes().len() < pair_net::frame::MAX_FRAME - 1024);
+        assert_eq!(lines_for_phone(&long).len(), 30);
+    }
+
+    #[test]
+    fn the_answer_to_what_a_phone_asked_is_found_and_its_beginning_said() {
+        use relay_core::sessions::Line;
+        let line = |user: bool, text: &str| Line { user, text: text.into(), at: String::new() };
+        let asked = written_message("run the tests", "Kitchen phone", "kitchen");
+        // Nothing said after it yet; then Claude speaks twice, and the last counts.
+        let mut lines = vec![line(true, "something earlier"), line(false, "Earlier answer."), line(true, &asked)];
+        assert_eq!(answer_to(&lines, "run the tests"), None);
+        lines.push(line(false, "Running them."));
+        lines.push(line(false, "All 42 pass."));
+        assert_eq!(answer_to(&lines, "run the tests").as_deref(), Some("All 42 pass."));
+        // Typed into a terminal the message became one line: still found.
+        lines[2].text = relay_core::sessions::typed_text(&asked);
+        assert_eq!(answer_to(&lines, "run the tests").as_deref(), Some("All 42 pass."));
+        // Asked again: only what came after the last time counts.
+        lines.push(line(true, &asked));
+        assert_eq!(answer_to(&lines, "run the tests"), None);
+        assert_eq!(answer_to(&lines, "something never asked"), None);
+        assert_eq!(answer_to(&lines, "  "), None);
+
+        // Said aloud: no code, no signs, the beginning only, ended at a sentence.
+        let answer = "## Done\n\nThe **login** works now. I changed `onLogin`.\n\n```swift\nlet x = 1\n```\n\n| a | b |\n\n- Nothing is committed.";
+        assert_eq!(spoken_part(answer, 60), "Done The login works now. I changed onLogin. Nothing is committed.");
+        let long = "One two three four five six. Seven eight nine ten eleven twelve thirteen.";
+        assert_eq!(spoken_part(long, 8), "One two three four five six.");
+        assert_eq!(spoken_part("```\ncode only\n```", 60), "");
+
+        // The marked session: its last answer, unless the user spoke after it.
+        assert_eq!(last_answer(&[line(true, "hi"), line(false, "Hello.")]).as_deref(), Some("Hello."));
+        assert_eq!(last_answer(&[line(false, "Hello."), line(true, "and now?")]), None);
+        assert_eq!(last_answer(&[]), None);
     }
 
     #[test]

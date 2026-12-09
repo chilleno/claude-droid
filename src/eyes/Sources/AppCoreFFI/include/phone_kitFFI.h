@@ -263,6 +263,11 @@ uint64_t uniffi_phone_kit_fn_constructor_devicelink_new(RustBuffer home, RustBuf
 void uniffi_phone_kit_fn_method_devicelink_choose(uint64_t ptr, RustBuffer session, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_DICTATE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_DICTATE
+void uniffi_phone_kit_fn_method_devicelink_dictate(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_DONE
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_DONE
 void uniffi_phone_kit_fn_method_devicelink_done(uint64_t ptr, RustBuffer id, RustBuffer problem, RustCallStatus *_Nonnull out_status
@@ -291,6 +296,11 @@ void uniffi_phone_kit_fn_method_devicelink_heard_end(uint64_t ptr, RustBuffer id
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_MAC
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_MAC
 RustBuffer uniffi_phone_kit_fn_method_devicelink_mac(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_OPEN
+void uniffi_phone_kit_fn_method_devicelink_open(uint64_t ptr, RustBuffer session, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_PAIR
@@ -361,6 +371,11 @@ void uniffi_phone_kit_fn_method_devicelink_unwatch(uint64_t ptr, RustCallStatus 
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_VIEW
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_VIEW
 void uniffi_phone_kit_fn_method_devicelink_view(uint64_t ptr, RustBuffer picture, RustBuffer person, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_DICTATED
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_DICTATED
+int8_t uniffi_phone_kit_fn_func_device_dictated(RustBuffer key, RustBuffer id, RustBuffer text, RustBuffer problem, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_FOLLOW
@@ -689,6 +704,12 @@ void ffi_phone_kit_rust_future_free_void(uint64_t handle
 void ffi_phone_kit_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_DICTATED
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_DICTATED
+uint16_t uniffi_phone_kit_checksum_func_device_dictated(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_FOLLOW
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_FOLLOW
 uint16_t uniffi_phone_kit_checksum_func_device_follow(void
@@ -773,6 +794,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_choose(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_DICTATE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_DICTATE
+uint16_t uniffi_phone_kit_checksum_method_devicelink_dictate(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_DONE
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_DONE
 uint16_t uniffi_phone_kit_checksum_method_devicelink_done(void
@@ -806,6 +833,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_heard_end(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_MAC
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_MAC
 uint16_t uniffi_phone_kit_checksum_method_devicelink_mac(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_OPEN
+uint16_t uniffi_phone_kit_checksum_method_devicelink_open(void
     
 );
 #endif

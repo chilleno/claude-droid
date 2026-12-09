@@ -16,6 +16,12 @@ public final class Listening {
     /// once, without the Mac.
     var watchForStop = false
     var onStop: () -> Void = {}
+    /// While the Talk button holds the microphone: what the phone itself makes of the
+    /// words so far, to show meanwhile. The Mac's model has the last word.
+    var onPartial: (String) -> Void = { _ in }
+    /// The Talk button holds the microphone: no name is needed and silence ends nothing.
+    private var talking = false
+    public var isRunning: Bool { queue.sync { running } }
     public static let stopWords = ["stop", "para", "alto", "quieto", "halt"]
 
     private let engine = AVAudioEngine()
@@ -54,7 +60,32 @@ public final class Listening {
             running = false
             if let sending { DispatchQueue.main.async { self.onEnd(sending.id) } }
             sending = nil
+            talking = false
             close()
+        }
+    }
+
+    /// The Talk button was pressed: from now the sound goes out under `id`, until `endTalk`.
+    /// False when the microphone is not open.
+    public func talk(_ id: String) -> Bool {
+        queue.sync {
+            guard running else { return false }
+            sending = (id, Date(), Date())
+            talking = true
+            // Afresh, so that what is shown meanwhile is only what is said from now.
+            look()
+            return true
+        }
+    }
+
+    /// The Talk button was pressed again, or let go: what was said is whole.
+    public func endTalk() {
+        queue.async { [self] in
+            guard talking, let now = sending else { return }
+            talking = false
+            sending = nil
+            DispatchQueue.main.async { self.onEnd(now.id) }
+            look()
         }
     }
 
@@ -119,6 +150,7 @@ public final class Listening {
     }
 
     private func said(_ text: String) {
+        if talking { DispatchQueue.main.async { self.onPartial(text) }; return }
         if running, watchForStop, Listening.hasName(text, names: Listening.stopWords) {
             DispatchQueue.main.async { self.onStop() }
             look()
@@ -149,9 +181,11 @@ public final class Listening {
             let loud = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)) > 0.012
             if loud { now.loud = Date(); sending = now }
             DispatchQueue.main.async { self.onSound(now.id, samples) }
-            // Over: two and a half seconds of silence, or a minute in all.
-            if Date().timeIntervalSince(now.loud) > 2.5 || Date().timeIntervalSince(now.began) > 60 {
+            // Over: two and a half seconds of silence, or a minute in all. With the Talk
+            // button silence ends nothing: the button does, or two minutes.
+            if talking ? Date().timeIntervalSince(now.began) > 120 : (Date().timeIntervalSince(now.loud) > 2.5 || Date().timeIntervalSince(now.began) > 60) {
                 sending = nil
+                talking = false
                 DispatchQueue.main.async { self.onEnd(now.id) }
                 look()
             }

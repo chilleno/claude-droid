@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=27
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=28
 T="$(mktemp -d -t eyes-e2e)"
 failed=0
 RPID=0; EPID=0
@@ -84,7 +84,13 @@ if [ -n "$EARS" ] && [ -f "$RECORDING" ]; then
   until_line "^SENT_SOUND" "$T/phone.out" 30 || { echo "FAIL: the phone did not send the sound"; failed=1; }
   check "the Mac understands what the phone heard" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null | grep '^HEARD')" "HEARD Kitchen phone: $WORDS"
   until_line "^WORDS $WORDS" "$T/phone.out" 30 || { echo "FAIL: the words did not show on the phone"; failed=1; }
-  steps=30
+  # The Talk button: the same sound, but the words come back to the phone to be read
+  # before they are sent, and go to no session.
+  echo "talk $RECORDING" >&3
+  until_line "^TALKED" "$T/phone.out" 30 || { echo "FAIL: the phone did not send what was said with the Talk button"; failed=1; }
+  DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 >/dev/null 2>&1
+  until_line "^WRITING $WORDS" "$T/phone.out" 40 || { echo "FAIL: the words of the Talk button did not come back to the phone"; failed=1; }
+  steps=33
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -96,6 +102,10 @@ check "following is refused without the app and a droid" "$(mac device follow -)
 until_line "^SESSIONS 0" "$T/phone.out" 60 || { echo "FAIL: the phone was not told the sessions"; failed=1; }
 echo "tell nosuch run the tests" >&3
 until_line "^TOLD failed: That session is no longer running." "$T/phone.out" 60 || { echo "FAIL: writing to a session that is gone was not refused"; failed=1; }
+
+# The conversation of a session: asked for, answered (empty for one that is not there).
+echo "open nosuch" >&3
+until_line "^LINES 0" "$T/phone.out" 40 || { echo "FAIL: the phone was not sent the session's conversation"; failed=1; }
 
 # "Stop listening" on the phone: it shows no question and takes no message, until
 # "Listen here" is pressed again.
@@ -136,5 +146,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 30 ] && echo ' and is heard') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 33 ] && echo ' and is heard') ($steps steps over a real connection)"
 exit "$failed"

@@ -76,16 +76,29 @@ public struct ShownText: Equatable {
     public var cameraOn = true
     public var microphoneOn = true
     public var messagesOn = true
-    public var settingsOpen = false
+    public var settingsOpen = false { didSet { if settingsOpen { onLookAtVoice() } } }
+    /// The voice answers are read with, and whether it is one of the natural ones.
+    public var voiceName = ""
+    public var voiceNatural = false
     /// "Listen here": this device takes part. Off, it shows no question and no notice,
     /// hears no name and makes no sound: it stands idle until the button is pressed again.
     public var attending = true
 
     // Talking to Claude from here: the sessions on the Mac, the one picked, what is written.
     public var sessions: [DeviceSession] = []
-    public var sessionsOpen = false
+    public var sessionsOpen = false { didSet { if sessionsOpen != oldValue { lines = []; onOpen(sessionsOpen ? picked ?? "" : "") } } }
     /// The session picked in the list, by its id.
-    public var picked: String?
+    public var picked: String? { didSet { if picked != oldValue { lines = []; onOpen(sessionsOpen ? picked ?? "" : "") } } }
+    /// What was last said in the session picked, oldest first.
+    public var lines: [DeviceLine] = []
+    /// The Talk button: recording now; the words as the phone makes them out meanwhile;
+    /// the Mac is understanding what was said; and what went wrong, when something did.
+    public var talking = false
+    public var talkWords = ""
+    public var understanding = false
+    public var talkNote = ""
+    /// A finger is on the Talk button.
+    @ObservationIgnored public var talkPressed = false
     public var writing = ""
     /// What became of the last thing written: where it went, or why it did not.
     public var toldNote = ""
@@ -102,6 +115,15 @@ public struct ShownText: Equatable {
     @ObservationIgnored public var onStopFollowing: () -> Void = {}
     @ObservationIgnored public var onStopWatching: () -> Void = {}
     @ObservationIgnored public var onAttend: (Bool) -> Void = { _ in }
+    /// The Talk button goes down, and comes up: a tap starts and the next tap ends; held,
+    /// letting go ends.
+    @ObservationIgnored public var onTalkDown: () -> Void = {}
+    @ObservationIgnored public var onTalkUp: () -> Void = {}
+    @ObservationIgnored public var onCancelTalk: () -> Void = {}
+    /// The conversation of this session is shown now ("": none).
+    @ObservationIgnored public var onOpen: (String) -> Void = { _ in }
+    @ObservationIgnored public var onLookAtVoice: () -> Void = {}
+    @ObservationIgnored public var onTryVoice: () -> Void = {}
     /// Send what is written to the session picked.
     @ObservationIgnored public var onTell: () -> Void = {}
     /// What is said aloud here goes to this session ("": the Mac chooses).
@@ -141,6 +163,9 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
     private var timer: Timer?
     private var shownUntil: Date?
     private var lastStatus: DeviceStatus?
+    /// The Talk button: the id being recorded, the one whose words are awaited, when the
+    /// button went down, and whether that press began the recording.
+    private var talkId = "", dictating = "", talkDown = Date.distantPast, talkBegan = false
     /// The id of what was last written for a session and is not answered yet.
     private var telling = ""
     /// Messages are wanted here: the switch is on and the device takes part.
@@ -179,15 +204,47 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
             link.reply(id: ask.id, reply: reply)
             model.asks.removeAll { $0.id == ask.id }
         }
-        model.onDismissShown = { [unowned self] in model.shown = nil; shownUntil = nil }
+        // OK on what is shown also ends its being read aloud.
+        model.onDismissShown = { [unowned self] in model.shown = nil; shownUntil = nil; voice.hush() }
         model.onStopFollowing = { [unowned self] in setFollowing(false); tick() }
+        model.onLookAtVoice = { [unowned self] in
+            let about = Voice.about(language: Locale.preferredLanguages.first ?? "en-US")
+            model.voiceName = about.name; model.voiceNatural = about.natural
+        }
+        model.onTryVoice = { [unowned self] in voice.say(Locale.preferredLanguages.first?.hasPrefix("es") == true ? "Las pruebas pasan. No queda nada por hacer." : "The tests pass. Nothing is left to do.") }
         model.onAttend = { [unowned self] on in
             model.attending = on
             store.set(on, forKey: "attending")
-            if !on { model.asks = []; model.shown = nil; model.sessions = []; model.sessionsOpen = false; model.words = "" }
+            if !on {
+                if model.talking { endTalk(wanted: false) }
+                model.asks = []; model.shown = nil; model.sessions = []; model.sessionsOpen = false; model.words = ""; voice.hush()
+            }
             applyListening()
             tick()
         }
+        model.onOpen = { [unowned self] session in link.open(session: session) }
+        model.onTalkDown = { [unowned self] in
+            if model.talking { talkBegan = false; return }
+            guard model.attending, model.there, !model.understanding else { return }
+            guard listening.isRunning else {
+                model.talkNote = model.microphoneOn ? "The microphone is not allowed for Droid Eyes (the phone's Settings › Droid Eyes)." : "The microphone is switched off here (the gear above)."
+                return
+            }
+            voice.hush()
+            let id = UUID().uuidString
+            link.dictate(id: id)
+            guard listening.talk(id) else { return }
+            talkId = id; talkDown = Date(); talkBegan = true
+            model.talking = true; model.talkWords = ""; model.talkNote = ""
+        }
+        model.onTalkUp = { [unowned self] in
+            guard model.talking else { return }
+            // A tap began it: it goes on until the next tap. Held: letting go ends it.
+            if talkBegan, Date().timeIntervalSince(talkDown) < 0.6 { return }
+            endTalk(wanted: true)
+        }
+        model.onCancelTalk = { [unowned self] in if model.talking { endTalk(wanted: false) } else { dictating = ""; model.understanding = false } }
+        listening.onPartial = { [weak self] text in if self?.model.talking == true { self?.model.talkWords = text } }
         model.onTell = { [unowned self] in
             let text = model.writing.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let session = model.picked, !text.isEmpty, !model.telling else { return }
@@ -243,6 +300,14 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         link.sound(id: id, samples: samples)
         link.heardEnd(id: id)
     }
+    /// As if this had been said with the Talk button.
+    public func pretendTalk(_ samples: [Float]) {
+        let id = UUID().uuidString
+        link.dictate(id: id)
+        link.sound(id: id, samples: samples)
+        link.heardEnd(id: id)
+        awaitWords(id)
+    }
     public func pretendTarget(bearing: Float, distance: Float, sure: Float) { link.target(bearing: bearing, distance: distance, sure: sure) }
     public func pretendPose(x: Float, y: Float, heading: Float, tilt: Float) { link.pose(x: x, y: y, heading: heading, tilt: tilt) }
 
@@ -259,6 +324,26 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         if !model.cameraOn { model.onStopWatching() }
         applyListening()
         tick()
+    }
+
+    /// The recording ends. `wanted`: its words are awaited; otherwise they are thrown away
+    /// when they come.
+    private func endTalk(wanted: Bool) {
+        listening.endTalk()
+        model.talking = false
+        if wanted { awaitWords(talkId) } else { model.talkWords = "" }
+        talkId = ""
+    }
+
+    private func awaitWords(_ id: String) {
+        dictating = id
+        model.understanding = true
+        // The Mac answers within seconds; when it does not, the button is free again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
+            guard let self, self.dictating == id else { return }
+            self.dictating = ""; self.model.understanding = false
+            self.model.talkNote = "The Mac did not answer. Try again."
+        }
     }
 
     private func applyListening() {
@@ -338,6 +423,17 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         case .sessions(let sessions):
             model.sessions = takesMessages ? sessions : []
             if let picked = model.picked, !sessions.contains(where: { $0.id == picked }) { model.picked = nil }
+        case .dictated(let id, let text, let problem):
+            guard id == dictating else { return }
+            dictating = ""; model.understanding = false; model.talkWords = ""
+            guard !text.isEmpty else { model.talkNote = problem.isEmpty ? "Nothing was understood. Try again." : problem; return }
+            // The words land where they are read before they are sent, as on the Mac.
+            model.writing = model.writing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text : model.writing + " " + text
+            if model.picked == nil { model.picked = model.sessions.first { $0.chosen }?.id ?? (model.sessions.count == 1 ? model.sessions.first?.id : nil) }
+            model.toldNote = ""
+            model.sessionsOpen = true
+        case .lines(let session, let lines):
+            if session == model.picked { model.lines = lines }
         case .told(let id, let session, let problem):
             guard id == telling else { return }
             telling = ""; model.telling = false

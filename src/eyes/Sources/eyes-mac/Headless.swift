@@ -31,6 +31,8 @@ final class PretendViewCamera: ViewCamera {
 ///   pose X Y HEADING TILT
 ///   switch camera|microphone|messages on|off
 ///   touch                           a touch on the screen (stops following)
+///   talk FILE                       as if FILE (a sound file) had been said with the Talk button
+///   open SESSION                    show that session's conversation
 ///   attend on|off                   "Listen here" and "Stop listening"
 ///   tell SESSION TEXT               write TEXT to the session with that id
 ///   choose SESSION                  what is said aloud goes to that session
@@ -69,6 +71,9 @@ enum Headless {
             tell("words", model.words.isEmpty ? "" : "WORDS \(model.words)")
             tell("names", model.names.isEmpty ? "" : "NAMES \(model.names.joined(separator: ","))")
             tell("sessions", model.attending ? "SESSIONS \(model.sessions.count)" : "")
+            tell("writing", model.writing.isEmpty ? "" : "WRITING \(model.writing)")
+            tell("talknote", model.talkNote.isEmpty ? "" : "TALK_FAILED \(model.talkNote)")
+            tell("lines", model.picked == nil ? "" : "LINES \(model.lines.count)")
             tell("told", model.toldNote.isEmpty ? "" : "TOLD \(model.toldFailed ? "failed" : "ok"): \(model.toldNote)")
             tell("watched", model.watched ? "WATCHED" : (said["watched"] == nil ? "" : "NOT_WATCHED"))
             tell("following", model.following ? "FOLLOWING" : (said["following"] == nil ? "" : "NOT_FOLLOWING"))
@@ -100,6 +105,13 @@ enum Headless {
                         switch words[1] { case "camera": model.cameraOn = on; case "microphone": model.microphoneOn = on; case "messages": model.messagesOn = on; default: break }
                         model.onSwitches()
                         print("SWITCHED \(words[1]) \(words[2])")
+                    case "talk":
+                        guard let samples = sound(words.dropFirst().joined(separator: " ")) else { print("NO_SOUND"); return }
+                        eyes.pretendTalk(samples)
+                        print("TALKED \(samples.count) samples")
+                    case "open":
+                        model.sessionsOpen = true
+                        model.picked = words.count > 1 ? words[1] : nil
                     case "attend":
                         model.onAttend(words.last == "on")
                         print("ATTENDING \(words.last == "on" ? "on" : "off")")

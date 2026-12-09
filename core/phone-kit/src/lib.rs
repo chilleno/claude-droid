@@ -79,6 +79,8 @@ pub struct DeviceSaid {
     pub place: String,
     pub id: String,
     pub samples: Vec<f32>,
+    /// Said with the phone's Talk button: the words go back to the phone, to no session.
+    pub dictation: bool,
 }
 
 /// What was said to the devices and is whole: taken once.
@@ -91,9 +93,15 @@ pub fn devices_said() -> Vec<DeviceSaid> {
         DeviceSaid {
             name: peer.map(|p| p.name.clone()).unwrap_or_default(), place: peer.map(|p| p.place.clone()).unwrap_or_default(),
             samples: said.sound.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0).collect(),
-            key: said.key, id: said.id,
+            key: said.key, id: said.id, dictation: said.dictation,
         }
     }).collect()
+}
+
+/// Give a device the words of what was said with its Talk button, or why there are none.
+#[uniffi::export]
+pub fn device_dictated(key: String, id: String, text: String, problem: String) -> bool {
+    phone_link::devices::send(&remote_home(), &key, &phone_link::wire::Message::Dictated { id, text, problem }).is_ok()
 }
 
 /// Show on a device what the Mac understood, while the user speaks to it.
@@ -149,7 +157,11 @@ pub fn device_said(key: String, name: String, place: String, text: String) -> De
     };
     let title = sessions.iter().find(|s| s.id == id).map(|s| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() }).unwrap_or_default();
     match relay_core::sessions::send(&sessions, &asks_dir, &id, &phone_link::devices::said_message(&text, &name, &place)) {
-        Ok(()) => DeviceHanded { session: title, problem: String::new() },
+        Ok(()) => {
+            // The answer is owed to the phone that asked.
+            phone_link::devices::expect_answer(&home, &key, &id, &text);
+            DeviceHanded { session: title, problem: String::new() }
+        }
         Err(problem) => DeviceHanded { session: String::new(), problem },
     }
 }
@@ -170,6 +182,15 @@ pub enum DeviceEvent {
     Watch { on: bool },
     Sessions { sessions: Vec<DeviceSession> },
     Told { id: String, session: String, problem: String },
+    Dictated { id: String, text: String, problem: String },
+    Lines { session: String, lines: Vec<DeviceLine> },
+}
+
+/// One thing said in a session: by the user, or by Claude.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct DeviceLine {
+    pub user: bool,
+    pub text: String,
 }
 
 /// One Claude session on the Mac, as a phone shows it.
@@ -288,6 +309,8 @@ impl DeviceLink {
             Event::Sessions { sessions } => DeviceEvent::Sessions { sessions: sessions.into_iter().map(|s| DeviceSession {
                 id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen }).collect() },
             Event::Told { id, session, problem } => DeviceEvent::Told { id, session, problem },
+            Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
+            Event::Lines { session, lines } => DeviceEvent::Lines { session, lines: lines.into_iter().map(|l| DeviceLine { user: l.user, text: l.text }).collect() },
         }).collect()
     }
 
@@ -307,8 +330,13 @@ impl DeviceLink {
     pub fn heard_end(&self, id: String) { self.link.heard_end(&id) }
     /// While watched: a small JPEG of what the camera sees, and the box around the person.
     pub fn view(&self, picture: Vec<u8>, person: Vec<f32>) { self.link.view(&picture, &person) }
+    /// The Talk button was pressed: `sound` follows until `heard_end`; a `Dictated` event
+    /// answers with the words.
+    pub fn dictate(&self, id: String) { self.link.dictate(&id) }
     /// Text written at the device for one session; a `Told` event answers with the same id.
     pub fn tell(&self, id: String, session: String, text: String) { self.link.tell(&id, &session, &text) }
+    /// The session whose conversation the device shows now ("": none any more).
+    pub fn open(&self, session: String) { self.link.open(&session) }
     /// The session that what is said aloud at the device goes to ("": the Mac chooses).
     pub fn choose(&self, session: String) { self.link.choose(&session) }
     /// Someone at the device stopped the watching.

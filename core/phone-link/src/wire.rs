@@ -39,6 +39,12 @@ pub enum Message {
     Heard { id: String },
     Sound { id: String, data: String },
     HeardEnd { id: String },
+    /// From the device: its Talk button was pressed (`id` is new). Sound follows as after
+    /// `Heard`, until `HeardEnd`; the words are wanted back, to be read there before they
+    /// are sent anywhere.
+    Dictate { id: String },
+    /// To the device: what the Mac understood of a `Dictate`, or why it understood nothing.
+    Dictated { id: String, #[serde(default)] text: String, #[serde(default)] problem: String },
     /// From the device on the droid, while following: where the person is. `bearing` in
     /// degrees (0 ahead, positive to the right), `distance` in metres (0: not known),
     /// `sure` from 0 to 1 (0: nobody seen).
@@ -66,6 +72,11 @@ pub enum Message {
     Tell { id: String, session: String, text: String },
     /// To the device: what became of a `Tell`: the session it went to, or why it did not.
     Told { id: String, #[serde(default)] session: String, #[serde(default)] problem: String },
+    /// From the device: the session whose conversation it shows now ("": none any more).
+    Open { session: String },
+    /// To the device, while a session is open there: what was last said in it, oldest
+    /// first, whenever it changes.
+    Lines { session: String, lines: Vec<relay_core::sessions::Line> },
     /// From the device: the session that what is said aloud goes to ("": the Mac chooses).
     Choose { session: String },
     /// To the device: the names it answers to (the same as the Mac's), at the start and
@@ -156,10 +167,14 @@ mod tests {
             Message::Watch { on: true },
             Message::View { data: "ffd8".into(), person: vec![0.25, 0.1, 0.5, 0.8] },
             Message::Unwatch,
+            Message::Dictate { id: "d".into() },
+            Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
             Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true }] },
             Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into() },
             Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new() },
             Message::Choose { session: "s1".into() },
+            Message::Open { session: "s1".into() },
+            Message::Lines { session: "s1".into(), lines: vec![relay_core::sessions::Line { user: true, text: "run the tests".into(), at: String::new() }] },
         ];
         for message in all { assert_eq!(Message::from_bytes(&message.to_bytes()).unwrap(), message) }
         assert!(Message::from_bytes(b"{\"kind\":\"format_disk\"}").is_err());

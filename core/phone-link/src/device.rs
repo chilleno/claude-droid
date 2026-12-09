@@ -37,6 +37,10 @@ pub enum Event {
     Watch { on: bool },
     /// The Claude sessions on the Mac that this device may talk to.
     Sessions { sessions: Vec<crate::wire::SessionBrief> },
+    /// What the Mac understood of what was said with the Talk button, or why nothing.
+    Dictated { id: String, text: String, problem: String },
+    /// What was last said in the session that is open here.
+    Lines { session: String, lines: Vec<relay_core::sessions::Line> },
     /// What became of something written here for a session.
     Told { id: String, session: String, problem: String },
 }
@@ -130,8 +134,13 @@ impl Link {
         if picture.len() <= PIECE { self.send(Message::View { data: hex(picture), person: person.to_vec() }) }
     }
 
+    /// The Talk button was pressed: sound follows (`sound`), until `heard_end`. `id` is new
+    /// each time; a `Dictated` answers with the words.
+    pub fn dictate(&self, id: &str) { self.send(Message::Dictate { id: id.into() }) }
     /// Text written here for one session of the Mac. `id` is new each time; a `Told` answers.
     pub fn tell(&self, id: &str, session: &str, text: &str) { self.send(Message::Tell { id: id.into(), session: session.into(), text: text.into() }) }
+    /// The session whose conversation is shown here now ("": none any more).
+    pub fn open(&self, session: &str) { self.send(Message::Open { session: session.into() }) }
     /// The session that what is said aloud here goes to ("": the Mac chooses).
     pub fn choose(&self, session: &str) { self.send(Message::Choose { session: session.into() }) }
 
@@ -236,6 +245,8 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Watch { on } => tell(shared, Event::Watch { on }),
             Message::Sessions { sessions } => tell(shared, Event::Sessions { sessions }),
             Message::Told { id, session, problem } => tell(shared, Event::Told { id, session, problem }),
+            Message::Lines { session, lines } => tell(shared, Event::Lines { session, lines }),
+            Message::Dictated { id, text, problem } => tell(shared, Event::Dictated { id, text, problem }),
             Message::Refused { reason } => return Err(io::Error::other(reason)),
             _ => {}
         }
