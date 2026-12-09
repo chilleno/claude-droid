@@ -238,13 +238,18 @@ phonectl follow droid                 # the droid follows the person its phone s
 phonectl follow droid stop
 ```
 
-`WHICH` is a name, a place, or `-` for the only phone that is there. Anything but success
+`WHICH` is a name, a place, or `-` for the only phone that is there. A phone only takes
+part while someone pressed "Listen here" on it: otherwise it is idle and `say` / `show` are
+refused in words. Anything but success
 starts with `NOT_DONE:` and says why in words (away, camera switched off on the phone, app
 not in front): tell the user that, do not retry in a loop.
 
 - **A message that ends with `[Said aloud to the phone "NAME" …]`** was spoken to that
-  phone. Answer **there**, in a sentence or two, with `phonectl say` (and `phonectl show` for
-  anything worth reading). Keep long output in the session.
+  phone; one that ends with `[Written on the phone "NAME" …]` was typed there, in the
+  phone's list of sessions. Either way the user stands at that phone, and
+  your answer is read aloud and shown there by itself when your turn ends: begin it with
+  what they need to hear, in a sentence or two. No command is needed for that; use
+  `phonectl say` / `phonectl show` only to tell them something before the turn ends.
 - **A photo**: read the file to see it, then delete it (`rm`) — photos are not kept. Take
   one only when the user asked you to look, or when what they said cannot be done without
   seeing ("is the light on?"). The phone shows a full-screen sign while it is taken.
