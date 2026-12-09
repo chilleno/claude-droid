@@ -7,10 +7,20 @@ import Foundation
 /// EYES_PHOTO. The checks must not open the Mac's camera.
 final class PretendCamera: Camera {
     override func take(_ which: String, _ done: @escaping (Data?, String?) -> Void) {
-        if which == "front" { return done(nil, "This device has no such camera.") }
+        if which == "wide" { return done(nil, "This device has no such camera.") }
         if let file = ProcessInfo.processInfo.environment["EYES_PHOTO"], let data = FileManager.default.contents(atPath: file) { return done(data, nil) }
         DispatchQueue.main.async { done(Pictures.jpeg(), nil) }
     }
+}
+
+/// A view camera that opens no camera: the same drawn picture, five times a second.
+final class PretendViewCamera: ViewCamera {
+    private var timer: Timer?
+    override func start() {
+        guard timer == nil, let drawn = Pictures.jpeg(), let picture = Camera.smaller(drawn, longest: 320) else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.onView(picture) }
+    }
+    override func stop() { timer?.invalidate(); timer = nil }
 }
 
 /// The pretend phone without a window. It prints what the Mac asks of it, one line each,
@@ -21,6 +31,7 @@ final class PretendCamera: Camera {
 ///   pose X Y HEADING TILT
 ///   switch camera|microphone|messages on|off
 ///   touch                           a touch on the screen (stops following)
+///   unwatch                         the Stop button of the sign that the Mac watches
 ///   quit
 /// EYES_PAIR="HOST:PORT CODE" pairs first when it is not paired yet.
 enum Headless {
@@ -29,7 +40,7 @@ enum Headless {
         let store = UserDefaults(suiteName: "local.claude-droid.eyes-headless-\(getpid())") ?? .standard
         // No microphone in the checks: nothing listens.
         store.set(false, forKey: "microphone")
-        let eyes = Eyes(home: home, platform: platform, store: store, camera: PretendCamera())
+        let eyes = Eyes(home: home, platform: platform, store: store, camera: PretendCamera(), viewCamera: PretendViewCamera())
         eyes.setSilent(true)
         eyes.findsPeople = false
         let model = eyes.model
@@ -52,6 +63,7 @@ enum Headless {
             tell("looking", model.looking ? "LOOKING" : "")
             tell("words", model.words.isEmpty ? "" : "WORDS \(model.words)")
             tell("names", model.names.isEmpty ? "" : "NAMES \(model.names.joined(separator: ","))")
+            tell("watched", model.watched ? "WATCHED" : (said["watched"] == nil ? "" : "NOT_WATCHED"))
             tell("following", model.following ? "FOLLOWING" : (said["following"] == nil ? "" : "NOT_FOLLOWING"))
         }
         DispatchQueue.global().async {
@@ -81,6 +93,7 @@ enum Headless {
                         switch words[1] { case "camera": model.cameraOn = on; case "microphone": model.microphoneOn = on; case "messages": model.messagesOn = on; default: break }
                         model.onSwitches()
                         print("SWITCHED \(words[1]) \(words[2])")
+                    case "unwatch": model.onStopWatching(); print("STOPPED_WATCHING")
                     case "touch": if model.following { model.onStopFollowing(); print("TOUCHED") }
                     case "quit": eyes.stop(); exit(0)
                     default: break

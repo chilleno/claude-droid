@@ -18,7 +18,8 @@ open class Camera: NSObject, AVCapturePhotoCaptureDelegate {
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined { AVCaptureDevice.requestAccess(for: .video) { _ in } }
     }
 
-    /// `which`: "back", "wide" (the widest on the back) or "front". Answers a JPEG, or why not.
+    /// `which`: "front" (also when nothing is said: a phone on a stand has its back against
+    /// it), "back" or "wide" (the widest on the back). Answers a JPEG, or why not.
     open func take(_ which: String, _ done: @escaping (Data?, String?) -> Void) {
         AVCaptureDevice.requestAccess(for: .video) { [weak self] allowed in
             guard let self else { return }
@@ -30,10 +31,10 @@ open class Camera: NSObject, AVCapturePhotoCaptureDelegate {
     static func device(_ which: String) -> AVCaptureDevice? {
         #if os(iOS)
         switch which {
-        case "front": return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
+        case "back": return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
         case "wide": return AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back)
             ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
-        default: return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+        default: return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
         }
         #else
         return AVCaptureDevice.default(for: .video)
@@ -51,6 +52,13 @@ open class Camera: NSObject, AVCapturePhotoCaptureDelegate {
         guard session.canAddInput(input), session.canAddOutput(output) else { return done(nil, "The camera could not be opened.") }
         session.addInput(input)
         session.addOutput(output)
+        // Upright however the phone stands, and as it is, not as in a mirror.
+        let level = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+        if let connection = output.connection(with: .video) {
+            let angle = level.videoRotationAngleForHorizonLevelCapture
+            if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
+            if connection.isVideoMirroringSupported { connection.automaticallyAdjustsVideoMirroring = false; connection.isVideoMirrored = false }
+        }
         self.session = session
         self.done = done
         session.startRunning()

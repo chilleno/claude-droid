@@ -48,12 +48,17 @@ pub enum Message {
     Pose { x: f32, y: f32, heading: f32, tilt: f32 },
     /// To the device: start or stop finding the person to follow.
     Follow { on: bool },
-    /// To the device: send, or stop sending, what its camera sees while it follows, for the
-    /// window on the Mac that shows it. The device's screen says so while it does.
+    /// To the device: send, or stop sending, what its camera sees, for the window on the Mac
+    /// that shows it. The device's screen says so while it does. Pictures only ever go this
+    /// way, from a device to the Mac it paired with: there is no message that carries one to
+    /// a device.
     Watch { on: bool },
-    /// From the device, while watched: one small picture (a JPEG, hex) and the box around
-    /// the person it follows (x, y, width, height; 0 to 1, from the top left; empty: nobody).
+    /// From the device, while watched: one small picture (a JPEG, hex) and, while it
+    /// follows, the box around the person (x, y, width, height; 0 to 1, from the top left;
+    /// empty: nobody).
     View { data: String, #[serde(default)] person: Vec<f32> },
+    /// From the device: someone there stopped the watching. The Mac no longer wants it.
+    Unwatch,
     /// To the device: the names it answers to (the same as the Mac's), at the start and
     /// whenever they change.
     Names { names: Vec<String> },
@@ -121,6 +126,7 @@ mod tests {
             Message::Names { names: vec!["claudito".into(), "clato".into()] },
             Message::Watch { on: true },
             Message::View { data: "ffd8".into(), person: vec![0.25, 0.1, 0.5, 0.8] },
+            Message::Unwatch,
         ];
         for message in all { assert_eq!(Message::from_bytes(&message.to_bytes()).unwrap(), message) }
         assert!(Message::from_bytes(b"{\"kind\":\"format_disk\"}").is_err());

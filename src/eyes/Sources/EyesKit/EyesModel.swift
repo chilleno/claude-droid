@@ -65,7 +65,8 @@ public struct ShownText: Equatable {
     /// A photo is being taken: the screen says so.
     public var looking = false
     public var following = false
-    /// The Mac shows what the camera sees while following (its window is open).
+    /// The Mac shows what the camera sees (a window there is open). The screen says so the
+    /// whole time, and a touch here stops it.
     public var watched = false
 
     // The switches on the phone itself: off here wins over anything the Mac asks.
@@ -85,6 +86,7 @@ public struct ShownText: Equatable {
     @ObservationIgnored public var onAnswer: (AskItem, AskReply) -> Void = { _, _ in }
     @ObservationIgnored public var onDismissShown: () -> Void = {}
     @ObservationIgnored public var onStopFollowing: () -> Void = {}
+    @ObservationIgnored public var onStopWatching: () -> Void = {}
 }
 
 // MARK: the phone's own things, different on an iPhone and on a Mac
@@ -113,6 +115,7 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
     let camera: Camera
     public let listening: Listening
     let finder: PersonFinder
+    let viewCamera: ViewCamera
     private let store: UserDefaults
     private let browser = NetServiceBrowser()
     private var services: [NetService] = []
@@ -125,10 +128,11 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
     public var onNotice: () -> Void = {}
 
     /// `home`: the app's own folder. `store`: where the switches are kept.
-    public init(home: String, platform: Platform, store: UserDefaults = .standard, camera: Camera = Camera()) {
+    public init(home: String, platform: Platform, store: UserDefaults = .standard, camera: Camera = Camera(), viewCamera: ViewCamera = ViewCamera()) {
         self.platform = platform
         self.store = store
         self.camera = camera
+        self.viewCamera = viewCamera
         model.name = store.string(forKey: "name") ?? platform.defaultName
         model.cameraOn = store.object(forKey: "camera") as? Bool ?? true
         model.microphoneOn = store.object(forKey: "microphone") as? Bool ?? true
@@ -152,6 +156,17 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         }
         model.onDismissShown = { [unowned self] in model.shown = nil; shownUntil = nil }
         model.onStopFollowing = { [unowned self] in setFollowing(false); tick() }
+        // Stopped here: the Mac is told, so that it asks no more.
+        model.onStopWatching = { [unowned self] in
+            guard model.watched else { return }
+            model.watched = false
+            link.unwatch()
+            applyWatching()
+        }
+        viewCamera.onView = { [weak self] picture in
+            guard let self, self.model.watched, !self.model.following else { return }
+            self.link.view(picture: picture, person: [])
+        }
         listening.onStop = { [weak self] in if self?.model.following == true { self?.model.onStopFollowing() } }
         voice.onSpeaking = { [weak self] on in self?.model.speaking = on; self?.listening.muted = on }
         listening.onHeard = { [weak self] id in self?.link.heard(id: id); self?.model.listening = true; self?.model.words = "" }
@@ -160,7 +175,7 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         finder.onTarget = { [weak self] bearing, distance, sure in self?.link.target(bearing: bearing, distance: distance, sure: sure) }
         finder.onPose = { [weak self] x, y, heading, tilt in self?.link.pose(x: x, y: y, heading: heading, tilt: tilt) }
         finder.onView = { [weak self] picture, person in
-            guard let self, self.model.watched, self.model.following else { return }
+            guard let self, self.model.watched else { return }
             self.link.view(picture: picture, person: person)
         }
     }
@@ -172,7 +187,7 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         tick()
     }
 
-    public func stop() { timer?.invalidate(); link.stop(); listening.stop(); finder.stop() }
+    public func stop() { timer?.invalidate(); link.stop(); listening.stop(); finder.stop(); viewCamera.stop() }
 
     /// Show what would be said without saying it (the checks run without a sound).
     public func setSilent(_ silent: Bool) { voice.silent = silent }
@@ -198,7 +213,7 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         store.set(model.messagesOn, forKey: "messages")
         if !model.messagesOn { model.asks = []; model.shown = nil }
         if !model.cameraOn, model.following { setFollowing(false) }
-        if !model.cameraOn { model.watched = false; finder.watched = false }
+        if !model.cameraOn { model.onStopWatching() }
         applyListening()
         tick()
     }
@@ -211,7 +226,20 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         let can = on && model.cameraOn && platform.front()
         model.following = can
         listening.watchForStop = can
+        // One camera, one user at a time: the view's own camera lets go before the finder
+        // takes it, and takes it back after.
+        if can { applyWatching() }
         if can, findsPeople { finder.start() } else { finder.stop() }
+        if !can { applyWatching() }
+    }
+
+    /// Who sends the pictures while the Mac watches: the person finder while following
+    /// (it has the camera then), the view's own camera otherwise. Nobody while a photo is
+    /// taken, the camera is off, or the app is not in front.
+    private func applyWatching() {
+        let can = model.watched && model.cameraOn && platform.front()
+        finder.watched = can && model.following
+        if can, !model.following, !model.looking { viewCamera.start() } else { viewCamera.stop() }
     }
 
     /// Five times a second: the phone's state to the Mac, and what the Mac sent.
@@ -219,7 +247,7 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         let (battery, charging) = platform.battery()
         let status = DeviceStatus(model: platform.model, battery: battery, charging: charging, front: platform.front(),
                                   camera: model.cameraOn, microphone: model.microphoneOn, messages: model.messagesOn, following: model.following)
-        if status != lastStatus { lastStatus = status; link.setStatus(status: status); applyListening() }
+        if status != lastStatus { lastStatus = status; link.setStatus(status: status); applyListening(); applyWatching() }
         if let until = shownUntil, Date() >= until { model.shown = nil; shownUntil = nil }
         for event in link.events() { take(event) }
         if model.there != link.there() { model.there = link.there(); applyListening() }
@@ -235,8 +263,9 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
             applyListening()
         case .disconnected(let why):
             model.there = false; model.note = why; model.asks = []
-            model.watched = false; finder.watched = false
+            model.watched = false
             if model.following { setFollowing(false) }
+            applyWatching()
             applyListening()
         case .ask(let ask):
             guard model.messagesOn else { return }
@@ -260,9 +289,9 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         case .follow(let on):
             setFollowing(on)
         case .watch(let on):
-            // Only what the camera sees while following is shown, and the screen says so.
+            // The screen says so for as long as it lasts.
             model.watched = on && model.cameraOn
-            finder.watched = model.watched
+            applyWatching()
         case .names(let names):
             model.names = names
             setNames(names)
@@ -274,11 +303,13 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         guard model.cameraOn else { link.done(id: id, problem: "The camera is switched off on the device."); return }
         guard platform.front() else { link.done(id: id, problem: "The device's app is not in front: its camera cannot be used."); return }
         model.looking = true
+        // The photo needs the camera to itself.
+        applyWatching()
         camera.take(which) { [weak self] picture, problem in
             DispatchQueue.main.async {
                 guard let self else { return }
                 // The sign stays a moment longer than the photo takes: long enough to be seen.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.model.looking = false }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.model.looking = false; self.applyWatching() }
                 if let picture { self.link.photo(id: id, picture: picture) }
                 else { self.link.done(id: id, problem: problem ?? "The photo could not be taken.") }
             }

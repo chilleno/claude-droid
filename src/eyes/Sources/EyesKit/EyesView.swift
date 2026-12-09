@@ -31,6 +31,8 @@ public struct EyesView: View {
                     .accessibilityLabel(Text("Stop following")).accessibilityAddTraits(.isButton)
             }
         }
+        // Watched without following: a bar that stays above whatever else is shown.
+        .safeAreaInset(edge: .top, spacing: 0) { if model.watched, !model.following, model.mac != nil { WatchedBar(mac: model.mac ?? "your Mac", stop: model.onStopWatching) } }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $model.settingsOpen) { DeviceSettings(model: model) }
@@ -121,6 +123,29 @@ struct LookingSign: View {
             .multilineTextAlignment(.center).padding(30)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The sign that the Mac shows what the camera sees. It stays for as long as that lasts,
+/// above everything else, and stops it with one touch.
+struct WatchedBar: View {
+    let mac: String
+    let stop: () -> Void
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "video.fill").font(.title2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("The camera is shown on \(mac)").font(.headline)
+                Text("Only there, and it is not kept.").font(.subheadline)
+            }
+            Spacer(minLength: 8)
+            Button("Stop", action: stop).font(.headline).padding(.horizontal, 18).padding(.vertical, 10)
+                .background(Color.black.opacity(0.35), in: Capsule()).buttonStyle(.plain)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(Look.accent)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -229,7 +254,7 @@ struct PairView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Droid Eyes").font(.largeTitle.weight(.bold))
-                Text("A screen, a voice, ears and eyes for Claude on your Mac. On the Mac, in Droid Ears: Settings › Notifications › Other computers › Show a code.")
+                Text("A screen, a voice, ears and eyes for Claude on your Mac. On the Mac, in Droid Ears: Settings › Devices › Show a code.")
                     .foregroundStyle(Look.quiet)
                 ForEach(model.found) { mac in
                     Button { model.chosen = mac.id } label: {

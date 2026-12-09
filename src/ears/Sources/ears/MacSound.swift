@@ -11,7 +11,7 @@ struct SoundOutput: Identifiable, Equatable {
 }
 
 /// The sound this Mac makes for a reaction: which set of sounds, how loud, through which
-/// output. All three are chosen in Settings > Notifications.
+/// output. All three are chosen in Settings › Notices.
 /// - `mac_sound_set`: beeps (the app's own droid-like ones, the default), system (the Mac's
 ///   alert sounds), files (the user's own, from the sounds folder)
 /// - `mac_volume`: 0 to 100

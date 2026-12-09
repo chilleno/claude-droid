@@ -62,6 +62,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         _ = add(menu, "Voice history…", #selector(openHistory))
         _ = add(menu, "Copy last transcription", #selector(copyLast))
         _ = add(menu, "Claude sessions…", #selector(openSessions))
+        if appMode { _ = add(menu, "My devices…", #selector(openDevices)) }
         if appMode {
             menu.addItem(.separator())
             _ = add(menu, "", nil, id: "droid")
@@ -70,7 +71,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             _ = add(menu, "", #selector(toggleDroid), id: "droidToggle")
         }
         menu.addItem(.separator())
-        _ = add(menu, "Notifications…", #selector(openNotifications))
+        _ = add(menu, "Notices…", #selector(openNotifications))
         _ = add(menu, "Settings…", #selector(openSettings))
         if appMode {
             _ = add(menu, "Setup…", #selector(openSetup))
@@ -124,8 +125,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc func openHistory() { window.show() }
     @objc func openSessions() { ears.sessionsWindow.show() }
     @objc func openDroidView() { ears.droidViewWindow.show() }
+    @objc func openDevices() { ears.devicesWindow.show() }
     @objc func openSettings() { ears.openSettings() }
-    @objc func openNotifications() { ears.openSettings(tab: 4) }
+    @objc func openNotifications() { ears.openSettings(tab: SettingsTab.notices) }
     @objc func openSetup() { ears.openSetup(step: 0) }
     @objc func openModels() { ears.openSetup(step: 3) }
     @objc func openControls() { ears.droid.openControls() }

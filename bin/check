@@ -216,6 +216,16 @@ if [ -f "$phone" ]; then
   if [ -z "$found" ]; then pass "X1 the phone app carries nothing of the droid"
   else due "X1 the phone app:${found#;} (step 9)"; fi
 else skip "X1 no phone app built to look at"; fi
+# X2: the live view goes one way. A phone sends pictures to the Mac it paired with; it has
+# nothing that takes one in or shows one, and no command line asks for it (the app's button
+# only). Droid Link, which other computers run, holds nothing of phones at all.
+found=""
+grep -q "Event::View\|Message::View *{[^}]*} *=>" "$ROOT/core/phone-link/src/device.rs" && found="$found; the phone's link takes pictures in"
+grep -rq "deviceView(\|DeviceView\|deviceWatch(" "$ROOT/src/eyes/Sources/EyesKit" && found="$found; the phone app can ask for or show a view"
+grep -q "watch" "$ROOT/core/r2/src/device.rs" "$ROOT/bin/phonectl" && found="$found; a command line can ask for the live view"
+grep -rq "phone-kit\|phone_link\|phone-link" "$ROOT/core/link-app/Cargo.toml" "$ROOT/core/forward-kit/Cargo.toml" && found="$found; Droid Link holds the phones' code"
+if [ -z "$found" ]; then pass "X2 a phone's camera goes one way: to its Mac, asked for only by the app's button"
+else fail "X2${found#;}"; fi
 # A1: nobody said they have a droid (a fresh data folder): a Claude session that starts
 # asks for no droid server. Only the decision is asked for; nothing is started.
 fresh="$(mktemp -d -t droid-a1)"

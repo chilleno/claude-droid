@@ -12,7 +12,7 @@ pub fn device(args: &[String]) {
     let argument = |index: usize| args.get(index).map(String::as_str).unwrap_or("");
     let which = |index: usize| match argument(index) { "-" => "", other => other };
     let usage = || {
-        println!("usage: phonectl list\n       phonectl show WHICH TEXT [--title TITLE] [--seconds N]\n       phonectl say WHICH TEXT\n       phonectl look WHICH [back|wide|front]\n       phonectl place WHICH PLACE\n       phonectl follow WHICH [stop]");
+        println!("usage: phonectl list\n       phonectl show WHICH TEXT [--title TITLE] [--seconds N]\n       phonectl say WHICH TEXT\n       phonectl look WHICH [front|back|wide]\n       phonectl place WHICH PLACE\n       phonectl follow WHICH [stop]");
         std::process::exit(64);
     };
     let home = home();
@@ -55,7 +55,7 @@ pub fn device(args: &[String]) {
             }
         }
         "look" => {
-            let camera = match argument(2) { "" => "back", "back" | "wide" | "front" => argument(2), _ => { usage(); "" } };
+            let camera = match argument(2) { "" => "front", "back" | "wide" | "front" => argument(2), _ => { usage(); "" } };
             match devices::look(&home, which(1), camera, std::time::Duration::from_secs(15)) {
                 // The picture is for the one who asked: read it, then remove it.
                 Ok(file) => println!("PHOTO: {}\nRead that file to see it, then delete it: photos are not kept.", file.display()),

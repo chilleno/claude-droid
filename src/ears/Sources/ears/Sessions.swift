@@ -220,7 +220,7 @@ struct SessionsView: View {
             }
             Section("On other computers") {
                 if model.groups.isEmpty {
-                    Text("None. A Mac running Droid Link and paired with this one (Settings › Notifications) shows its sessions here.")
+                    Text("None. A Mac running Droid Link and paired with this one (Settings › Devices) shows its sessions here.")
                         .font(Theme.note).foregroundStyle(.secondary)
                 }
                 ForEach(model.groups, id: \.computer) { group in

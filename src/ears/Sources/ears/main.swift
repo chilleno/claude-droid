@@ -160,7 +160,7 @@ func askAboutTheDroid(_ ears: Ears) {
     guard file.get(key: "droid") == nil else { return }
     _ = file.set(key: "droid", value: "off")
     print("DROID: never said whether there is a droid: none until switched on (Settings > Droid)")
-    ears.openSettings(tab: 2)
+    ears.openSettings(tab: SettingsTab.droid)
 }
 
 // MARK: main

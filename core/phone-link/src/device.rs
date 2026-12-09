@@ -126,6 +126,9 @@ impl Link {
         if picture.len() <= PIECE { self.send(Message::View { data: hex(picture), person: person.to_vec() }) }
     }
 
+    /// Someone here stopped the watching: the Mac is told, and asks no more.
+    pub fn unwatch(&self) { self.send(Message::Unwatch) }
+
     /// While following: where the person is.
     pub fn target(&self, bearing: f32, distance: f32, sure: f32) { self.send(Message::Target { bearing, distance, sure }) }
     /// On the droid: where the device is and how far it leans.
@@ -443,6 +446,12 @@ mod tests {
         devices::watch(&mac, &key, false);
         wait("the phone told to stop", || got.lock().unwrap().iter().any(|e| *e == Event::Watch { on: false }).then_some(()));
         assert_eq!(devices::view(&key, Duration::from_secs(5)), None, "no longer wanted: gone from memory");
+        // Stopped on the phone itself: the Mac wants it no more, and tells the phone so.
+        devices::watch(&mac, &key, true);
+        wait("asked again", || (got.lock().unwrap().iter().filter(|e| **e == Event::Watch { on: true }).count() == 2).then_some(()));
+        link.unwatch();
+        wait("the Mac lets go", || (!devices::watched(&mac, &key)).then_some(()));
+        wait("and says so", || (got.lock().unwrap().iter().filter(|e| **e == Event::Watch { on: false }).count() == 2).then_some(()));
 
         // Following ended on the phone itself: the Mac no longer wants it.
         devices::follow_want(&mac, &devices::list(&mac, now())[0].key, true);

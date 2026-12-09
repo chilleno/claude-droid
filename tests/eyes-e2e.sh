@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=18
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=21
 T="$(mktemp -d -t eyes-e2e)"
 failed=0
 RPID=0; EPID=0
@@ -50,12 +50,12 @@ until_line "^SHOWN Done: The tests pass." "$T/phone.out" 20 || { echo "FAIL: the
 check "words are said" "$(mac device say 'kitchen phone' 'The tests pass.')" "SAID: Kitchen phone"
 until_line "^SPEAKING" "$T/phone.out" 20 || { echo "FAIL: the phone did not speak"; failed=1; }
 check "a place is kept" "$(mac device place 'Kitchen phone' kitchen)" "now stands: kitchen"
-OUT="$(mac device look kitchen wide)"
+OUT="$(mac device look kitchen back)"
 check "a photo comes back" "$OUT" "PHOTO: "
 PHOTO="$(echo "$OUT" | awk '/^PHOTO/{print $2}')"
 check "the photo is a picture" "$(file -b "$PHOTO" 2>&1)" "JPEG image data"
 until_line "^LOOKING" "$T/phone.out" 20 || { echo "FAIL: the phone did not say it was looking"; failed=1; }
-check "a camera it has not is said in its words" "$(mac device look - front)" "This device has no such camera."
+check "a camera it has not is said in its words" "$(mac device look - wide)" "This device has no such camera."
 
 # A permission waiting on the Mac: shown on the phone, allowed there.
 NOW="$(python3 -c 'import time; print(time.time() - 1)')"
@@ -82,12 +82,24 @@ if [ -n "$EARS" ] && [ -f "$RECORDING" ]; then
   until_line "^SENT_SOUND" "$T/phone.out" 30 || { echo "FAIL: the phone did not send the sound"; failed=1; }
   check "the Mac understands what the phone heard" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null | grep '^HEARD')" "HEARD Kitchen phone: $WORDS"
   until_line "^WORDS $WORDS" "$T/phone.out" 30 || { echo "FAIL: the words did not show on the phone"; failed=1; }
-  steps=21
+  steps=24
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
 # instead of pretending.
 check "following is refused without the app and a droid" "$(mac device follow -)" "Droid Ears did not take it up"
+
+# The live view: wanted on the Mac (what the Watch button does), the phone says it is
+# watched; stopped on the phone, the Mac wants it no more and the sign goes.
+DEVICE="$(find "$T/mac" -type d -path '*/devices/*' | head -1)"
+check "the phone has its folder on the Mac" "$DEVICE" "/devices/"
+: > "$DEVICE/watch.want"
+until_line "^WATCHED" "$T/phone.out" 40 || { echo "FAIL: the phone was not told it is watched"; failed=1; }
+echo "unwatch" >&3
+for i in $(seq 1 50); do [ -e "$DEVICE/watch.want" ] || break; sleep 0.1; done
+check "stopped on the phone, the Mac wants its camera no more" "$([ -e "$DEVICE/watch.want" ] && echo still || echo gone)" "gone"
+until_line "^NOT_WATCHED" "$T/phone.out" 30 || { echo "FAIL: the sign stayed on the phone"; failed=1; }
+check "nobody but the app's button can ask for it" "$(mac device watch - 2>&1)" "usage"
 
 # The switch on the phone wins.
 echo "switch camera off" >&3
@@ -101,5 +113,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 21 ] && echo ' and is heard') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 24 ] && echo ' and is heard') ($steps steps over a real connection)"
 exit "$failed"

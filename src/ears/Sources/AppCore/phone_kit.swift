@@ -710,6 +710,11 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
     func unpair()  -> Bool
     
     /**
+     * Someone at the device stopped the watching.
+     */
+    func unwatch() 
+    
+    /**
      * While watched: a small JPEG of what the camera sees, and the box around the person.
      */
     func view(picture: Data, person: [Float]) 
@@ -979,6 +984,17 @@ open func unpair() -> Bool  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Someone at the device stopped the watching.
+     */
+open func unwatch()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_unwatch(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -1388,7 +1404,7 @@ public func FfiConverterTypeDeviceStatus_lift(_ buf: RustBuffer) throws -> Devic
 
 
 /**
- * One picture of what a device's camera sees while it follows, for the window on the Mac.
+ * One picture of what a device's camera sees, for the window on the Mac.
  */
 public struct DeviceView: Equatable, Hashable {
     /**
@@ -1396,8 +1412,8 @@ public struct DeviceView: Equatable, Hashable {
      */
     public var picture: Data
     /**
-     * The box around the person followed: x, y, width, height (0 to 1, from the top left);
-     * empty when nobody is seen.
+     * While it follows, the box around the person: x, y, width, height (0 to 1, from the
+     * top left); empty when nobody is seen or it does not follow.
      */
     public var person: [Float]
 
@@ -1408,8 +1424,8 @@ public struct DeviceView: Equatable, Hashable {
          * A small JPEG.
          */picture: Data, 
         /**
-         * The box around the person followed: x, y, width, height (0 to 1, from the top left);
-         * empty when nobody is seen.
+         * While it follows, the box around the person: x, y, width, height (0 to 1, from the
+         * top left); empty when nobody is seen or it does not follow.
          */person: [Float]) {
         self.picture = picture
         self.person = person
@@ -1889,8 +1905,8 @@ public func deviceView(key: String) -> DeviceView?  {
 })
 }
 /**
- * Ask a device to send what its camera sees while it follows (the window is open), or to
- * stop (it was closed).
+ * Ask a device to send what its camera sees (a window that shows it is open), or to stop
+ * (it was closed).
  */
 public func deviceWatch(key: String, on: Bool)  {try! rustCall() {
         uniffiCallStatus in
@@ -1899,6 +1915,18 @@ public func deviceWatch(key: String, on: Bool)  {try! rustCall() {
         FfiConverterBool.lower(on),uniffiCallStatus
     )
 }
+}
+/**
+ * Whether this Mac still wants a device's camera: no longer after it was stopped on the
+ * device itself.
+ */
+public func deviceWatched(key: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_func_device_watched(
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
 }
 /**
  * Show on a device what the Mac understood, while the user speaks to it.
@@ -1984,7 +2012,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_phone_kit_checksum_func_device_view() != 41567) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_phone_kit_checksum_func_device_watch() != 17143) {
+    if (uniffi_phone_kit_checksum_func_device_watch() != 5381) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_func_device_watched() != 42) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_func_device_words() != 9978) {
@@ -2048,6 +2079,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_unpair() != 52077) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_unwatch() != 14021) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_view() != 61817) {

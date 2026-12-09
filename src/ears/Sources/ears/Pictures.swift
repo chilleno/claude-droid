@@ -227,7 +227,7 @@ private struct NotchOnScreen: View {
         draw(DroidView(controls: controls, words: words), width: 860, height: 600, dark: true)
     }
     func setup(_ model: SetupModel) -> NSBitmapImageRep? { draw(SetupView(model: model), width: 560, height: 480, dark: false) }
-    func settings(_ tab: Int, height: CGFloat? = nil, receiving: Bool = false) -> NSBitmapImageRep? {
+    func settings(_ tab: Int, height: CGFloat? = nil, receiving: Bool = false, more: String? = nil, droid: Bool = false) -> NSBitmapImageRep? {
         let model = SettingsModel()
         model.tab = tab
         model.version = "1.0.0"; model.feed = "https://example.org/droid-ears/latest.txt"
@@ -262,7 +262,11 @@ private struct NotchOnScreen: View {
         model.rules = [RuleRow(id: 0, wrong: "clod", right: "Claude"), RuleRow(id: 1, wrong: "r two", right: "R2"),
                        RuleRow(id: 2, wrong: "droid depot", right: "Droid Depot")]
         model.rulesNote = "3 in use"
-        return draw(SettingsView(model: model), width: 620, height: Int(height ?? (tab == 1 ? 700 : 560)), dark: false)
+        if let more { model.more = [more] }
+        if droid { model.on["droid"] = true }
+        // The droid page is drawn a little wider: at 620 the bytes of its picture happened
+        // to spell something bin/guard takes for an e-mail address.
+        return draw(SettingsView(model: model), width: droid ? 640 : 620, height: Int(height ?? 560), dark: false)
     }
     func history(_ search: String, empty: Bool = false) -> NSBitmapImageRep? {
         let model = HistoryModel(history: empty ? HistoryFile.open(path: nil) : exampleHistory())
@@ -289,9 +293,37 @@ private struct NotchOnScreen: View {
                 return true
             }
         } else {
-            model.note = "The camera is shown while the droid follows.\nPress “Follow me”, or say it to Claude."
+            model.note = "Waiting for the picture…"
         }
         return draw(DroidViewView(model: model), width: 420, height: 640, dark: false)
+    }
+
+    /// My devices: nothing picked, one picked and live (a drawn picture stands in for the
+    /// camera's), one whose camera is off on the phone, and no phone at all.
+    func devices(_ picked: String?, empty: Bool = false, seeing: Bool = true) -> NSBitmapImageRep? {
+        let model = DevicesModel()
+        let all = DeviceStatus(model: "iPhone", battery: 0.82, charging: true, front: true, camera: true, microphone: true, messages: true, following: false)
+        var dark = all; dark.front = false; dark.camera = false; dark.battery = 0.41; dark.charging = false
+        if !empty {
+            model.devices = [
+                DeviceItem(key: "a", fingerprint: "51c2-0d9e", name: "Kitchen phone", place: "kitchen", here: true, status: all, asks: true, notices: true, look: true, listen: true),
+                DeviceItem(key: "b", fingerprint: "9e07-44aa", name: "Old iPhone", place: "droid", here: true, status: dark, asks: false, notices: true, look: true, listen: false),
+                DeviceItem(key: "c", fingerprint: "c310-7b2f", name: "Desk phone", place: "", here: false, status: all, asks: true, notices: true, look: false, listen: true)]
+        }
+        model.picked = picked
+        if picked == "51c2-0d9e", seeing {
+            model.seeing = true
+            model.picture = NSImage(size: NSSize(width: 240, height: 320), flipped: false) { area in
+                NSGradient(starting: NSColor(white: 0.6, alpha: 1), ending: NSColor(white: 0.3, alpha: 1))?.draw(in: area, angle: 90)
+                NSColor(white: 0.2, alpha: 1).setFill()
+                NSRect(x: 0, y: 0, width: 240, height: 90).fill()
+                NSColor(white: 0.75, alpha: 1).setFill()
+                NSRect(x: 30, y: 90, width: 70, height: 110).fill()
+                NSBezierPath(ovalIn: NSRect(x: 150, y: 96, width: 44, height: 44)).fill()
+                return true
+            }
+        }
+        return draw(DevicesView(model: model), width: 760, height: 620, dark: false)
     }
 
     func sessions(_ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
@@ -381,8 +413,8 @@ private struct NotchOnScreen: View {
             $0.showKeyAndName = true; $0.keyIndex = 1; $0.name = "claudito"; $0.wake = true
         }) }),
         ("setup-6-claude-code", { setup(exampleSetup {
-            $0.counter = "STEP 6 OF 7"; $0.heading = "Claude Code and a droid — optional"
-            $0.body = "Dictation is ready without this step. It is for people who use Claude Code and have a Droid Depot droid: the droid then tells you when Claude finishes or needs you, and Claude can drive it and play its sounds.\n\nThe button adds the claude-droid plugin to Claude Code. It comes from inside this app; nothing is downloaded."
+            $0.counter = "STEP 6 OF 7"; $0.heading = "Claude Code — optional"
+            $0.body = "Dictation is ready without this step. It is for people who use Claude Code: its questions and permissions then show at the top of the screen, and a sound tells you when Claude finishes or needs you.\n\nThe button adds this app's plugin to Claude Code. It comes from inside this app; nothing is downloaded. Nothing of a droid is added unless you say you have one (Settings › Droid)."
             $0.status = "Claude Code is here; the plugin is not in it yet."; $0.action = "Add the plugin to Claude Code"; $0.nextTitle = "Skip"
         }) }),
         ("setup-7-try", { setup(exampleSetup {
@@ -390,12 +422,16 @@ private struct NotchOnScreen: View {
             $0.body = "Hold Right Command ⌘, say a sentence, and let go.\n\nHere the words land in the box below. After setup they are pasted wherever your cursor is."
             $0.action = "Start / stop recording"; $0.heard = "Hello, hello, it's working."; $0.nextTitle = "Finish"
         }) }),
-        ("settings-general", { settings(0, height: 860) }),
-        ("settings-dictation", { settings(1) }),
-        ("settings-droid", { settings(2) }),
-        ("settings-notifications", { settings(4, height: 900) }),
-        ("settings-other-computers", { settings(4, height: 1900, receiving: true) }),
-        ("settings-replacements", { settings(3) }),
+        ("settings-talking", { settings(SettingsTab.talking, height: 640) }),
+        ("settings-talking-more", { settings(SettingsTab.talking, height: 860, more: "talking") }),
+        ("settings-claude", { settings(SettingsTab.claude) }),
+        ("settings-claude-more", { settings(SettingsTab.claude, height: 900, more: "claude") }),
+        ("settings-notices", { settings(SettingsTab.notices, height: 700) }),
+        ("settings-devices", { settings(SettingsTab.devices, height: 640, receiving: true) }),
+        ("settings-devices-off", { settings(SettingsTab.devices) }),
+        ("settings-droid", { settings(SettingsTab.droid, droid: true) }),
+        ("settings-droid-none", { settings(SettingsTab.droid) }),
+        ("settings-app", { settings(SettingsTab.app) }),
         ("history", { history("") }),
         ("history-search", { history("droid") }),
         ("history-nothing-found", { history("zebra") }),
@@ -408,6 +444,11 @@ private struct NotchOnScreen: View {
         ("sessions-no-prompts", { sessions { $0.prompts = [] } }),
         ("droid-view", { droidView(following: true) }),
         ("droid-view-idle", { droidView(following: false) }),
+        ("devices", { devices(nil) }),
+        ("devices-picked", { devices("51c2-0d9e", seeing: false) }),
+        ("devices-live", { devices("51c2-0d9e") }),
+        ("devices-camera-off", { devices("9e07-44aa") }),
+        ("devices-none", { devices(nil, empty: true) }),
         ("sessions-prompt-edit", {
             let model = SessionsModel()
             model.editing = PromptDraft(was: "Run the tests", name: "Run the tests", text: examplePrompts[0].text)

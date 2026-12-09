@@ -334,8 +334,8 @@ pub fn view(key: &str, fresh: Duration) -> Option<View> {
     live().lock().unwrap().get(key).and_then(|l| l.view.clone()).filter(|(_, at)| at.elapsed() <= fresh).map(|(v, _)| v)
 }
 
-/// Whether the Mac wants to see what a device's camera sees while it follows (its window is
-/// open), and saying so.
+/// Whether the Mac wants to see what a device's camera sees (a window that shows it is
+/// open), and saying so. Stopped on the device itself, it is no longer wanted.
 pub fn watched(home: &Path, key: &str) -> bool { folder(home, key).join("watch.want").exists() }
 pub fn watch(home: &Path, key: &str, on: bool) {
     let file = folder(home, key).join("watch.want");
@@ -444,6 +444,7 @@ impl Part for LiveView {
         Ok(())
     }
     fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        if *message == Message::Unwatch { watch(with.home, with.key, false); return Ok(true) }
         let Message::View { data, person } = message else { return Ok(false) };
         if self.told {
             if let Some(picture) = unhex(data).filter(|p| !p.is_empty()) {

@@ -343,6 +343,11 @@ int8_t uniffi_phone_kit_fn_method_devicelink_there(uint64_t ptr, RustCallStatus 
 int8_t uniffi_phone_kit_fn_method_devicelink_unpair(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_UNWATCH
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_UNWATCH
+void uniffi_phone_kit_fn_method_devicelink_unwatch(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_VIEW
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_VIEW
 void uniffi_phone_kit_fn_method_devicelink_view(uint64_t ptr, RustBuffer picture, RustBuffer person, RustCallStatus *_Nonnull out_status
@@ -386,6 +391,11 @@ RustBuffer uniffi_phone_kit_fn_func_device_view(RustBuffer key, RustCallStatus *
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_WATCH
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_WATCH
 void uniffi_phone_kit_fn_func_device_watch(RustBuffer key, int8_t on, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_WATCHED
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_WATCHED
+int8_t uniffi_phone_kit_fn_func_device_watched(RustBuffer key, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_WORDS
@@ -717,6 +727,12 @@ uint16_t uniffi_phone_kit_checksum_func_device_watch(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_WATCHED
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_WATCHED
+uint16_t uniffi_phone_kit_checksum_func_device_watched(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_WORDS
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_WORDS
 uint16_t uniffi_phone_kit_checksum_func_device_words(void
@@ -840,6 +856,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_there(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_UNPAIR
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_UNPAIR
 uint16_t uniffi_phone_kit_checksum_method_devicelink_unpair(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_UNWATCH
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_UNWATCH
+uint16_t uniffi_phone_kit_checksum_method_devicelink_unwatch(void
     
 );
 #endif

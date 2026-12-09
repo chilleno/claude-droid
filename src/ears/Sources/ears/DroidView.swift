@@ -5,9 +5,9 @@ import SwiftUI
 
 // MARK: what the droid sees
 //
-// While the droid follows, the phone on it can show this Mac what its camera sees: a small
-// picture five times a second, with a box around the person it follows. Only while this
-// window is open, only while following, and the phone's screen says so. The pictures are
+// The phone on the droid shows this Mac what its camera sees: a small picture five times a
+// second, and while the droid follows, a box around the person. Only while this window is
+// open, and the phone's screen says so. (Any other phone: PhoneView.swift.) The pictures are
 // shown and forgotten: nothing is written anywhere.
 
 @Observable final class DroidViewModel {
@@ -123,13 +123,12 @@ final class DroidViewWindow: NSObject, NSWindowDelegate {
             if let device {
                 deviceWatch(key: device.key, on: true)
                 model.state = deviceFollowState(key: device.key)
-                model.note = !device.look ? "Photos from \(device.name) are switched off on this Mac (Settings › Notifications › Phones)."
+                model.note = !device.look ? "The camera of \(device.name) is switched off for this Mac (My devices)."
                     : !device.status.camera ? "The camera is switched off on \(device.name)."
-                    : model.state == "following" ? "Waiting for the picture…"
-                    : "The camera is shown while the droid follows.\nPress “Follow me”, or say it to Claude."
+                    : "Waiting for the picture…"
             } else {
                 model.state = ""
-                model.note = "No phone with Droid Eyes is there.\nWith several, give the one on the droid the place “droid” (Settings › Notifications › Phones)."
+                model.note = "No phone with Droid Eyes is there.\nWith several, give the one on the droid the place “droid” (My devices)."
             }
         }
         guard !key.isEmpty, let view = deviceView(key: key) else {

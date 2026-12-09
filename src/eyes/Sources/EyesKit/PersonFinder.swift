@@ -18,8 +18,8 @@ public final class PersonFinder: NSObject, AVCaptureVideoDataOutputSampleBufferD
     /// x, y (metres from where it started), heading and tilt (degrees).
     var onPose: (Float, Float, Float, Float) -> Void = { _, _, _, _ in }
 
-    /// While the Mac's window is open: a small picture of what is seen, five times a
-    /// second, with the box around the person followed (from the top left, 0 to 1).
+    /// While the Mac watches and this follows: a small picture of what is seen, five times
+    /// a second, with the box around the person followed (from the top left, 0 to 1).
     var onView: (Data, [Float]) -> Void = { _, _ in }
     var watched = false
     private var lastView = Date.distantPast
@@ -104,7 +104,7 @@ public final class PersonFinder: NSObject, AVCaptureVideoDataOutputSampleBufferD
             lastView = Date()
             // Vision counts from the bottom left; a picture is drawn from the top left.
             let person: [Float] = found.map { [Float($0.minX), Float(1 - $0.maxY), Float($0.width), Float($0.height)] } ?? []
-            if let small = small(picture, orientation: orientation) { DispatchQueue.main.async { self.onView(small, person) } }
+            if let small = SmallPicture.jpeg(picture, orientation: orientation, with: drawing) { DispatchQueue.main.async { self.onView(small, person) } }
         }
         guard let chosen = found,
               let sure = people.first(where: { $0.boundingBox == chosen })?.confidence else {
@@ -114,20 +114,6 @@ public final class PersonFinder: NSObject, AVCaptureVideoDataOutputSampleBufferD
         lastCentre = chosen.midX
         let (bearing, distance) = PersonFinder.target(box: chosen, across: across, upward: upward)
         DispatchQueue.main.async { self.onTarget(bearing, distance, sure) }
-    }
-
-    /// The picture upright, 320 points on its long side, as a JPEG small enough for one
-    /// message (about 10 to 20 kB).
-    private func small(_ picture: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> Data? {
-        let upright = CIImage(cvPixelBuffer: picture).oriented(orientation)
-        let scale = 320 / max(upright.extent.width, upright.extent.height)
-        let shrunk = upright.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
-        for amount in [0.5, 0.3, 0.15] {
-            if let data = drawing.jpegRepresentation(of: shrunk, colorSpace: space, options: [quality: amount]), data.count <= 24_000 { return data }
-        }
-        return nil
     }
 
     // MARK: a Mac's camera (the pretend phone): no ARKit, so no position

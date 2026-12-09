@@ -34,6 +34,7 @@ final class Ears {
     var historyWindow: HistoryWindow?
     lazy var sessionsWindow = SessionsWindow(ears: self)
     lazy var droidViewWindow = DroidViewWindow()
+    lazy var devicesWindow = DevicesWindow(pair: { [unowned self] in openSettings(tab: SettingsTab.devices) })
     /// The first-run setup window, and what it needs from the ears while it is open.
     var setup: SetupWindow?
     var settingsWindow: SettingsWindow?

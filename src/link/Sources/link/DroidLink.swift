@@ -87,7 +87,7 @@ struct LinkView: View {
 
             Section {
                 if model.found.isEmpty {
-                    Text("Looking for Macs with Droid Ears on this network… On the Mac you answer on, switch on Settings › Notifications › Receive from other computers.")
+                    Text("Looking for Macs with Droid Ears on this network… On the Mac you answer on, switch on Settings › Devices › Let other computers and phones connect.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Picker("Mac", selection: $model.chosen) {
@@ -108,7 +108,7 @@ struct LinkView: View {
                     }
                 }
             } header: { Text("Pair with your Mac") } footer: {
-                Text("On that Mac: Settings › Notifications › Other computers › Show a code. Pairing happens once; afterwards everything between the two is encrypted and nothing from an unpaired computer is taken. This computer is \(model.myName) (key \(model.fingerprint)).")
+                Text("On that Mac: Settings › Devices › Show a code. Pairing happens once; afterwards everything between the two is encrypted and nothing from an unpaired computer is taken. This computer is \(model.myName) (key \(model.fingerprint)).")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
 

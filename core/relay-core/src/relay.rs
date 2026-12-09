@@ -1,5 +1,5 @@
 //! Permissions in two places at once. A Claude Code session started with this plugin's
-//! channel (`--dangerously-load-development-channels plugin:claude-droid@claude-droid`)
+//! channel (`--dangerously-load-development-channels plugin:claude-relay@claude-relay`)
 //! shows its own permission dialog in the terminal and hands the same request to the
 //! channel, `r2 channel`; the channel puts it at the notch like any other ask. Whichever is
 //! answered first counts: an answer at the notch goes back through the channel, and Claude
@@ -30,7 +30,9 @@ fn folder(dir: &Path) -> PathBuf { dir.join("relay") }
 /// Is this command line a Claude Code started with this plugin's channel?
 pub fn channel_wanted(args: &str) -> bool {
     let flag = args.contains("--dangerously-load-development-channels") || args.contains("--channels");
-    flag && args.contains("plugin:claude-droid@")
+    // The relay's plugin carries the channel; before 0.15 the one plugin under the droid's
+    // name did, and a session started then still runs with that.
+    flag && (args.contains("plugin:claude-relay@") || args.contains("plugin:claude-droid@"))
 }
 
 /// Is this command line Claude Code itself? The program is `claude` (the native one, also
@@ -178,6 +180,8 @@ mod tests {
         assert!(channel_wanted("/opt/bin/claude --channels plugin:claude-droid@claude-droid --model opus"));
         assert!(!channel_wanted("claude --dangerously-load-development-channels plugin:telegram@other"));
         assert!(!channel_wanted("claude plugin:claude-droid@claude-droid"));
+        assert!(channel_wanted("claude --dangerously-load-development-channels plugin:claude-relay@claude-relay"));
+        assert!(!channel_wanted("claude --channels plugin:something-else@claude-relay"));
         assert!(is_claude("/opt/tools/bin/claude --resume"));
         assert!(is_claude("node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js"));
         assert!(is_claude("/Applications/Some App/Support/claude-code/2.1.330/x/claude.app/Contents/MacOS/claude --output-format stream-json"));

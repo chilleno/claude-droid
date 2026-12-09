@@ -169,20 +169,25 @@ pub enum DeviceEvent {
     Watch { on: bool },
 }
 
-/// One picture of what a device's camera sees while it follows, for the window on the Mac.
+/// One picture of what a device's camera sees, for the window on the Mac.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct DeviceView {
     /// A small JPEG.
     pub picture: Vec<u8>,
-    /// The box around the person followed: x, y, width, height (0 to 1, from the top left);
-    /// empty when nobody is seen.
+    /// While it follows, the box around the person: x, y, width, height (0 to 1, from the
+    /// top left); empty when nobody is seen or it does not follow.
     pub person: Vec<f32>,
 }
 
-/// Ask a device to send what its camera sees while it follows (the window is open), or to
-/// stop (it was closed).
+/// Ask a device to send what its camera sees (a window that shows it is open), or to stop
+/// (it was closed).
 #[uniffi::export]
 pub fn device_watch(key: String, on: bool) { phone_link::devices::watch(&remote_home(), &key, on) }
+
+/// Whether this Mac still wants a device's camera: no longer after it was stopped on the
+/// device itself.
+#[uniffi::export]
+pub fn device_watched(key: String) -> bool { phone_link::devices::watched(&remote_home(), &key) }
 
 /// The last picture of a device's live view, when it is fresh (two seconds).
 #[uniffi::export]
@@ -282,6 +287,8 @@ impl DeviceLink {
     pub fn heard_end(&self, id: String) { self.link.heard_end(&id) }
     /// While watched: a small JPEG of what the camera sees, and the box around the person.
     pub fn view(&self, picture: Vec<u8>, person: Vec<f32>) { self.link.view(&picture, &person) }
+    /// Someone at the device stopped the watching.
+    pub fn unwatch(&self) { self.link.unwatch() }
     pub fn target(&self, bearing: f32, distance: f32, sure: f32) { self.link.target(bearing, distance, sure) }
     pub fn pose(&self, x: f32, y: f32, heading: f32, tilt: f32) { self.link.pose(x, y, heading, tilt) }
     pub fn stop(&self) { self.link.stop() }

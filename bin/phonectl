@@ -16,7 +16,7 @@ phonectl — phones as a screen, a voice, ears and eyes
   phonectl list                                      the phones paired as devices, and which are there
   phonectl show WHICH TEXT [--title T] [--seconds N] show text on one (WHICH: name, place, or - for the only one)
   phonectl say WHICH TEXT                            have one say it aloud
-  phonectl look WHICH [back|wide|front]              take one photo with it; prints the picture's file
+  phonectl look WHICH [front|back|wide]              take one photo with it; prints the picture's file
   phonectl place WHICH PLACE                         where one stands: a room, or "droid"
   phonectl follow WHICH [stop]                       the droid follows the person its phone sees (the phone rides on the droid)
 EOF

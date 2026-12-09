@@ -259,11 +259,11 @@ final class SetupWindow: NSObject, NSWindowDelegate {
             view.name = ears.names.first ?? ""
             view.wake = ears.wake && !ears.names.isEmpty
         case 5:
-            view.heading = "Claude Code and a droid — optional"
+            view.heading = "Claude Code — optional"
             view.body = """
-                Dictation is ready without this step. It is for people who use Claude Code and have a Droid Depot droid: the droid then tells you when Claude finishes or needs you, and Claude can drive it and play its sounds.
+                Dictation is ready without this step. It is for people who use Claude Code: its questions and permissions then show at the top of the screen, and a sound tells you when Claude finishes or needs you.
 
-                The button adds the claude-droid plugin to Claude Code. It comes from inside this app; nothing is downloaded.
+                The button adds this app's plugin to Claude Code. It comes from inside this app; nothing is downloaded. Nothing of a droid is added unless you say you have one (Settings › Droid).
                 """
             if EarsPlugins.relayFolder == nil {
                 view.status = "This build carries no plugin. Install Droid Ears from its disk image to use this step."
@@ -273,7 +273,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
                 view.nextEnabled = false
             } else if let links {
                 if links.contains(where: { $0.link == .noClaude }) || links.isEmpty {
-                    view.status = "Claude Code was not found on this Mac, so there is nothing to do here. If it is installed somewhere unusual, point to it under Settings › General › Claude Code."
+                    view.status = "Claude Code was not found on this Mac, so there is nothing to do here. If it is installed somewhere unusual, point to it under Settings › Claude › More options."
                 } else {
                     // One line for each profile: most people have one, some keep several.
                     var lines = links.map { ($0.link == .installed ? "✓ " : "○ ") + $0.profile.name
