@@ -258,10 +258,39 @@ pub fn notify(home: &Path, event: &str, session: &relay_core::session::SessionIn
 
 /// What was said to a device, as the message for the session: the words, and where they
 /// came from, so that Claude answers there.
-pub fn said_message(text: &str, name: &str, place: &str) -> String {
+pub fn said_message(text: &str, name: &str, place: &str) -> String { from_phone(text, name, place, "Said aloud to", "not typed") }
+
+/// The same for what was written on the phone for one session.
+pub fn written_message(text: &str, name: &str, place: &str) -> String { from_phone(text, name, place, "Written on", "by the user, who is there now") }
+
+fn from_phone(text: &str, name: &str, place: &str, how: &str, note: &str) -> String {
     let wher = if place.trim().is_empty() { format!("the phone \"{name}\"") } else { format!("the phone \"{name}\" ({})", place.trim()) };
-    format!("{}\n\n[Said aloud to {wher}, not typed. Answer there, in a sentence or two: `phonectl say \"{name}\" \"…\"` speaks it, \
+    format!("{}\n\n[{how} {wher}, {note}. Answer there, in a sentence or two: `phonectl say \"{name}\" \"…\"` speaks it, \
              `phonectl show \"{name}\" \"…\"` shows it. Longer work goes on here as usual.]", text.trim())
+}
+
+/// The session one phone's user picked there for what is said aloud to it; nothing: the
+/// Mac chooses. Kept in the phone's folder on this Mac.
+pub fn chosen_session(home: &Path, key: &str) -> Option<String> {
+    std::fs::read_to_string(folder(home, key).join("session.chosen")).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+pub fn choose_session(home: &Path, key: &str, session: &str) {
+    let file = folder(home, key).join("session.chosen");
+    if session.is_empty() || !safe(session) { let _ = std::fs::remove_file(file); } else { let _ = std::fs::write(file, session); }
+}
+
+/// The sessions as a phone is shown them: the one heard from last first.
+pub fn briefs(sessions: &[relay_core::sessions::Session], asks: &[asks::Ask], chosen: Option<&str>) -> Vec<crate::wire::SessionBrief> {
+    let mut sorted: Vec<&relay_core::sessions::Session> = sessions.iter().collect();
+    sorted.sort_by(|a, b| b.updated.total_cmp(&a.updated));
+    sorted.into_iter().map(|s| crate::wire::SessionBrief {
+        id: s.id.clone(),
+        title: if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() },
+        line: s.info.line(),
+        status: s.status.clone(),
+        why_not: relay_core::sessions::why_not(s, asks).unwrap_or_default(),
+        chosen: chosen == Some(s.id.as_str()),
+    }).collect()
 }
 
 /// The session a phone talks to: the one chosen (`device_session` in the settings) when it
@@ -486,6 +515,56 @@ impl Part for Questions {
     }
 }
 
+/// Talking to Claude from the device: it is told which sessions there are, picks the one
+/// that what is said aloud goes to, and writes to one. Only while "listening" is allowed
+/// for it on this Mac and messages are on there: otherwise it is told of no session, and
+/// what it writes is refused.
+#[derive(Default)]
+struct Talk { told: Option<Vec<crate::wire::SessionBrief>>, looked: Option<Instant> }
+
+impl Talk {
+    fn sessions(with: &With) -> (Vec<relay_core::sessions::Session>, std::path::PathBuf) {
+        let asks_dir = with.home.join("asks");
+        let user = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default());
+        (relay_core::sessions::local(&user, &asks_dir, relay_core::sessions::ps_procs), asks_dir)
+    }
+}
+
+impl Part for Talk {
+    fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        if self.looked.is_some_and(|at| at.elapsed() < Duration::from_secs(3)) { return Ok(()) }
+        self.looked = Some(Instant::now());
+        let list = if with.peer.listen && with.state.messages {
+            let (sessions, asks_dir) = Talk::sessions(with);
+            briefs(&sessions, &asks::pending(&asks_dir), chosen_session(with.home, with.key).as_deref())
+        } else { vec![] };
+        if self.told.as_ref() != Some(&list) {
+            with.channel.send(&Message::Sessions { sessions: list.clone() })?;
+            self.told = Some(list);
+        }
+        Ok(())
+    }
+    fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        match message {
+            Message::Choose { session } => {
+                if with.peer.listen { choose_session(with.home, with.key, session); self.looked = None; }
+            }
+            Message::Tell { id, session, text } => {
+                let outcome = if !with.peer.listen { Err("Talking to Claude from this phone is switched off on the Mac (My devices › Listening).".to_string()) } else {
+                    let (sessions, asks_dir) = Talk::sessions(with);
+                    let title = sessions.iter().find(|s| &s.id == session).map(|s| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() });
+                    relay_core::sessions::send(&sessions, &asks_dir, session, &written_message(text, &with.peer.name, &with.peer.place)).map(|()| title.unwrap_or_default())
+                };
+                let (session, problem) = match outcome { Ok(title) => (title, String::new()), Err(why) => (String::new(), why) };
+                with.channel.send(&Message::Told { id: id.clone(), session, problem })?;
+                self.looked = None;
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+}
+
 /// What other programs left for the device in its `out` folder: sent, or refused in words.
 struct Outbox;
 
@@ -597,7 +676,7 @@ impl Part for Position {
 fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut DeviceState, stop: &AtomicBool) -> io::Result<()> {
     let mine = folder(home, key);
     let mut parts: Vec<Box<dyn Part>> = vec![
-        Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Outbox),
+        Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Talk::default()), Box::new(Outbox),
         Box::new(Results::default()), Box::new(Heard::default()), Box::new(Position),
     ];
     let mut touched = Instant::now();
@@ -672,6 +751,9 @@ mod tests {
         assert!(message.starts_with("run the tests again\n\n[Said aloud to the phone \"Kitchen phone\" (kitchen)"));
         assert!(message.contains("phonectl say \"Kitchen phone\""));
         assert!(said_message("hi", "Desk", " ").contains("the phone \"Desk\", not typed"));
+        let written = written_message("run them", "Kitchen phone", "kitchen");
+        assert!(written.starts_with("run them\n\n[Written on the phone \"Kitchen phone\" (kitchen), by the user"));
+        assert!(written.contains("phonectl show \"Kitchen phone\""));
     }
 
     #[test]

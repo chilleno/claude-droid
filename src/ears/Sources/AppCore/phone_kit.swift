@@ -645,6 +645,11 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 public protocol DeviceLinkProtocol: AnyObject, Sendable {
     
     /**
+     * The session that what is said aloud at the device goes to ("": the Mac chooses).
+     */
+    func choose(session: String) 
+    
+    /**
      * It was shown or said (`problem` empty), or could not be.
      */
     func done(id: String, problem: String) 
@@ -701,6 +706,11 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
     func stop() 
     
     func target(bearing: Float, distance: Float, sure: Float) 
+    
+    /**
+     * Text written at the device for one session; a `Told` event answers with the same id.
+     */
+    func tell(id: String, session: String, text: String) 
     
     func there()  -> Bool
     
@@ -789,6 +799,18 @@ public convenience init(home: String, name: String, status: DeviceStatus) {
 
     
 
+    
+    /**
+     * The session that what is said aloud at the device goes to ("": the Mac chooses).
+     */
+open func choose(session: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_choose(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(session),uniffiCallStatus
+    )
+}
+}
     
     /**
      * It was shown or said (`problem` empty), or could not be.
@@ -961,6 +983,20 @@ open func target(bearing: Float, distance: Float, sure: Float)  {try! rustCall()
         FfiConverterFloat.lower(bearing),
         FfiConverterFloat.lower(distance),
         FfiConverterFloat.lower(sure),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Text written at the device for one session; a `Told` event answers with the same id.
+     */
+open func tell(id: String, session: String, text: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_tell(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(session),
+        FfiConverterString.lower(text),uniffiCallStatus
     )
 }
 }
@@ -1305,6 +1341,97 @@ public func FfiConverterTypeDeviceSaid_lift(_ buf: RustBuffer) throws -> DeviceS
 
 
 /**
+ * One Claude session on the Mac, as a phone shows it.
+ */
+public struct DeviceSession: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var line: String
+    /**
+     * "idle", "busy", …
+     */
+    public var status: String
+    /**
+     * Why no message can be sent to it right now; empty when one can.
+     */
+    public var whyNot: String
+    /**
+     * What is said aloud to this phone goes to this one.
+     */
+    public var chosen: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, line: String, 
+        /**
+         * "idle", "busy", …
+         */status: String, 
+        /**
+         * Why no message can be sent to it right now; empty when one can.
+         */whyNot: String, 
+        /**
+         * What is said aloud to this phone goes to this one.
+         */chosen: Bool) {
+        self.id = id
+        self.title = title
+        self.line = line
+        self.status = status
+        self.whyNot = whyNot
+        self.chosen = chosen
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceSession: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceSession {
+        return
+            try DeviceSession(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                line: FfiConverterString.read(from: &buf), 
+                status: FfiConverterString.read(from: &buf), 
+                whyNot: FfiConverterString.read(from: &buf), 
+                chosen: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceSession, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.line, into: &buf)
+        FfiConverterString.write(value.status, into: &buf)
+        FfiConverterString.write(value.whyNot, into: &buf)
+        FfiConverterBool.write(value.chosen, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceSession_lift(_ buf: RustBuffer) throws -> DeviceSession {
+    return try FfiConverterTypeDeviceSession.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceSession_lower(_ value: DeviceSession) -> RustBuffer {
+    return FfiConverterTypeDeviceSession.lower(value)
+}
+
+
+/**
  * What a device says of itself: what it is, and the switches on the device.
  */
 public struct DeviceStatus: Equatable, Hashable {
@@ -1502,6 +1629,10 @@ public enum DeviceEvent: Equatable, Hashable {
     )
     case watch(on: Bool
     )
+    case sessions(sessions: [DeviceSession]
+    )
+    case told(id: String, session: String, problem: String
+    )
 
 
 
@@ -1554,6 +1685,12 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         )
         
         case 11: return .watch(on: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 12: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf)
+        )
+        
+        case 13: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -1623,6 +1760,18 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case let .watch(on):
             writeInt(&buf, Int32(11))
             FfiConverterBool.write(on, into: &buf)
+            
+        
+        case let .sessions(sessions):
+            writeInt(&buf, Int32(12))
+            FfiConverterSequenceTypeDeviceSession.write(sessions, into: &buf)
+            
+        
+        case let .told(id,session,problem):
+            writeInt(&buf, Int32(13))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterString.write(session, into: &buf)
+            FfiConverterString.write(problem, into: &buf)
             
         }
     }
@@ -1795,6 +1944,31 @@ fileprivate struct FfiConverterSequenceTypeDeviceSaid: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDeviceSession: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceSession]
+
+    public static func write(_ value: [DeviceSession], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceSession.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceSession] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceSession]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceSession.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDeviceEvent: FfiConverterRustBuffer {
     typealias SwiftType = [DeviceEvent]
 
@@ -1841,10 +2015,11 @@ public func deviceFollowState(key: String) -> String  {
 /**
  * Hand what was said to a phone to the session phones talk to. Not for the main thread.
  */
-public func deviceSaid(name: String, place: String, text: String) -> DeviceHanded  {
+public func deviceSaid(key: String, name: String, place: String, text: String) -> DeviceHanded  {
     return try!  FfiConverterTypeDeviceHanded_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_phone_kit_fn_func_device_said(
+        FfiConverterString.lower(key),
         FfiConverterString.lower(name),
         FfiConverterString.lower(place),
         FfiConverterString.lower(text),uniffiCallStatus
@@ -1997,7 +2172,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_phone_kit_checksum_func_device_follow_state() != 41853) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_phone_kit_checksum_func_device_said() != 55782) {
+    if (uniffi_phone_kit_checksum_func_device_said() != 52116) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_func_device_set() != 8713) {
@@ -2028,6 +2203,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_func_devices_said() != 48337) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_choose() != 64962) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_done() != 46712) {
@@ -2073,6 +2251,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_target() != 55188) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_tell() != 43378) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_there() != 54021) {

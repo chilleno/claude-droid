@@ -36,6 +36,7 @@ public struct EyesView: View {
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $model.settingsOpen) { DeviceSettings(model: model) }
+        .sheet(isPresented: $model.sessionsOpen) { SessionsSheet(model: model) }
     }
 
     private var paired: some View {
@@ -61,7 +62,24 @@ public struct EyesView: View {
             }
             .padding(20)
             Spacer(minLength: 0)
+            if !model.following, model.asks.isEmpty { bottom }
         }
+    }
+
+    /// Whether this device takes part, and the way to Claude's sessions.
+    private var bottom: some View {
+        HStack(spacing: 12) {
+            if model.attending {
+                Button { model.sessionsOpen = true } label: { Label("Sessions", systemImage: "bubble.left.and.bubble.right") }
+                    .buttonStyle(Big(colour: Look.card)).disabled(!model.there)
+                Button { model.onAttend(false) } label: { Label("Stop listening", systemImage: "ear.trianglebadge.exclamationmark") }
+                    .buttonStyle(Big(colour: Look.card))
+            } else {
+                Button { model.onAttend(true) } label: { Label("Listen here", systemImage: "ear") }
+                    .buttonStyle(Big(colour: Look.accent))
+            }
+        }
+        .padding(.horizontal, 20).padding(.bottom, 16)
     }
 
     private var heard: some View {
@@ -86,6 +104,7 @@ struct Idle: View {
                     Text("Touch the screen or say “stop” to stop").font(.title3.weight(.semibold)).foregroundStyle(Look.accent)
                     if model.watched { Label("The camera is shown on your Mac", systemImage: "video.fill").font(.headline).foregroundStyle(Look.accent) }
                 }
+                else if !model.attending { Text("Not listening here. Nothing is shown or heard until you press the button.").foregroundStyle(Look.quiet).multilineTextAlignment(.center) }
                 else if model.speaking { Label("Speaking", systemImage: "speaker.wave.2.fill").foregroundStyle(Look.accent) }
                 else if model.there, model.microphoneOn {
                     Text(model.names.first.map { "Say “\($0)” to talk to Claude" } ?? "Say the name to talk to Claude").foregroundStyle(Look.quiet)
@@ -308,6 +327,94 @@ struct DeviceSettings: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 380, minHeight: 520)
+    }
+}
+
+/// Claude's sessions on the Mac: pick one, write to it, and choose where what is said
+/// aloud here goes.
+public struct SessionsSheet: View {
+    @Bindable var model: EyesModel
+    public init(model: EyesModel) { self.model = model }
+    private var session: DeviceSession? { model.sessions.first { $0.id == model.picked } }
+
+    public var body: some View {
+        ZStack {
+            Look.ground.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    if session != nil {
+                        Button { model.picked = nil; model.toldNote = "" } label: { Label("Sessions", systemImage: "chevron.left") }.buttonStyle(.plain).foregroundStyle(Look.accent)
+                    } else { Text("Sessions").font(.title2.weight(.bold)) }
+                    Spacer()
+                    Button("Done") { model.sessionsOpen = false }.buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline)
+                }
+                if let session { write(to: session) } else { list }
+            }
+            .padding(20)
+        }
+        .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
+        .frame(minWidth: 380, minHeight: 520)
+    }
+
+    private func colour(_ session: DeviceSession) -> Color { session.status == "idle" ? Look.good : Look.accent }
+
+    private var list: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                if model.sessions.isEmpty {
+                    Text("No Claude session runs on \(model.mac ?? "the Mac") right now.").foregroundStyle(Look.quiet).padding(.top, 40)
+                }
+                ForEach(model.sessions, id: \.id) { session in
+                    Button { model.picked = session.id; model.toldNote = "" } label: {
+                        HStack(spacing: 12) {
+                            Circle().fill(colour(session)).frame(width: 12, height: 12)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(session.title).font(.title3.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                                Text(session.status == "idle" ? session.line : "\(session.status) · \(session.line)").font(.subheadline).foregroundStyle(Look.quiet).lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            if session.chosen { Image(systemName: "mic.fill").foregroundStyle(Look.accent).accessibilityLabel(Text("what is said aloud goes here")) }
+                            Image(systemName: "chevron.right").foregroundStyle(Look.quiet)
+                        }
+                        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func write(to session: DeviceSession) -> some View {
+        HStack(spacing: 10) {
+            Circle().fill(colour(session)).frame(width: 12, height: 12)
+            Text(session.title).font(.title2.weight(.bold)).lineLimit(2)
+        }
+        Text(session.status == "idle" ? session.line : "\(session.status) · \(session.line)").font(.subheadline).foregroundStyle(Look.quiet)
+        if session.whyNot.isEmpty {
+            TextField("Write to Claude…", text: $model.writing, axis: .vertical)
+                .lineLimit(3...8).textFieldStyle(.plain).padding(14)
+                .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
+                .accessibilityLabel(Text("Message for \(session.title)"))
+            Button { model.onTell() } label: { Label(model.telling ? "Sending…" : "Send", systemImage: "paperplane.fill") }
+                .buttonStyle(Big(colour: Look.accent))
+                .disabled(model.telling || model.writing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } else {
+            Text(session.whyNot).font(.callout).foregroundStyle(Look.quiet).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
+        }
+        if !model.toldNote.isEmpty {
+            Label(model.toldNote, systemImage: model.toldFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(model.toldFailed ? Look.bad : Look.good).font(.callout)
+        }
+        Button { model.onChoose(session.chosen ? "" : session.id) } label: {
+            Label(session.chosen ? "What I say aloud goes here" : "Send what I say aloud here", systemImage: session.chosen ? "mic.fill" : "mic")
+        }
+        .buttonStyle(Big(colour: Look.card))
+        Text("Claude answers on this device. Say “\(model.names.first ?? "the name")” and speak, or write above.")
+            .font(.footnote).foregroundStyle(Look.quiet)
+        Spacer(minLength: 0)
     }
 }
 

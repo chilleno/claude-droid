@@ -11,14 +11,14 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=21
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=27
 T="$(mktemp -d -t eyes-e2e)"
 failed=0
 RPID=0; EPID=0
 # Only what was started is stopped: a 0 here would stop this script's whole group.
 stop() { local pid; for pid in "$@"; do [ "$pid" -gt 1 ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null; done; }
 trap 'stop $RPID $EPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
-mkdir -p "$T/mac/asks" "$T/phone"
+mkdir -p "$T/mac/asks" "$T/phone" "$T/home"
 printf 'remote_receive=on\nears_names=claudito,clato\n' > "$T/mac/config"
 mac() { DROID_HOME="$T/mac" "$R" "$@"; }
 until_line() { local i; for i in $(seq 1 "${3:-80}"); do grep -q "$1" "$2" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
@@ -32,7 +32,9 @@ check "the phone's own sums are right" "$("$E" --selftest 2>&1 | tail -1)" "PASS
 
 # Started as itself, not through the function above: what is stopped at the end must be
 # the receiver, not a shell around it (that left a receiver running after every check).
-DROID_HOME="$T/mac" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
+# A home of its own too: the sessions a phone is told of and may write to are looked for
+# under the home folder, and the checks must never reach a real session of the user's.
+HOME="$T/home" DROID_HOME="$T/mac" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
 RPID=$!
 until_line "^CODE" "$T/receiver.out" || { echo "FAIL: the receiver did not start"; exit 1; }
 PORT="$(awk '/^PORT/{print $2}' "$T/receiver.out")"; CODE="$(awk '/^CODE/{print $2}' "$T/receiver.out")"
@@ -82,12 +84,33 @@ if [ -n "$EARS" ] && [ -f "$RECORDING" ]; then
   until_line "^SENT_SOUND" "$T/phone.out" 30 || { echo "FAIL: the phone did not send the sound"; failed=1; }
   check "the Mac understands what the phone heard" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null | grep '^HEARD')" "HEARD Kitchen phone: $WORDS"
   until_line "^WORDS $WORDS" "$T/phone.out" 30 || { echo "FAIL: the words did not show on the phone"; failed=1; }
-  steps=24
+  steps=30
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
 # instead of pretending.
 check "following is refused without the app and a droid" "$(mac device follow -)" "Droid Ears did not take it up"
+
+# Talking to Claude from the phone: it is told the sessions there are (none in this home),
+# and what is written for one that is not there is refused in words, not lost.
+until_line "^SESSIONS 0" "$T/phone.out" 60 || { echo "FAIL: the phone was not told the sessions"; failed=1; }
+echo "tell nosuch run the tests" >&3
+until_line "^TOLD failed: That session is no longer running." "$T/phone.out" 60 || { echo "FAIL: writing to a session that is gone was not refused"; failed=1; }
+
+# "Stop listening" on the phone: it shows no question and takes no message, until
+# "Listen here" is pressed again.
+echo "attend off" >&3
+for i in $(seq 1 40); do mac device list | grep -q "there  (camera)" && break; sleep 0.1; done
+check "a phone that stopped listening says so to the Mac" "$(mac device list)" "there  (camera)"
+check "and takes no message" "$(mac device say - hi)" "Messages are switched off on the device."
+NOW="$(python3 -c 'import time; print(time.time() - 1)')"
+echo "{\"id\":\"q-3\",\"kind\":\"permission\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"tool\":\"Bash\",\"detail\":\"make\"}" > "$T/mac/asks/q-3.ask.json"
+sleep 1.5
+check "nor a question" "$(grep -c '^ASK q-3' "$T/phone.out")" "0"
+echo "attend on" >&3
+until_line "^ASK q-3 permission Bash: make" "$T/phone.out" 60 || { echo "FAIL: listening again, the waiting question did not come"; failed=1; }
+rm -f "$T/mac/asks"/q-3.*
+until_line "^NO_ASK" "$T/phone.out" 30 || true
 
 # The live view: wanted on the Mac (what the Watch button does), the phone says it is
 # watched; stopped on the phone, the Mac wants it no more and the sign goes.
@@ -113,5 +136,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 24 ] && echo ' and is heard') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 30 ] && echo ' and is heard') ($steps steps over a real connection)"
 exit "$failed"

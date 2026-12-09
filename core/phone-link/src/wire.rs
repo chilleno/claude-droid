@@ -59,6 +59,15 @@ pub enum Message {
     View { data: String, #[serde(default)] person: Vec<f32> },
     /// From the device: someone there stopped the watching. The Mac no longer wants it.
     Unwatch,
+    /// To the device: the Claude sessions on the Mac it may talk to, at the start and
+    /// whenever they change. Empty when talking from this device is switched off.
+    Sessions { sessions: Vec<SessionBrief> },
+    /// From the device: text written there for one session (`id` is new each time).
+    Tell { id: String, session: String, text: String },
+    /// To the device: what became of a `Tell`: the session it went to, or why it did not.
+    Told { id: String, #[serde(default)] session: String, #[serde(default)] problem: String },
+    /// From the device: the session that what is said aloud goes to ("": the Mac chooses).
+    Choose { session: String },
     /// To the device: the names it answers to (the same as the Mac's), at the start and
     /// whenever they change.
     Names { names: Vec<String> },
@@ -69,6 +78,26 @@ impl Message {
     pub fn from_bytes(bytes: &[u8]) -> std::io::Result<Message> {
         serde_json::from_slice(bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
     }
+}
+
+/// One Claude session, as much as a phone needs to pick it and write to it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SessionBrief {
+    pub id: String,
+    /// Its title, or its folder when it has none.
+    pub title: String,
+    /// Folder, branch, model: one line.
+    #[serde(default)]
+    pub line: String,
+    /// "idle", "busy", or whatever else Claude Code says.
+    #[serde(default)]
+    pub status: String,
+    /// Why no message can be sent to it right now; empty when one can.
+    #[serde(default)]
+    pub why_not: String,
+    /// What is said aloud to this device goes to this one.
+    #[serde(default)]
+    pub chosen: bool,
 }
 
 /// What a device says of itself.
@@ -127,6 +156,10 @@ mod tests {
             Message::Watch { on: true },
             Message::View { data: "ffd8".into(), person: vec![0.25, 0.1, 0.5, 0.8] },
             Message::Unwatch,
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true }] },
+            Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into() },
+            Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new() },
+            Message::Choose { session: "s1".into() },
         ];
         for message in all { assert_eq!(Message::from_bytes(&message.to_bytes()).unwrap(), message) }
         assert!(Message::from_bytes(b"{\"kind\":\"format_disk\"}").is_err());

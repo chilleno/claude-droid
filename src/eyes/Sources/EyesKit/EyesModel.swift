@@ -77,6 +77,20 @@ public struct ShownText: Equatable {
     public var microphoneOn = true
     public var messagesOn = true
     public var settingsOpen = false
+    /// "Listen here": this device takes part. Off, it shows no question and no notice,
+    /// hears no name and makes no sound: it stands idle until the button is pressed again.
+    public var attending = true
+
+    // Talking to Claude from here: the sessions on the Mac, the one picked, what is written.
+    public var sessions: [DeviceSession] = []
+    public var sessionsOpen = false
+    /// The session picked in the list, by its id.
+    public var picked: String?
+    public var writing = ""
+    /// What became of the last thing written: where it went, or why it did not.
+    public var toldNote = ""
+    public var toldFailed = false
+    public var telling = false
     /// For pictures: the time the clock shows, so that two drawings are the same.
     public var pretendTime: Date?
 
@@ -87,6 +101,11 @@ public struct ShownText: Equatable {
     @ObservationIgnored public var onDismissShown: () -> Void = {}
     @ObservationIgnored public var onStopFollowing: () -> Void = {}
     @ObservationIgnored public var onStopWatching: () -> Void = {}
+    @ObservationIgnored public var onAttend: (Bool) -> Void = { _ in }
+    /// Send what is written to the session picked.
+    @ObservationIgnored public var onTell: () -> Void = {}
+    /// What is said aloud here goes to this session ("": the Mac chooses).
+    @ObservationIgnored public var onChoose: (String) -> Void = { _ in }
 }
 
 // MARK: the phone's own things, different on an iPhone and on a Mac
@@ -122,6 +141,10 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
     private var timer: Timer?
     private var shownUntil: Date?
     private var lastStatus: DeviceStatus?
+    /// The id of what was last written for a session and is not answered yet.
+    private var telling = ""
+    /// Messages are wanted here: the switch is on and the device takes part.
+    private var takesMessages: Bool { model.messagesOn && model.attending }
     /// False where no camera may be opened (the checks): following is then only pretended.
     public var findsPeople = true
     /// What to do when Claude wants to be heard: the app may play a sound of its own.
@@ -137,9 +160,11 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         model.cameraOn = store.object(forKey: "camera") as? Bool ?? true
         model.microphoneOn = store.object(forKey: "microphone") as? Bool ?? true
         model.messagesOn = store.object(forKey: "messages") as? Bool ?? true
+        // Idle until someone here says "listen here": a phone in every room does not ring.
+        model.attending = store.object(forKey: "attending") as? Bool ?? false
         let (battery, charging) = platform.battery()
         let first = DeviceStatus(model: platform.model, battery: battery, charging: charging, front: platform.front(),
-                                 camera: model.cameraOn, microphone: model.microphoneOn, messages: model.messagesOn, following: false)
+                                 camera: model.cameraOn, microphone: model.microphoneOn && model.attending, messages: model.messagesOn && model.attending, following: false)
         link = DeviceLink(home: home, name: model.name, status: first)
         listening = Listening()
         finder = PersonFinder()
@@ -156,6 +181,24 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
         }
         model.onDismissShown = { [unowned self] in model.shown = nil; shownUntil = nil }
         model.onStopFollowing = { [unowned self] in setFollowing(false); tick() }
+        model.onAttend = { [unowned self] on in
+            model.attending = on
+            store.set(on, forKey: "attending")
+            if !on { model.asks = []; model.shown = nil; model.sessions = []; model.sessionsOpen = false; model.words = "" }
+            applyListening()
+            tick()
+        }
+        model.onTell = { [unowned self] in
+            let text = model.writing.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let session = model.picked, !text.isEmpty, !model.telling else { return }
+            model.telling = true; model.toldNote = ""; model.toldFailed = false
+            telling = UUID().uuidString
+            link.tell(id: telling, session: session, text: text)
+        }
+        model.onChoose = { [unowned self] session in
+            link.choose(session: session)
+            for index in model.sessions.indices { model.sessions[index].chosen = model.sessions[index].id == session }
+        }
         // Stopped here: the Mac is told, so that it asks no more.
         model.onStopWatching = { [unowned self] in
             guard model.watched else { return }
@@ -219,7 +262,7 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
     }
 
     private func applyListening() {
-        if model.microphoneOn, model.there, platform.front() { listening.start() } else { listening.stop() }
+        if model.microphoneOn, model.attending, model.there, platform.front() { listening.start() } else { listening.stop() }
     }
 
     private func setFollowing(_ on: Bool) {
@@ -246,7 +289,7 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
     func tick() {
         let (battery, charging) = platform.battery()
         let status = DeviceStatus(model: platform.model, battery: battery, charging: charging, front: platform.front(),
-                                  camera: model.cameraOn, microphone: model.microphoneOn, messages: model.messagesOn, following: model.following)
+                                  camera: model.cameraOn, microphone: model.microphoneOn && model.attending, messages: takesMessages, following: model.following)
         if status != lastStatus { lastStatus = status; link.setStatus(status: status); applyListening(); applyWatching() }
         if let until = shownUntil, Date() >= until { model.shown = nil; shownUntil = nil }
         for event in link.events() { take(event) }
@@ -262,24 +305,24 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
             if model.cameraOn, findsPeople { camera.askOnce() }
             applyListening()
         case .disconnected(let why):
-            model.there = false; model.note = why; model.asks = []
+            model.there = false; model.note = why; model.asks = []; model.sessions = []; model.telling = false
             model.watched = false
             if model.following { setFollowing(false) }
             applyWatching()
             applyListening()
         case .ask(let ask):
-            guard model.messagesOn else { return }
+            guard takesMessages else { return }
             if !model.asks.contains(where: { $0.id == ask.id }) { model.asks.append(ask); onNotice() }
         case .cancel(let id):
             model.asks.removeAll { $0.id == id }
         case .show(let id, let title, let text, let seconds):
-            guard model.messagesOn else { link.done(id: id, problem: "Messages are switched off on the device."); return }
+            guard takesMessages else { link.done(id: id, problem: model.attending ? "Messages are switched off on the device." : "That device is not listening right now: someone has to press “Listen here” on it."); return }
             model.shown = ShownText(id: id, title: title, text: text)
             shownUntil = seconds > 0 ? Date().addingTimeInterval(TimeInterval(seconds)) : nil
             onNotice()
             link.done(id: id, problem: "")
         case .speak(let id, let text):
-            guard model.messagesOn else { link.done(id: id, problem: "Messages are switched off on the device."); return }
+            guard takesMessages else { link.done(id: id, problem: model.attending ? "Messages are switched off on the device." : "That device is not listening right now: someone has to press “Listen here” on it."); return }
             voice.say(text)
             link.done(id: id, problem: "")
         case .look(let id, let which):
@@ -292,6 +335,15 @@ public final class Eyes: NSObject, NetServiceBrowserDelegate, NetServiceDelegate
             // The screen says so for as long as it lasts.
             model.watched = on && model.cameraOn
             applyWatching()
+        case .sessions(let sessions):
+            model.sessions = takesMessages ? sessions : []
+            if let picked = model.picked, !sessions.contains(where: { $0.id == picked }) { model.picked = nil }
+        case .told(let id, let session, let problem):
+            guard id == telling else { return }
+            telling = ""; model.telling = false
+            model.toldFailed = !problem.isEmpty
+            model.toldNote = problem.isEmpty ? "Sent to \(session)" : problem
+            if problem.isEmpty { model.writing = "" }
         case .names(let names):
             model.names = names
             setNames(names)

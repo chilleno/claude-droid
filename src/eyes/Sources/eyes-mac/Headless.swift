@@ -31,6 +31,9 @@ final class PretendViewCamera: ViewCamera {
 ///   pose X Y HEADING TILT
 ///   switch camera|microphone|messages on|off
 ///   touch                           a touch on the screen (stops following)
+///   attend on|off                   "Listen here" and "Stop listening"
+///   tell SESSION TEXT               write TEXT to the session with that id
+///   choose SESSION                  what is said aloud goes to that session
 ///   unwatch                         the Stop button of the sign that the Mac watches
 ///   quit
 /// EYES_PAIR="HOST:PORT CODE" pairs first when it is not paired yet.
@@ -40,6 +43,8 @@ enum Headless {
         let store = UserDefaults(suiteName: "local.claude-droid.eyes-headless-\(getpid())") ?? .standard
         // No microphone in the checks: nothing listens.
         store.set(false, forKey: "microphone")
+        // The checks begin with a device that takes part; `attend off` makes it idle.
+        store.set(true, forKey: "attending")
         let eyes = Eyes(home: home, platform: platform, store: store, camera: PretendCamera(), viewCamera: PretendViewCamera())
         eyes.setSilent(true)
         eyes.findsPeople = false
@@ -63,6 +68,8 @@ enum Headless {
             tell("looking", model.looking ? "LOOKING" : "")
             tell("words", model.words.isEmpty ? "" : "WORDS \(model.words)")
             tell("names", model.names.isEmpty ? "" : "NAMES \(model.names.joined(separator: ","))")
+            tell("sessions", model.attending ? "SESSIONS \(model.sessions.count)" : "")
+            tell("told", model.toldNote.isEmpty ? "" : "TOLD \(model.toldFailed ? "failed" : "ok"): \(model.toldNote)")
             tell("watched", model.watched ? "WATCHED" : (said["watched"] == nil ? "" : "NOT_WATCHED"))
             tell("following", model.following ? "FOLLOWING" : (said["following"] == nil ? "" : "NOT_FOLLOWING"))
         }
@@ -93,6 +100,16 @@ enum Headless {
                         switch words[1] { case "camera": model.cameraOn = on; case "microphone": model.microphoneOn = on; case "messages": model.messagesOn = on; default: break }
                         model.onSwitches()
                         print("SWITCHED \(words[1]) \(words[2])")
+                    case "attend":
+                        model.onAttend(words.last == "on")
+                        print("ATTENDING \(words.last == "on" ? "on" : "off")")
+                    case "tell":
+                        guard words.count >= 3 else { return }
+                        // No list to pick from in the checks: the session is named.
+                        model.sessions.append(DeviceSession(id: words[1], title: words[1], line: "", status: "idle", whyNot: "", chosen: false))
+                        model.picked = words[1]; model.writing = words.dropFirst(2).joined(separator: " ")
+                        model.onTell()
+                    case "choose": model.onChoose(words.count > 1 ? words[1] : ""); print("CHOSE \(words.count > 1 ? words[1] : "-")")
                     case "unwatch": model.onStopWatching(); print("STOPPED_WATCHING")
                     case "touch": if model.following { model.onStopFollowing(); print("TOUCHED") }
                     case "quit": eyes.stop(); exit(0)

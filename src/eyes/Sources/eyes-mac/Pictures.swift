@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -42,6 +42,15 @@ enum Pictures {
         case "looking": model.looking = true
         case "following": model.following = true
         case "following-watched": model.following = true; model.watched = true
+        case "not-listening": model.attending = false
+        case "sessions", "session-write", "session-busy":
+            model.names = ["claudito"]
+            model.sessions = [
+                DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "idle", whyNot: "", chosen: true),
+                DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main", status: "busy", whyNot: "Claude is working there. A message can be sent when it is idle.", chosen: false),
+                DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false)]
+            if name == "session-write" { model.picked = "a"; model.writing = "Run the tests again and tell me what fails."; model.toldNote = "Sent to Fix the login redirect" }
+            if name == "session-busy" { model.picked = "b" }
         case "watched": model.watched = true
         case "watched-question": model.watched = true; model.asks = [ask("a", .question, [which])]
         default: return nil
@@ -51,7 +60,9 @@ enum Pictures {
 
     static func bitmap(_ name: String) -> NSBitmapImageRep? {
         guard let model = model(name) else { return nil }
-        let view = NSHostingView(rootView: EyesView(model: model).frame(width: 390, height: 760))
+        // A sheet is not drawn into a picture: the sessions are drawn as the sheet's own view.
+        let content: AnyView = name.hasPrefix("session") ? AnyView(SessionsSheet(model: model)) : AnyView(EyesView(model: model))
+        let view = NSHostingView(rootView: content.frame(width: 390, height: 760))
         view.frame = NSRect(x: 0, y: 0, width: 390, height: 760)
         view.appearance = NSAppearance(named: .darkAqua)
         let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)

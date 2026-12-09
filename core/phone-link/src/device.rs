@@ -33,8 +33,12 @@ pub enum Event {
     Follow { on: bool },
     /// The names the device answers to.
     Names { names: Vec<String> },
-    /// The Mac wants to see, or no longer wants to see, what the camera sees while following.
+    /// The Mac wants to see, or no longer wants to see, what the camera sees.
     Watch { on: bool },
+    /// The Claude sessions on the Mac that this device may talk to.
+    Sessions { sessions: Vec<crate::wire::SessionBrief> },
+    /// What became of something written here for a session.
+    Told { id: String, session: String, problem: String },
 }
 
 struct Shared {
@@ -125,6 +129,11 @@ impl Link {
     pub fn view(&self, picture: &[u8], person: &[f32]) {
         if picture.len() <= PIECE { self.send(Message::View { data: hex(picture), person: person.to_vec() }) }
     }
+
+    /// Text written here for one session of the Mac. `id` is new each time; a `Told` answers.
+    pub fn tell(&self, id: &str, session: &str, text: &str) { self.send(Message::Tell { id: id.into(), session: session.into(), text: text.into() }) }
+    /// The session that what is said aloud here goes to ("": the Mac chooses).
+    pub fn choose(&self, session: &str) { self.send(Message::Choose { session: session.into() }) }
 
     /// Someone here stopped the watching: the Mac is told, and asks no more.
     pub fn unwatch(&self) { self.send(Message::Unwatch) }
@@ -225,6 +234,8 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Follow { on } => tell(shared, Event::Follow { on }),
             Message::Names { names } => tell(shared, Event::Names { names }),
             Message::Watch { on } => tell(shared, Event::Watch { on }),
+            Message::Sessions { sessions } => tell(shared, Event::Sessions { sessions }),
+            Message::Told { id, session, problem } => tell(shared, Event::Told { id, session, problem }),
             Message::Refused { reason } => return Err(io::Error::other(reason)),
             _ => {}
         }

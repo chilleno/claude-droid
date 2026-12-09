@@ -136,13 +136,14 @@ pub struct DeviceHanded {
 
 /// Hand what was said to a phone to the session phones talk to. Not for the main thread.
 #[uniffi::export]
-pub fn device_said(name: String, place: String, text: String) -> DeviceHanded {
+pub fn device_said(key: String, name: String, place: String, text: String) -> DeviceHanded {
     let home = remote_home();
     let asks_dir = home.join("asks");
     let asks = relay_core::asks::pending(&asks_dir);
     let sessions = relay_core::sessions::local(&user_home(), &asks_dir, relay_core::sessions::ps_procs);
     let able: Vec<(String, bool, f64)> = sessions.iter().map(|s| (s.id.clone(), relay_core::sessions::why_not(s, &asks).is_none(), s.updated)).collect();
-    let chosen = relay_core::settings::Settings::new(home.join("config")).get("device_session");
+    // The session picked on that phone itself, else the one set for all phones.
+    let chosen = phone_link::devices::chosen_session(&home, &key).or_else(|| relay_core::settings::Settings::new(home.join("config")).get("device_session"));
     let Some(id) = phone_link::devices::talks_to(&able, chosen.as_deref()).map(str::to_string) else {
         return DeviceHanded { session: String::new(), problem: "No Claude session on the Mac can take a message right now.".into() };
     };
@@ -167,6 +168,22 @@ pub enum DeviceEvent {
     Follow { on: bool },
     Names { names: Vec<String> },
     Watch { on: bool },
+    Sessions { sessions: Vec<DeviceSession> },
+    Told { id: String, session: String, problem: String },
+}
+
+/// One Claude session on the Mac, as a phone shows it.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct DeviceSession {
+    pub id: String,
+    pub title: String,
+    pub line: String,
+    /// "idle", "busy", …
+    pub status: String,
+    /// Why no message can be sent to it right now; empty when one can.
+    pub why_not: String,
+    /// What is said aloud to this phone goes to this one.
+    pub chosen: bool,
 }
 
 /// One picture of what a device's camera sees, for the window on the Mac.
@@ -268,6 +285,9 @@ impl DeviceLink {
             Event::Follow { on } => DeviceEvent::Follow { on },
             Event::Names { names } => DeviceEvent::Names { names },
             Event::Watch { on } => DeviceEvent::Watch { on },
+            Event::Sessions { sessions } => DeviceEvent::Sessions { sessions: sessions.into_iter().map(|s| DeviceSession {
+                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen }).collect() },
+            Event::Told { id, session, problem } => DeviceEvent::Told { id, session, problem },
         }).collect()
     }
 
@@ -287,6 +307,10 @@ impl DeviceLink {
     pub fn heard_end(&self, id: String) { self.link.heard_end(&id) }
     /// While watched: a small JPEG of what the camera sees, and the box around the person.
     pub fn view(&self, picture: Vec<u8>, person: Vec<f32>) { self.link.view(&picture, &person) }
+    /// Text written at the device for one session; a `Told` event answers with the same id.
+    pub fn tell(&self, id: String, session: String, text: String) { self.link.tell(&id, &session, &text) }
+    /// The session that what is said aloud at the device goes to ("": the Mac chooses).
+    pub fn choose(&self, session: String) { self.link.choose(&session) }
     /// Someone at the device stopped the watching.
     pub fn unwatch(&self) { self.link.unwatch() }
     pub fn target(&self, bearing: f32, distance: f32, sure: f32) { self.link.target(bearing, distance, sure) }

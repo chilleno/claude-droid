@@ -258,6 +258,11 @@ void uniffi_phone_kit_fn_free_devicelink(uint64_t handle, RustCallStatus *_Nonnu
 uint64_t uniffi_phone_kit_fn_constructor_devicelink_new(RustBuffer home, RustBuffer name, RustBuffer status, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_CHOOSE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_CHOOSE
+void uniffi_phone_kit_fn_method_devicelink_choose(uint64_t ptr, RustBuffer session, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_DONE
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_DONE
 void uniffi_phone_kit_fn_method_devicelink_done(uint64_t ptr, RustBuffer id, RustBuffer problem, RustCallStatus *_Nonnull out_status
@@ -333,6 +338,11 @@ void uniffi_phone_kit_fn_method_devicelink_stop(uint64_t ptr, RustCallStatus *_N
 void uniffi_phone_kit_fn_method_devicelink_target(uint64_t ptr, float bearing, float distance, float sure, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TELL
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TELL
+void uniffi_phone_kit_fn_method_devicelink_tell(uint64_t ptr, RustBuffer id, RustBuffer session, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_THERE
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_THERE
 int8_t uniffi_phone_kit_fn_method_devicelink_there(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -365,7 +375,7 @@ RustBuffer uniffi_phone_kit_fn_func_device_follow_state(RustBuffer key, RustCall
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_SAID
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_SAID
-RustBuffer uniffi_phone_kit_fn_func_device_said(RustBuffer name, RustBuffer place, RustBuffer text, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_phone_kit_fn_func_device_said(RustBuffer key, RustBuffer name, RustBuffer place, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_SET
@@ -757,6 +767,12 @@ uint16_t uniffi_phone_kit_checksum_func_devices_said(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_CHOOSE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_CHOOSE
+uint16_t uniffi_phone_kit_checksum_method_devicelink_choose(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_DONE
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_DONE
 uint16_t uniffi_phone_kit_checksum_method_devicelink_done(void
@@ -844,6 +860,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_stop(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TARGET
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TARGET
 uint16_t uniffi_phone_kit_checksum_method_devicelink_target(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL
+uint16_t uniffi_phone_kit_checksum_method_devicelink_tell(void
     
 );
 #endif
