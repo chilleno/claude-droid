@@ -422,8 +422,8 @@ private struct NotchOnScreen: View {
             $0.body = "Hold Right Command ⌘, say a sentence, and let go.\n\nHere the words land in the box below. After setup they are pasted wherever your cursor is."
             $0.action = "Start / stop recording"; $0.heard = "Hello, hello, it's working."; $0.nextTitle = "Finish"
         }) }),
-        ("settings-talking", { settings(SettingsTab.talking, height: 640) }),
-        ("settings-talking-more", { settings(SettingsTab.talking, height: 860, more: "talking") }),
+        ("settings-talking", { settings(SettingsTab.talking, height: 700) }),
+        ("settings-talking-more", { settings(SettingsTab.talking, height: 920, more: "talking") }),
         ("settings-claude", { settings(SettingsTab.claude) }),
         ("settings-claude-more", { settings(SettingsTab.claude, height: 900, more: "claude") }),
         ("settings-notices", { settings(SettingsTab.notices, height: 700) }),

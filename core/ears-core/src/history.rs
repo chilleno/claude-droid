@@ -16,7 +16,13 @@ pub struct Heard {
 pub struct History {
     file: Option<PathBuf>,
     items: Vec<Heard>,
+    /// How many are kept: the oldest go once there are more. 0 keeps everything.
+    most: usize,
 }
+
+/// How many transcriptions to keep, from the setting `history_keep`: a number, or nothing,
+/// "0" or "all" for everything.
+pub fn keep_of(text: &str) -> usize { text.trim().parse().unwrap_or(0) }
 
 impl History {
     /// Read the file; lines that are not a transcription are skipped. `None` keeps the
@@ -28,7 +34,7 @@ impl History {
                 if let Ok(entry) = serde_json::from_str::<Heard>(line) { items.push(entry) }
             }
         }
-        Self { file: path, items }
+        Self { file: path, items, most: 0 }
     }
 
     pub fn items(&self) -> &[Heard] { &self.items }
@@ -45,6 +51,38 @@ impl History {
             }
         }
         self.items.push(entry);
+        self.trim();
+    }
+
+    /// Keep at most `most` transcriptions (0: all), the newest; the oldest go now and
+    /// whenever one more is added. Answers whether any went.
+    pub fn keep(&mut self, most: usize) -> bool {
+        self.most = most;
+        self.trim()
+    }
+
+    /// The oldest go until no more than `most` are left. In the file their lines go and
+    /// every other line stays; written beside it and moved over it, never half-written.
+    fn trim(&mut self) -> bool {
+        if self.most == 0 || self.items.len() <= self.most { return false }
+        let extra = self.items.len() - self.most;
+        if let Some(path) = &self.file {
+            let Ok(old) = std::fs::read_to_string(path) else { return false };
+            let mut gone = 0;
+            let kept: Vec<&str> = old.split('\n').filter(|l| !l.is_empty()).filter(|line| {
+                if gone < extra && serde_json::from_str::<Heard>(line).is_ok() { gone += 1; return false }
+                true
+            }).collect();
+            let mut new = kept.join("\n");
+            if !new.is_empty() { new.push('\n') }
+            let beside = path.with_extension("jsonl.new");
+            if std::fs::write(&beside, new).and_then(|_| std::fs::rename(&beside, path)).is_err() {
+                let _ = std::fs::remove_file(&beside);
+                return false;
+            }
+        }
+        self.items.drain(..extra);
+        true
     }
 
     /// Forget one transcription: the newest one with this time and text. In the file only
@@ -113,6 +151,30 @@ mod tests {
         let again = History::open(Some(path));
         assert_eq!(again.items(), h.items());
         assert_eq!(again.items()[1].text, "segundo: ñ");
+    }
+
+    #[test]
+    fn only_the_newest_are_kept_when_a_most_is_set() {
+        let path = scratch("keep");
+        let mut h = History::open(Some(path.clone()));
+        for i in 0..5 { h.add(&format!("t{i}"), i as f64) }
+        assert!(h.keep(3), "two went at once");
+        assert_eq!(h.items().iter().map(|x| x.text.as_str()).collect::<Vec<_>>(), ["t2", "t3", "t4"]);
+        h.add("t5", 5.0);
+        assert_eq!(h.items().iter().map(|x| x.text.as_str()).collect::<Vec<_>>(), ["t3", "t4", "t5"], "the 4th pushes the oldest out");
+        let again = History::open(Some(path.clone()));
+        assert_eq!(again.items(), h.items(), "the file says the same");
+        // 0 keeps everything; a line it cannot read is not counted and not lost.
+        std::fs::write(&path, format!("{}not json\n", std::fs::read_to_string(&path).unwrap())).unwrap();
+        let mut h = History::open(Some(path.clone()));
+        assert!(!h.keep(0));
+        h.add("t6", 6.0);
+        assert_eq!(h.items().len(), 4);
+        assert!(h.keep(1));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "not json\n{\"t\":6.0,\"text\":\"t6\"}\n");
+        assert_eq!(keep_of("20"), 20);
+        assert_eq!(keep_of("all"), 0);
+        assert_eq!(keep_of(""), 0);
     }
 
     #[test]

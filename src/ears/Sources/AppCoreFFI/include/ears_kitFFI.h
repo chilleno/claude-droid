@@ -408,6 +408,11 @@ void uniffi_ears_kit_fn_method_historyfile_add(uint64_t ptr, RustBuffer text, do
 RustBuffer uniffi_ears_kit_fn_method_historyfile_items(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_KIT_FN_METHOD_HISTORYFILE_KEEP
+#define UNIFFI_FFIDEF_UNIFFI_EARS_KIT_FN_METHOD_HISTORYFILE_KEEP
+int8_t uniffi_ears_kit_fn_method_historyfile_keep(uint64_t ptr, uint32_t most, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_KIT_FN_METHOD_HISTORYFILE_REMOVE
 #define UNIFFI_FFIDEF_UNIFFI_EARS_KIT_FN_METHOD_HISTORYFILE_REMOVE
 int8_t uniffi_ears_kit_fn_method_historyfile_remove(uint64_t ptr, double time, RustBuffer text, RustCallStatus *_Nonnull out_status
@@ -907,6 +912,12 @@ uint16_t uniffi_ears_kit_checksum_method_historyfile_add(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_KIT_CHECKSUM_METHOD_HISTORYFILE_ITEMS
 #define UNIFFI_FFIDEF_UNIFFI_EARS_KIT_CHECKSUM_METHOD_HISTORYFILE_ITEMS
 uint16_t uniffi_ears_kit_checksum_method_historyfile_items(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_KIT_CHECKSUM_METHOD_HISTORYFILE_KEEP
+#define UNIFFI_FFIDEF_UNIFFI_EARS_KIT_CHECKSUM_METHOD_HISTORYFILE_KEEP
+uint16_t uniffi_ears_kit_checksum_method_historyfile_keep(void
     
 );
 #endif

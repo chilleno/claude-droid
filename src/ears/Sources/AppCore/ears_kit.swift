@@ -487,6 +487,22 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
+    typealias FfiType = UInt32
+    typealias SwiftType = UInt32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
     typealias FfiType = Int32
     typealias SwiftType = Int32
@@ -1178,6 +1194,12 @@ public protocol HistoryFileProtocol: AnyObject, Sendable {
     func items()  -> [Heard]
     
     /**
+     * Keep at most `most` (0: all), the newest: the oldest go now and as new ones come.
+     * True when any went.
+     */
+    func keep(most: UInt32)  -> Bool
+    
+    /**
      * Forget the newest transcription with this time and text. False when there is none or
      * the file could not be written.
      */
@@ -1270,6 +1292,20 @@ open func items() -> [Heard]  {
         uniffiCallStatus in
     uniffi_ears_kit_fn_method_historyfile_items(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Keep at most `most` (0: all), the newest: the oldest go now and as new ones come.
+     * True when any went.
+     */
+open func keep(most: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_kit_fn_method_historyfile_keep(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(most),uniffiCallStatus
     )
 })
 }
@@ -2641,6 +2677,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_kit_checksum_method_historyfile_items() != 53408) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_kit_checksum_method_historyfile_keep() != 12983) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_kit_checksum_method_historyfile_remove() != 40658) {

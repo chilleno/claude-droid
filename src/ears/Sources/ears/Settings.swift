@@ -57,6 +57,8 @@ struct RuleRow: Identifiable, Equatable {
     /// Translate what was said before it is pasted: off, es-en, en-es. And what the Mac says
     /// about that pair of languages.
     var translate = "off"
+    /// How many dictations the voice history keeps: "0" for all.
+    var historyKeep = "0"
     var translateNote = ""
     var canTranslate = true
     /// Claude Code: its program (as shown; "" while not found), whether the user chose it,
@@ -213,6 +215,11 @@ struct SettingsView: View {
                         Button("Fix words…") { model.rulesOpen = true }
                     }
                 }
+                Picker("Voice history keeps", selection: saved(\.historyKeep, "history_keep") { $0 }) {
+                    ForEach((["0", "20", "50", "100", "500", "1000"] + [model.historyKeep]).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, id: \.self) { most in
+                        Text(most == "0" ? "Everything" : "The last \(most)").tag(most)
+                    }
+                }
                 LabeledContent("Speech model") {
                     HStack(spacing: 10) {
                         Text(model.modelName).foregroundStyle(.secondary)
@@ -220,7 +227,8 @@ struct SettingsView: View {
                     }
                 }
             } header: { Text("The words") } footer: {
-                note("The words are pasted where your cursor is. Return is never pressed: you send them yourself.")
+                note(model.historyKeep == "0" ? "The words are pasted where your cursor is. Return is never pressed: you send them yourself."
+                     : "The words are pasted where your cursor is; Return is never pressed. Older dictations than the last \(model.historyKeep) are deleted.")
             }
             Section {
                 more("talking") {
@@ -814,6 +822,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.pasteElsewhere = word("ears_other", "paste") != "off"
         model.canTranslate = Translator.possible
         model.translate = ["es-en", "en-es"].contains(word("ears_translate", "off")) ? word("ears_translate", "off") : "off"
+        model.historyKeep = String(Int(word("history_keep", "0")) ?? 0)
         noteTranslation()
         model.modelName = ears.speechModel.name
 

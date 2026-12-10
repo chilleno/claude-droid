@@ -71,6 +71,9 @@ impl HistoryFile {
     /// Forget the newest transcription with this time and text. False when there is none or
     /// the file could not be written.
     pub fn remove(&self, time: f64, text: String) -> bool { self.0.lock().unwrap().remove(time, &text) }
+    /// Keep at most `most` (0: all), the newest: the oldest go now and as new ones come.
+    /// True when any went.
+    pub fn keep(&self, most: u32) -> bool { self.0.lock().unwrap().keep(most as usize) }
 }
 
 // ---- the ears ----
@@ -191,6 +194,8 @@ struct EarsState {
     settings_checked: f64,
     settings_stamp: Option<std::time::SystemTime>,
     replacements_path: Option<String>,
+    /// How many transcriptions the history keeps (0: all), as last read.
+    history_keep: usize,
 }
 
 /// The ears' decisions: the recording machine, with the settings file and the history
@@ -286,6 +291,8 @@ impl EarsCore {
             state.key = key.clone();
             effects.push(EarsEffect::ApplyKey { name: key });
         }
+        let keep = ears_core::history::keep_of(&settings.get_or("history_keep", "0"));
+        if keep != state.history_keep { changed.push(format!("history keeps {}", if keep == 0 { "all".to_string() } else { keep.to_string() })); state.history_keep = keep }
         let model = settings.get_or("ears_model", "parakeet-v3");
         if model != state.model {
             changed.push(format!("speech model {model}"));
@@ -322,11 +329,14 @@ impl EarsCore {
         let mut config = config;
         config.translate = settings.as_ref().and_then(|s| machine::Translation::of(&s.get_or("ears_translate", "off")));
         let settings_stamp = settings.as_ref().and_then(|s| std::fs::metadata(s.path()).and_then(|m| m.modified()).ok());
+        let history_keep = settings.as_ref().map_or(0, |s| ears_core::history::keep_of(&s.get_or("history_keep", "0")));
+        let history = HistoryFile::open(options.history_path);
+        history.keep(history_keep as u32);
         Arc::new(Self {
             state: Mutex::new(EarsState { machine: Machine::new(config, replacements), key: options.key, model: options.model,
                                           settings, settings_checked: f64::NEG_INFINITY, settings_stamp,
-                                          replacements_path: options.replacements_path.clone() }),
-            history: HistoryFile::open(options.history_path),
+                                          replacements_path: options.replacements_path.clone(), history_keep }),
+            history,
         })
     }
 
@@ -345,6 +355,7 @@ impl EarsCore {
         if now - state.settings_checked >= 1.0 {
             state.settings_checked = now;
             extra = Self::reload(&mut state);
+            if self.history.keep(state.history_keep as u32) { extra.push(EarsEffect::HistoryChanged) }
         }
         let effects = state.machine.tick(now);
         drop(state);
