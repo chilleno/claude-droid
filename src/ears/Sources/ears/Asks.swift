@@ -30,6 +30,12 @@ import SwiftUI
     /// microphone is listening.
     var live = ""
     let meter = LevelMeter()
+    /// Seconds before Claude Code takes the question back and asks in its own window; shown
+    /// near the end. nil: no such clock (another computer's, or one shown in a terminal too).
+    var left: Int?
+    /// Shown a moment after the question went to the terminal, so that a late click is not
+    /// taken for an answer.
+    var goneNote = ""
 
     @ObservationIgnored var onPick: (String) -> Void = { _ in }
     @ObservationIgnored var onDonePicking: () -> Void = {}
@@ -93,6 +99,10 @@ struct AskView: View {
                     }
                 }
                 if item.kind == .permission { permission(item) } else if let question = model.question { ask(question) }
+                if let left = model.left {
+                    Text("Goes to Claude's own window in \(left) s — a click here keeps it")
+                        .font(Theme.tiny).foregroundStyle(Theme.boxAccent)
+                }
                 HStack(spacing: 8) {
                     if item.kind == .question {
                         Button { model.onSpeak() } label: {
@@ -107,6 +117,12 @@ struct AskView: View {
                         .help("put this aside here; Claude then asks in its own window")
                 }
                 .font(Theme.note)
+            } else if !model.goneNote.isEmpty {
+                HStack(spacing: 12) {
+                    LittleDroid(mood: 1)
+                    Text(model.goneNote).font(Theme.rowTitle).foregroundStyle(Theme.notchText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .padding(.horizontal, 20)
@@ -241,6 +257,8 @@ final class Asks {
     private var passed: Set<String> = []
     private var answers: [String: String] = [:]
     private var speakingSince: Date?
+    /// Until when the "went to the terminal" note stays.
+    private var goneUntil = Date.distantPast
     private let settings: SettingsFile
 
     var isShowing: Bool { stages.values.contains { $0.window.isVisible } }
@@ -316,6 +334,11 @@ final class Asks {
         // computer's connection ended) or whose hook is gone (the session ended) is over.
         for item in line where !askExists(dir: dir, id: item.id) || (!item.remote && kill(pid_t(item.pid), 0) != 0 && errno == ESRCH) {
             print("ASK: nobody waits for \(item.id) any more")
+            // The one shown ran out of time: say where it went instead of just vanishing.
+            if item.id == model.item?.id, let left = model.left, left <= 2 {
+                model.goneNote = "That question went to Claude's own window — answer it there."
+                goneUntil = Date().addingTimeInterval(4)
+            }
             askForget(dir: dir, id: item.id)
             line.removeAll { $0.id == item.id }
         }
@@ -324,13 +347,38 @@ final class Asks {
         if model.speaking { busy() }
         // A recording that ended with nothing understood: back to "Speak an answer".
         if model.speaking, let since = speakingSince, ears.phase == .idle, Date().timeIntervalSince(since) > 1.5 { stopSpeaking(recordingOver: true) }
+        model.left = line.first.flatMap(secondsLeft)
         show()
+    }
+
+    /// The hook hands the question to the terminal after the hand-over time with nothing done
+    /// here (each click starts it again). Its seconds left, in the last fifteen; nil otherwise.
+    private func secondsLeft(_ item: AskItem) -> Int? {
+        // Another computer's has its own clock; one shown in a terminal too is not held.
+        guard !item.remote, !item.id.hasPrefix("typed-"), !item.id.hasPrefix("relay-") else { return nil }
+        guard let handover = Int(settings.get(key: "ask_handover") ?? "60"), handover > 0 else { return nil }
+        let files = FileManager.default
+        func changed(_ name: String) -> Date? { (try? files.attributesOfItem(atPath: dir + "/" + name))?[.modificationDate] as? Date }
+        guard let posted = changed(item.id + ".ask.json") else { return nil }
+        let touched = max(posted, changed(item.id + ".seen") ?? posted)
+        let left = handover - Int(Date().timeIntervalSince(touched))
+        return left <= 15 ? max(0, left) : nil
     }
 
     /// Put the first of the line on the chosen screens, or let the panels go back into the
     /// notch when the line is empty.
     private func show() {
         guard let first = line.first else {
+            if !model.goneNote.isEmpty, Date() < goneUntil {
+                model.item = nil
+                for screen in TopOfScreen.wanted(settings.get(key: "mac_screen")) {
+                    let stage = stage(TopOfScreen.number(screen))
+                    stage.place.inset = TopOfScreen.notch(screen).tall
+                    stage.window.open(on: screen, size: NSSize(width: AskView.width, height: stage.place.inset + 70))
+                }
+                return
+            }
+            model.goneNote = ""
             if isShowing {
                 for stage in stages.values { stage.window.close() }
                 // What it showed stays until it is gone, so that it does not go blank on the way.
@@ -340,6 +388,7 @@ final class Asks {
             }
             return
         }
+        model.goneNote = ""
         if model.item?.id != first.id {
             model.item = first
             model.index = 0; model.picked = []; model.heard = ""; answers = [:]

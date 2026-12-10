@@ -386,6 +386,9 @@ private struct NotchOnScreen: View {
             for level in [0.02, 0.05, 0.03, 0.06, 0.01] { $0.meter.push(level) }
         }, height: 430) }),
         ("ask-permission", { ask(exampleAsk(permission: true), height: 250) }),
+        // Near the hand-over to Claude's own window, and the note once it went there.
+        ("ask-handover", { ask(exampleAsk { $0.left = 9 }, height: 360) }),
+        ("ask-gone", { ask(exampleAsk { $0.item = nil; $0.goneNote = "That question went to Claude's own window — answer it there." }, height: 110) }),
         ("setup-1-welcome", { setup(exampleSetup {
             $0.counter = "STEP 1 OF 7"; $0.heading = "Welcome to Droid Ears"; $0.showBack = false
             $0.body = "Speak instead of typing: hold a key (or say a name), talk, and your words are pasted where the cursor is.\n\n• Everything is understood on this Mac. No sound and no text is sent anywhere.\n• The words are only pasted. Return is never pressed for you, so nothing is sent by mistake."
