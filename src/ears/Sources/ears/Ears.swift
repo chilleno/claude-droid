@@ -69,6 +69,8 @@ final class Ears {
     var engineObserver: NSObjectProtocol?
     var lastSound = Date()             // when the microphone last delivered anything
     var micWorking = true
+    var micOn = false                  // the microphone is open (macOS shows it in use)
+    var micTriedAt = Date.distantPast
     var micWatchdog: DispatchSourceTimer?
     let wanted = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
     var speechModel: SpeechModel
@@ -126,14 +128,14 @@ final class Ears {
     func start(keyName: String) {
         started = true
         panel.onPrompt = { [unowned self] prompt in usePrompt(prompt) }
-        guard startMicrophone() else {
+        if micNeeded, !startMicrophone() {
             print("ERROR: cannot start the microphone (no input, or macOS refused it)")
             exit(3)
         }
         let watchdog = DispatchSource.makeTimerSource(queue: .main)
         watchdog.schedule(deadline: .now() + 3, repeating: 3)
         watchdog.setEventHandler { [unowned self] in
-            if Date().timeIntervalSince(lastSound) > 3 { restartMicrophone("no sound arriving") }
+            if micOn, Date().timeIntervalSince(lastSound) > 3 { restartMicrophone("no sound arriving") }
             // The key could not be watched yet (Accessibility just granted?): try again.
             if keyWatched != Hotkey.allowed {
                 keyWatched = hotkey?.start() ?? false
@@ -147,7 +149,7 @@ final class Ears {
         self.keyName = keyName
         let key = Hotkey(name: keyName) ?? Hotkey(name: "none")!
         if key.keyCode == -1, keyName != "none" { print("ERROR: unknown key \(keyName)"); self.keyName = "none" }
-        key.onDown = { [unowned self] in apply(core.keyDown(now: now)) }
+        key.onDown = { [unowned self] in openMicrophone(); apply(core.keyDown(now: now)) }
         key.onUp = { [unowned self] in apply(core.keyUp(now: now)) }
         key.onEscape = { [unowned self] in escapePressed() }
         hotkey = key
@@ -165,6 +167,7 @@ final class Ears {
             let can = !(setup?.isVisible == true && !speechModel.installed)
             if can != canTranscribe { canTranscribe = can; core.setCanTranscribe(on: can) }
             apply(core.tick(now: now))
+            followMicrophone()
             // What the plugin's hook left for this Mac: a sound, the droid at the top of the screen.
             if appMode { asks.poll(); macReactions.poll(); devices.poll() }
         }
@@ -326,6 +329,35 @@ final class Ears {
 
     // MARK: the microphone
 
+    /// The microphone is open only when something listens: a recording, starting by the name,
+    /// or the setup window's meter. The rest of the time macOS shows it unused.
+    var micNeeded: Bool { listening || phase != .idle || setup?.isVisible == true }
+
+    /// Open or close the microphone to match what is needed; looked at ten times a second.
+    func followMicrophone() {
+        if micNeeded {
+            // A microphone that would not open is tried again every 3 s, not every tick.
+            if !micOn, Date().timeIntervalSince(micTriedAt) > 3 { openMicrophone() }
+        } else if micOn { closeMicrophone() }
+    }
+
+    /// A recording is about to start: the sound must already be arriving.
+    func openMicrophone() {
+        guard !micOn else { return }
+        micTriedAt = Date()
+        restartMicrophone("needed")
+    }
+
+    func closeMicrophone() {
+        if let engineObserver { NotificationCenter.default.removeObserver(engineObserver) }
+        engineObserver = nil
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        engine = AVAudioEngine()
+        micOn = false
+        print("microphone closed (nothing listens)")
+    }
+
     /// (Re)connect to the current default microphone. False when it cannot be started.
     ///
     /// Every start uses a new engine and asks for the sound in the device's own format. An old
@@ -336,6 +368,7 @@ final class Ears {
         if let engineObserver { NotificationCenter.default.removeObserver(engineObserver) }
         engineObserver = nil
         engine.stop()   // the old engine and its tap are dropped whole
+        micOn = false
         guard AVCaptureDevice.default(for: .audio) != nil else { return false }
         engine = AVAudioEngine()
         let input = engine.inputNode
@@ -352,6 +385,7 @@ final class Ears {
         }
         engine.prepare()
         do { try engine.start() } catch { return false }
+        micOn = true
         lastSound = Date()
         // macOS stops the engine whenever the sound devices change. Without this the ears go
         // deaf for good.
@@ -365,7 +399,9 @@ final class Ears {
 
     func restartMicrophone(_ why: String) {
         let ok = startMicrophone()
-        if ok != micWorking || ok {
+        if why == "needed" {
+            if ok || micWorking { print(ok ? "microphone opened" : "microphone cannot be opened — retrying every 3 s") }
+        } else if ok != micWorking || ok {
             print(ok ? "microphone restarted (\(why))" : "microphone lost (\(why)) — retrying every 3 s")
         }
         micWorking = ok
@@ -447,7 +483,7 @@ final class Ears {
     }
 
     /// The menu's button: start a recording that runs until it is pressed again (or the key is).
-    func toggleFromMenu() { apply(core.toggle(now: now)) }
+    func toggleFromMenu() { openMicrophone(); apply(core.toggle(now: now)) }
 
     /// Keep a setting for the next start.
     func saveSetting(_ key: String, _ value: String) { core.saveSetting(key: key, value: value) }
