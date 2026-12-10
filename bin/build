@@ -226,26 +226,29 @@ bundle_app() {
   # The programs the app runs: the droid's, dictation's, the phones', and what they share.
   cp "$ROOT/bin/droidctl" "$ROOT/bin/earsctl" "$ROOT/bin/phonectl" "$ROOT/bin/lib.sh" "$c/Resources/bin/"
   # The droid program too: the bundled droidctl asks it for the reactions in "own" mode.
-  if [ -x "$PREBUILT" ]; then mkdir -p "$c/Resources/bin/prebuilt" && cp "$PREBUILT" "$c/Resources/bin/prebuilt/r2"; fi
+  if [ -x "$PREBUILT" ]; then mkdir -p "$c/Resources/bin/prebuilt" && cp "$PREBUILT" "$c/Resources/bin/prebuilt/droid-server"; fi
   # The plugin rides along too, as the folder Claude Code takes it from: the setup window
   # adds it to Claude Code with one button, without a terminal and without a download.
   # Only what the plugin needs to run — no sources.
   local plugin="$c/Resources/plugin"
   mkdir -p "$plugin/bin" \
     && cp -R "$ROOT/.claude-plugin" "$ROOT/hooks" "$ROOT/skills" "$plugin/" \
-    && cp "$ROOT/bin/droidctl" "$ROOT/bin/earsctl" "$ROOT/bin/phonectl" "$ROOT/bin/lib.sh" "$plugin/bin/" \
+    && cp "$ROOT/bin/droidctl" "$ROOT/bin/lib.sh" "$plugin/bin/" \
     && cp "$ROOT/LICENSE" "$ROOT/README.md" "$plugin/" \
     || { echo "FAILED: could not put the plugin into $app"; return 1; }
-  if [ -x "$PREBUILT" ]; then mkdir -p "$plugin/bin/prebuilt" && cp "$PREBUILT" "$plugin/bin/prebuilt/r2"; fi
+  if [ -x "$PREBUILT" ]; then mkdir -p "$plugin/bin/prebuilt" && cp "$PREBUILT" "$plugin/bin/prebuilt/droid-server"; fi
   find "$plugin" -name .DS_Store -delete 2>/dev/null
   # And the relay's plugin, a folder of its own: Claude's questions, permissions and notices
   # handed to this app, with the one program its hooks run. This one is added always; the
-  # droid's above only where the user switched the droid on.
+  # droid's above only where the user switched the droid on. Here, on the Mac with Droid
+  # Ears, it also carries dictation (earsctl) and the phones (phonectl, and the program
+  # behind it), with the skill that tells Claude about them. Droid Link's copy has neither.
   local relay="$c/Resources/plugin-relay"
   ensure_relay_built || return $?
   mkdir -p "$relay/bin" \
-    && cp -R "$ROOT/plugins/claude-relay/.claude-plugin" "$ROOT/plugins/claude-relay/hooks" "$relay/" \
-    && cp "$RELAY_BIN" "$relay/bin/claude-relay" && cp "$ROOT/LICENSE" "$relay/" \
+    && cp -R "$ROOT/plugins/claude-relay/.claude-plugin" "$ROOT/plugins/claude-relay/hooks" "$ROOT/plugins/claude-relay/skills" "$relay/" \
+    && cp "$RELAY_BIN" "$relay/bin/claude-relay" && cp "$PHONES_BIN" "$relay/bin/claude-phones" \
+    && cp "$ROOT/bin/earsctl" "$ROOT/bin/phonectl" "$ROOT/bin/lib.sh" "$relay/bin/" && cp "$ROOT/LICENSE" "$relay/" \
     || { echo "FAILED: could not put the relay's plugin into $app"; return 1; }
   # The icon is drawn by a small script, so no picture file ships with the plugin.
   local set="$HOME_DIR/AppIcon.iconset"
@@ -309,13 +312,14 @@ LINK_APP="${DROID_LINK_APP:-$HOME/Applications/Droid Link.app}"
 LINK_ID="local.claude-droid.link"
 LINK_BIN="$HOME_DIR/bin/link"
 RELAY_BIN="$HOME_DIR/build-core/release/claude-relay"
+PHONES_BIN="$HOME_DIR/build-core/release/claude-phones"
 
-# The one program the relay's hooks run.
+# The one program the relay's hooks run, and the one behind phonectl (Droid Ears only).
 ensure_relay_built() {
-  if [ -x "$RELAY_BIN" ] && [ -z "$(find "$ROOT/core" -type f -newer "$RELAY_BIN" -not -path '*/target/*' 2>/dev/null | head -1)" ]; then return 0; fi
+  if [ -x "$RELAY_BIN" ] && [ -x "$PHONES_BIN" ] && [ -z "$(find "$ROOT/core" -type f \( -newer "$RELAY_BIN" -o -newer "$PHONES_BIN" \) -not -path '*/target/*' 2>/dev/null | head -1)" ]; then return 0; fi
   find_cargo || { echo "NEED_RUST: building from source needs Rust (https://rustup.rs)."; return 5; }
   if ! (cd "$ROOT/core" && CARGO_TARGET_DIR="$HOME_DIR/build-core" MACOSX_DEPLOYMENT_TARGET=14.0 \
-        nice -n 10 "$CARGO" build --release -p claude-relay >>"$HOME_DIR/build-core.log" 2>&1); then
+        nice -n 10 "$CARGO" build --release -p claude-relay -p claude-phones >>"$HOME_DIR/build-core.log" 2>&1); then
     echo "BUILD_FAILED: see $HOME_DIR/build-core.log"; tail -5 "$HOME_DIR/build-core.log"; return 5
   fi
 }

@@ -290,7 +290,7 @@ If the request is not about the droid, just answer it briefly."
   fi
   rm -f "$HOME_DIR/voice/login-warned"
   echo "$(date '+%Y-%m-%d %H:%M:%S') answer: $answer" >>"$HOME_DIR/voice.log"
-  r2 reply "$answer" >/dev/null 2>&1   # the yes / no / done reaction
+  droid_server reply "$answer" >/dev/null 2>&1   # the yes / no / done reaction
   if [ "$(cfg voice_banner on)" = on ]; then
     title="$name"
     osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title (item 2 of argv)' -e 'end run' \

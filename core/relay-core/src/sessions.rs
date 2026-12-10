@@ -292,7 +292,7 @@ pub fn typed_text(text: &str) -> String {
 // ---- a message through the channel ----
 //
 // The app leaves the message in `say/` of the asks folder, named after the Claude Code
-// process; that session's channel (`r2 channel`) takes it and hands it to Claude Code as a
+// process; that session's channel (`claude-relay channel`) takes it and hands it to Claude Code as a
 // channel message. Files, like the asks: only this user's own programs take part.
 
 fn say_dir(asks_dir: &Path) -> PathBuf { asks_dir.join("say") }

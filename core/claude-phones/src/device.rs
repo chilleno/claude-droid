@@ -1,9 +1,9 @@
-//! `r2 device …` and a receiver without the app: what belongs to the Mac that answers
+//! `claude-relay device …` (phonectl) and a receiver without the app: what belongs to the Mac that answers
 //! (Droid Ears), not to every computer that runs Claude.
 
 use relay_cli::{home, settings};
 
-/// `r2 device …`: the devices paired with this Mac, and what Claude does with one: show
+/// `claude-relay device …`: the devices paired with this Mac, and what Claude does with one: show
 /// text on it, have it speak, take a photo with it. WHICH is a device's name, its place
 /// ("kitchen", "droid") or its fingerprint; "-" or nothing means the only one that is there.
 /// Droid Ears holds the connections: what is asked here is left for it.

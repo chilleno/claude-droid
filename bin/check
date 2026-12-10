@@ -54,20 +54,20 @@ if [ -f "$ROOT/core/Cargo.toml" ]; then
 else skip "core tests — no core yet"; fi
 
 # --- the ready-built droid server shipped with the plugin is the current one ---------------
-if [ -x "$ROOT/bin/prebuilt/r2" ]; then
-  want="r2 $(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/core/Cargo.toml" | head -1)"
-  have="$("$ROOT/bin/prebuilt/r2" version 2>/dev/null)"
-  newer="$(find "$ROOT/core" -type f -newer "$ROOT/bin/prebuilt/r2" -not -path '*/target/*' -not -path '*/tests/*' 2>/dev/null | head -1)"
+if [ -x "$ROOT/bin/prebuilt/droid-server" ]; then
+  want="droid-server $(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/core/Cargo.toml" | head -1)"
+  have="$("$ROOT/bin/prebuilt/droid-server" version 2>/dev/null)"
+  newer="$(find "$ROOT/core" -type f -newer "$ROOT/bin/prebuilt/droid-server" -not -path '*/target/*' -not -path '*/tests/*' 2>/dev/null | head -1)"
   if [ "$have" != "$want" ]; then fail "D0 ready-built server is $have, the source is $want (run: bin/build prebuild)"
   elif [ -n "$newer" ]; then fail "D0 ready-built server is older than ${newer#$ROOT/} (run: bin/build prebuild)"
   else pass "D0 ready-built droid server matches the source ($have)"; fi
-elif [ -d "$ROOT/core/r2" ]; then fail "D0 no ready-built droid server in bin/prebuilt (run: bin/build prebuild)"; fi
+elif [ -d "$ROOT/core/droid-server" ]; then fail "D0 no ready-built droid server in bin/prebuilt (run: bin/build prebuild)"; fi
 
 # --- D3: the droid server answers as the Swift one did --------------------------------------
 # Needs Bluetooth permission, which only an app has: the server is run as a small test app.
-if [ -x "$HOME_DIR/bin/r2" ] && [ -f "$ROOT/tests/data/droid/http-not-connected-swift-0.8.5.tsv" ]; then
+if [ -x "$HOME_DIR/bin/droid-server" ] && [ -f "$ROOT/tests/data/droid/http-not-connected-swift-0.8.5.tsv" ]; then
   data="$HOME_DIR/build-core/check-data"; rm -rf "$data"
-  if "$ROOT/tests/droid/as-app.sh" start "$HOME_DIR/bin/r2" 8379 "$data" >/dev/null 2>&1; then
+  if "$ROOT/tests/droid/as-app.sh" start "$HOME_DIR/bin/droid-server" 8379 "$data" >/dev/null 2>&1; then
     sleep 2
     "$ROOT/tests/droid/http-answers.sh" 8379 >"$HOME_DIR/build-core/check-http.tsv"
     "$ROOT/tests/droid/as-app.sh" stop 8379
@@ -95,7 +95,7 @@ if [ -d "$APP" ]; then
     else fail "P1 signing requirement changed — macOS will ask for the permissions again"; echo "      now: $req"; fi
   else skip "P1 no saved signing requirement (run with --save-baseline)"; fi
   missing=""
-  for f in "Contents/MacOS/Droid Ears" "Contents/Resources/bin/droidctl" "Contents/Resources/bin/earsctl" "Contents/Resources/bin/phonectl" "Contents/Resources/bin/lib.sh" "Contents/MacOS/ears-translate" "Contents/Info.plist" "Contents/Resources/plugin/.claude-plugin/plugin.json" "Contents/Resources/plugin/hooks/hooks.json" "Contents/Resources/plugin/bin/droidctl"; do
+  for f in "Contents/MacOS/Droid Ears" "Contents/Resources/bin/droidctl" "Contents/Resources/bin/earsctl" "Contents/Resources/bin/phonectl" "Contents/Resources/bin/lib.sh" "Contents/MacOS/ears-translate" "Contents/Info.plist" "Contents/Resources/plugin/.claude-plugin/plugin.json" "Contents/Resources/plugin/hooks/hooks.json" "Contents/Resources/plugin/bin/droidctl" "Contents/Resources/plugin-relay/bin/claude-relay" "Contents/Resources/plugin-relay/bin/claude-phones" "Contents/Resources/plugin-relay/bin/earsctl" "Contents/Resources/plugin-relay/bin/phonectl" "Contents/Resources/plugin-relay/bin/lib.sh" "Contents/Resources/plugin-relay/skills/ears-and-phones/SKILL.md"; do
     [ -e "$APP/$f" ] || missing="$missing $f"
   done
   for k in NSMicrophoneUsageDescription NSBluetoothAlwaysUsageDescription; do
@@ -151,7 +151,7 @@ EYES="$HOME_DIR/bin/eyes-mac"
 if nice -n 10 "$ROOT/bin/build" eyes build >/dev/null 2>&1 && [ -x "$EYES" ]; then
   # With the app's program: what the phone hears is understood by the speech model too.
   heard=(); [ -x "$EARS" ] && heard=("$EARS" "$ROOT/tests/data/audio/04-es-deploy-synthetic.wav" "Hola, necesito que revises")
-  out="$(nice -n 10 "$ROOT/tests/eyes-e2e.sh" "$ROOT/bin/prebuilt/r2" "$EYES" "${heard[@]}" 2>&1)"
+  out="$(nice -n 10 "$ROOT/tests/eyes-e2e.sh" "$HOME_DIR/build-core/release/claude-phones" "$EYES" "${heard[@]}" 2>&1)"
   if [ $? = 0 ]; then pass "E1 ${out#PASS: }"; else fail "E1 the phone and the Mac did not get through"; echo "$out" | head -12; fi
   EPICS="$ROOT/tests/pictures-eyes"; EDRAWN="$HOME_DIR/pictures-eyes"
   rm -rf "$EDRAWN"
@@ -196,7 +196,7 @@ if nice -n 10 "$ROOT/bin/build" link bundle "$LINKDIR" >/dev/null 2>&1 && [ -d "
   # L2: and with only what it carries it does its whole job. Two folders stand for two
   # computers; a hook asks through claude-relay, Droid Link's program hands it on, the
   # answer comes back; and no droid server is asked for or started.
-  out="$(nice -n 10 "$ROOT/tests/link-e2e.sh" "$ROOT/bin/prebuilt/r2" "$link/Contents/Resources/plugin/bin/claude-relay" "$link/Contents/MacOS/Droid Link" 2>&1)"
+  out="$(nice -n 10 "$ROOT/tests/link-e2e.sh" "$HOME_DIR/build-core/release/claude-phones" "$link/Contents/Resources/plugin/bin/claude-relay" "$link/Contents/MacOS/Droid Link" 2>&1)"
   if [ $? = 0 ]; then pass "L2 ${out#PASS: }"; else fail "L2 Droid Link did not get a question through"; echo "$out" | head -12; fi
   # V3: its window looks as it did.
   LPICS="$ROOT/tests/pictures-link"; LDRAWN="$HOME_DIR/pictures-link"
@@ -222,14 +222,15 @@ else skip "X1 no phone app built to look at"; fi
 found=""
 grep -q "Event::View\|Message::View *{[^}]*} *=>" "$ROOT/core/phone-link/src/device.rs" && found="$found; the phone's link takes pictures in"
 grep -rq "deviceView(\|DeviceView\|deviceWatch(" "$ROOT/src/eyes/Sources/EyesKit" && found="$found; the phone app can ask for or show a view"
-grep -q "watch" "$ROOT/core/r2/src/device.rs" "$ROOT/bin/phonectl" && found="$found; a command line can ask for the live view"
-grep -rq "phone-kit\|phone_link\|phone-link" "$ROOT/core/link-app/Cargo.toml" "$ROOT/core/forward-kit/Cargo.toml" && found="$found; Droid Link holds the phones' code"
+grep -q "watch" "$ROOT/core/claude-phones/src/device.rs" "$ROOT/bin/phonectl" && found="$found; a command line can ask for the live view"
+grep -rq "phone-kit\|phone_link\|phone-link" "$ROOT/core/link-app/Cargo.toml" "$ROOT/core/forward-kit/Cargo.toml" "$ROOT/core/claude-relay/Cargo.toml" "$ROOT/core/relay-cli/Cargo.toml" && found="$found; Droid Link holds the phones' code"
+[ -n "$(find "$HOME/Applications/Droid Link.app" -name 'claude-phones' -o -name phonectl 2>/dev/null | head -1)" ] && found="$found; Droid Link carries phonectl"
 if [ -z "$found" ]; then pass "X2 a phone's camera goes one way: to its Mac, asked for only by the app's button"
 else fail "X2${found#;}"; fi
 # A1: nobody said they have a droid (a fresh data folder): a Claude session that starts
 # asks for no droid server. Only the decision is asked for; nothing is started.
 fresh="$(mktemp -d -t droid-a1)"
-answer="$(echo '{"hook_event_name":"SessionStart","cwd":"/tmp"}' | DROID_HOME="$fresh" DROID_PORT=18377 "$ROOT/bin/prebuilt/r2" hook session-start 2>/dev/null)"
+answer="$(echo '{"hook_event_name":"SessionStart","cwd":"/tmp"}' | DROID_HOME="$fresh" DROID_PORT=18377 "$ROOT/bin/prebuilt/droid-server" hook session-start 2>/dev/null)"
 rm -rf "$fresh"
 if [ "$answer" = START ]; then due "A1 a session start asks for a droid server though nobody has a droid (step 7)"
 else pass "A1 without a droid switched on, a session start asks for no droid server"; fi
@@ -240,13 +241,14 @@ else pass "A1 without a droid switched on, a session start asks for no droid ser
 found=""
 grep '"command"' "$ROOT/hooks/hooks.json" | grep -q "droidctl ask\|claude-relay" && found="$found; the droid's hooks ask or call the relay"
 grep -q "mcpServers\|channels" "$ROOT/.claude-plugin/plugin.json" && found="$found; the droid's plugin carries a channel"
-grep -rq "droidctl\|r2 \|prebuilt" "$ROOT/plugins/claude-relay/hooks" "$ROOT/plugins/claude-relay/.claude-plugin" && found="$found; the relay's plugin calls the droid"
-[ -d "$ROOT/plugins/claude-relay/skills" ] && found="$found; the relay's plugin carries a skill"
+grep -rq "droidctl\|r2 \|droid-server\|prebuilt" "$ROOT/plugins/claude-relay/hooks" "$ROOT/plugins/claude-relay/.claude-plugin" && found="$found; the relay's plugin calls the droid"
+grep -rq "droidctl\|r2 \|droid-server\|prebuilt" "$ROOT/plugins/claude-relay/skills" && found="$found; the relay's skill sends Claude to the droid"
+grep -qE "^(earsctl|phonectl) " "$ROOT/skills/droid/SKILL.md" && found="$found; the droid's skill still teaches dictation or phones"
 two="$(mktemp -d -t droid-p4)"
 echo "$$" > "$two/ears.pid"; printf 'droid=on\nmac_sounds=on\n' > "$two/config"
 event='{"hook_event_name":"Stop","session_id":"p4","cwd":"/tmp"}'
 if [ -x "$HOME_DIR/build-core/release/claude-relay" ]; then
-  echo "$event" | DROID_HOME="$two" DROID_PORT=18378 "$ROOT/bin/prebuilt/r2" hook done >/dev/null 2>&1
+  echo "$event" | DROID_HOME="$two" DROID_PORT=18378 "$ROOT/bin/prebuilt/droid-server" hook done >/dev/null 2>&1
   echo "$event" | DROID_HOME="$two" DROID_PORT=18378 "$HOME_DIR/build-core/release/claude-relay" hook done >/dev/null 2>&1
   lines="$(wc -l < "$two/mac-sounds.queue" 2>/dev/null | tr -d ' ')"
   [ "${lines:-0}" = 1 ] || found="$found; one event left ${lines:-0} notices for the app, not 1"

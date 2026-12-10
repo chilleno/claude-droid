@@ -1,5 +1,5 @@
 [package]
-name = "r2"
+name = "droid-server"
 version.workspace = true
 license.workspace = true
 edition.workspace = true
@@ -11,7 +11,6 @@ relay-core = { path = "../relay-core" }
 relay-cli = { path = "../relay-cli" }
 pair-net = { path = "../pair-net" }
 relay-net = { path = "../relay-net" }
-phone-link = { path = "../phone-link" }
 libc = "0.2"
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "signal", "macros"] }

@@ -129,7 +129,7 @@ struct LinkView: View {
                     if !profile.problem.isEmpty { Text(profile.problem).font(.callout).foregroundStyle(Look.bad) }
                 }
             } header: { Text("Claude Code on this computer") } footer: {
-                Text("Each profile needs the claude-relay plugin once; the sessions started afterwards hand their questions to Droid Link. “Update” swaps an older, larger plugin for it.")
+                Text("Each profile needs the claude-relay plugin once; the sessions started afterwards hand their questions to Droid Link. An older, larger plugin is swapped for it by itself.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
 
@@ -262,6 +262,9 @@ final class DroidLink: NSObject, NSMenuDelegate, NetServiceBrowserDelegate, NetS
                 DispatchQueue.main.async {
                     guard let self, let index = self.model.profiles.firstIndex(where: { $0.id == profile.id }) else { return }
                     self.model.profiles[index].link = link
+                    // An older, larger plugin is swapped for the relay at once: there is
+                    // nothing to choose, and until then that profile's questions stay put.
+                    if link == .old, !self.model.profiles[index].busy { self.connect(profile.id) }
                 }
             }
         }

@@ -1,19 +1,19 @@
-// r2 — talk to a Disney Droid Depot droid over Bluetooth LE.
+// droid-server — talk to a Disney Droid Depot droid over Bluetooth LE.
 //
-//   r2 serve [port]            serve the HTTP API on 127.0.0.1 (default 8377). Keeps
+//   droid-server serve [port]            serve the HTTP API on 127.0.0.1 (default 8377). Keeps
 //                              running: connects when the droid shows up, reconnects after
 //                              it was off, sets volume 100 on every connect.
 //                              R2_DATA_DIR = folder for macros.json (default: the folder of
 //                              this program).
-//   r2 scan [seconds]          list every Bluetooth LE device around, droids flagged
-//   r2 connect [bank] [track]  connect, play one built-in sound, disconnect
-//   r2 drive [speed]           connect and drive from the keyboard (speed 0-255, default 150)
-//   r2 hook EVENT              what `droidctl hook` runs for every Claude Code hook: decides the
+//   droid-server scan [seconds]          list every Bluetooth LE device around, droids flagged
+//   droid-server connect [bank] [track]  connect, play one built-in sound, disconnect
+//   droid-server drive [speed]           connect and drive from the keyboard (speed 0-255, default 150)
+//   droid-server hook EVENT              what `droidctl hook` runs for every Claude Code hook: decides the
 //                              reaction from the event, the JSON on standard input and the
 //                              settings, and asks the droid server for it
-//   r2 event NAME | working TTL [force] | reply TEXT     single reactions, by the same rules
-//   r2 mute EVENT | unmute EVENT | config [KEY VALUE]    the switches in ~/.claude-droid/config
-//   r2 do <step>...            connect, run scripted steps in order, stop, disconnect
+//   droid-server event NAME | working TTL [force] | reply TEXT     single reactions, by the same rules
+//   droid-server mute EVENT | unmute EVENT | config [KEY VALUE]    the switches in ~/.claude-droid/config
+//   droid-server do <step>...            connect, run scripted steps in order, stop, disconnect
 //        fw:MS bk:MS sl:MS sr:MS   wheels: forward / backward / spin left / spin right
 //        hl:MS hr:MS               head left / right
 //        beep:BANK:TRACK           play a built-in sound
@@ -28,7 +28,6 @@
 // Turn the droid ON and its remote OFF before connecting (the droid accepts one link).
 // Must run from a terminal that has macOS Bluetooth permission.
 
-mod device;
 mod droid_place;
 
 use droid_core::protocol::Motor;
@@ -194,26 +193,25 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let verb = args.first().map(String::as_str).unwrap_or("");
     if verb == "version" {
-        println!("r2 {}", env!("CARGO_PKG_VERSION"));
+        println!("droid-server {}", env!("CARGO_PKG_VERSION"));
         return;
-    }
-    // What belongs to the Mac that answers: its phones, and a receiver for the checks.
-    if verb == "device" { return device::device(&args[1..]) }
-    if verb == "remote" && args.get(1).map(String::as_str) == Some("receive") {
-        return device::receive(args.get(2).and_then(|p| p.parse().ok()).unwrap_or(pair_net::PORT));
     }
     // The droid's part of Claude's hooks: its reactions, mute and config. This program tells
     // the droid and nobody else; the app is told by the relay's own hook (claude-relay).
     let place = droid_place::DroidPlace { port: droid_place::port(), answer: Default::default() };
     let droid = relay_cli::Droid { place: &place, server_up: &droid_place::server_up, alone: true };
     // What is the relay's is not answered here.
+    if verb == "device" {
+        println!("That is claude-phones': phonectl {}", args[1..].join(" "));
+        std::process::exit(64);
+    }
     if ["ask", "channel", "remote", "sessions"].contains(&verb) {
         println!("That is claude-relay's: claude-relay {}", args.join(" "));
         std::process::exit(64);
     }
     if relay_cli::run(&args, Some(&droid)) { return }
     if !["scan", "connect", "drive", "do", "serve"].contains(&verb) {
-        println!("usage: r2 scan [seconds] | r2 connect [bank] [track] | r2 drive [speed 0-255] | r2 serve [port] | r2 do <step>...");
+        println!("usage: droid-server scan [seconds] | droid-server connect [bank] [track] | droid-server drive [speed 0-255] | droid-server serve [port] | droid-server do <step>...");
         std::process::exit(64);
     }
     let number = |index: usize| args.get(index).and_then(|a| a.parse::<f64>().ok());

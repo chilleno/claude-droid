@@ -14,7 +14,7 @@ HOME_DIR="${DROID_HOME:-$HOME/.claude-droid}"
 if [ -z "${DROID_HOME:-}" ] && [ ! -e "$HOME_DIR" ] && [ -d "$HOME/.droid-depot" ]; then HOME_DIR="$HOME/.droid-depot"; fi
 PORT="${DROID_PORT:-8377}"
 BASE="http://127.0.0.1:$PORT"
-BIN="$HOME_DIR/bin/r2"
+BIN="$HOME_DIR/bin/droid-server"
 LOG="$HOME_DIR/server.log"
 PIDFILE="$HOME_DIR/server.pid"
 CONFIG="$HOME_DIR/config"
@@ -23,7 +23,9 @@ EARS="$HOME_DIR/bin/ears"
 EARS_LOG="$HOME_DIR/ears.log"
 EARS_PID="$HOME_DIR/ears.pid"
 # The ready-built droid program shipped with the plugin; one built from source otherwise.
-PREBUILT="$ROOT/bin/prebuilt/r2"
+PREBUILT="$ROOT/bin/prebuilt/droid-server"
+# It was called r2 before: the old copy goes.
+[ -f "$HOME_DIR/bin/r2" ] && rm -f "$HOME_DIR/bin/r2"
 # Droid Ears as an app.
 APP="${DROID_APP:-$HOME/Applications/Droid Ears.app}"
 APP_ID="local.claude-droid.ears"
@@ -71,8 +73,8 @@ build() {
   fi
   echo "building the droid server (first run or after an update, about a minute)..."
   if (cd "$ROOT/core" && CARGO_TARGET_DIR="$HOME_DIR/build-core" MACOSX_DEPLOYMENT_TARGET=14.0 \
-        nice -n 10 "$CARGO" build --release -p r2 >"$HOME_DIR/build.log" 2>&1); then
-    cp "$HOME_DIR/build-core/release/r2" "$BIN.new" && mv "$BIN.new" "$BIN"
+        nice -n 10 "$CARGO" build --release -p droid-server >"$HOME_DIR/build.log" 2>&1); then
+    cp "$HOME_DIR/build-core/release/droid-server" "$BIN.new" && mv "$BIN.new" "$BIN"
   else
     echo "BUILD_FAILED: see $HOME_DIR/build.log"
     tail -5 "$HOME_DIR/build.log"
@@ -94,7 +96,7 @@ ensure_built() {
 }
 
 # The droid program, without building anything: hooks must be fast.
-r2() {
+droid_server() {
   local program="$BIN"
   # After an update the ready-built program is newer than the one built or copied earlier.
   if [ -x "$PREBUILT" ] && { [ ! -x "$BIN" ] || [ "$PREBUILT" -nt "$BIN" ]; }; then program="$PREBUILT"; fi
@@ -103,11 +105,11 @@ r2() {
 }
 
 # Play the reaction for an event, unless reactions are off or this one is muted.
-send_event() { r2 event "$1" >/dev/null 2>&1; }
+send_event() { droid_server event "$1" >/dev/null 2>&1; }
 
 # Tell the server Claude is busy for the next $1 seconds ($2 = "force": even right after a
 # turn ended).
-keep_working() { r2 working "$1" "${2:-}" >/dev/null 2>&1; }
+keep_working() { droid_server working "$1" "${2:-}" >/dev/null 2>&1; }
 
 # The Droid Ears app (not the terminal ears) is running.
 app_running() { [ -f "$EARS_PID" ] && ps -p "$(cat "$EARS_PID")" -o command= 2>/dev/null | grep -q "Droid Ears.app"; }

@@ -1,7 +1,7 @@
 //! Permissions in two places at once. A Claude Code session started with this plugin's
 //! channel (`--dangerously-load-development-channels plugin:claude-relay@claude-relay`)
 //! shows its own permission dialog in the terminal and hands the same request to the
-//! channel, `r2 channel`; the channel puts it at the notch like any other ask. Whichever is
+//! channel, `claude-relay channel`; the channel puts it at the notch like any other ask. Whichever is
 //! answered first counts: an answer at the notch goes back through the channel, and Claude
 //! Code closes its dialog; an answer in the terminal is not told to the channel, so the hooks
 //! that follow it (the tool ran, failed, a new prompt, the turn ended) take the ask away.

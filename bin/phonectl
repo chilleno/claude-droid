@@ -6,8 +6,19 @@
 # there. Anything but success starts with NOT_DONE: and says why in words.
 
 set -u
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-. "$ROOT/bin/lib.sh"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+HOME_DIR="${DROID_HOME:-$HOME/.claude-droid}"
+
+# The program behind it ships beside it in the relay's plugin inside Droid Ears; the app's
+# own copy of this script finds it in that plugin; from the source folder, the built one.
+phones() {
+  local program
+  for program in "$HERE/claude-phones" "$HERE/../plugin-relay/bin/claude-phones" "$HOME_DIR/build-core/release/claude-phones"; do
+    [ -x "$program" ] && { DROID_HOME="$HOME_DIR" "$program" "$@"; return $?; }
+  done
+  echo "NOT_DONE: phones need Droid Ears on this Mac (the program behind phonectl is not here)."
+  return 1
+}
 
 usage() {
   cat <<'EOF'
@@ -24,5 +35,5 @@ EOF
 
 case "${1:-help}" in
   help|-h|--help) usage ;;
-  *) r2 device "$@"; exit $? ;;
+  *) phones device "$@"; exit $? ;;
 esac

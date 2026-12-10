@@ -1,0 +1,12 @@
+[package]
+name = "claude-phones"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "The command behind phonectl: the phones paired with the Mac that runs Droid Ears. Ships with Droid Ears only; nothing of the droid, and Droid Link never carries it."
+
+[dependencies]
+relay-cli = { path = "../relay-cli" }
+relay-net = { path = "../relay-net" }
+pair-net = { path = "../pair-net" }
+phone-link = { path = "../phone-link" }

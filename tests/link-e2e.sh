@@ -5,7 +5,7 @@
 # hands it to the other, where it is answered; the answer comes back to the hook. Then a
 # notice goes the same way. And nothing of a droid is started on the way.
 #
-# usage: tests/link-e2e.sh R2 CLAUDE_RELAY LINK [-v]
+# usage: tests/link-e2e.sh CLAUDE_PHONES CLAUDE_RELAY LINK [-v]
 #        R2 only plays the Mac that answers (a receiver without the app).
 set -u
 R="$1"; C="$2"; L="$3"; VERBOSE="${4:-}"
@@ -18,7 +18,7 @@ mkdir -p "$T/mac/asks" "$T/other"
 printf 'remote_receive=on\n' > "$T/mac/config"
 until_line() { local i; for i in $(seq 1 "${3:-80}"); do grep -q "$1" "$2" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
 check() { case "$2" in *"$3"*) [ -n "$VERBOSE" ] && echo "  ok: $1"; return 0 ;; esac; echo "FAIL: $1 — wanted \"$3\", got: $2"; failed=1; }
-servers_before="$(pgrep -f 'r2 serve' | wc -l | tr -d ' ')"
+servers_before="$(pgrep -f '(r2|droid-server) serve' | wc -l | tr -d ' ')"
 
 # The Mac that answers.
 DROID_HOME="$T/mac" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
@@ -57,7 +57,7 @@ check "a notice reaches the Mac that answers" "$(cat "$T/mac/mac-sounds.queue" 2
 check "a session start asks for no droid server" "[$(echo '{"hook_event_name":"SessionStart","cwd":"/tmp/shop"}' | DROID_HOME="$T/other" "$C" hook session-start)]" "[]"
 printf 'droid=on\nautostart=on\n' >> "$T/other/config"
 check "not even with a droid switched on in the settings file" "[$(echo '{"hook_event_name":"SessionStart","cwd":"/tmp/shop"}' | DROID_HOME="$T/other" "$C" hook session-start)]" "[]"
-check "no droid server was started" "$(pgrep -f 'r2 serve' | wc -l | tr -d ' ')" "$servers_before"
+check "no droid server was started" "$(pgrep -f '(r2|droid-server) serve' | wc -l | tr -d ' ')" "$servers_before"
 check "nothing of a droid was left in its folder" "$(ls "$T/other" | grep -cE 'server.log|macros.json|bluetooth' | tr -d ' ')" "0"
 
 [ -n "$VERBOSE" ] && { echo "--- Droid Link's program said"; cat "$T/link.out"; echo "--- the hook got"; cat "$T/hook.out"; }

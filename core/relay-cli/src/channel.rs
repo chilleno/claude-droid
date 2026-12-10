@@ -1,4 +1,4 @@
-//! `r2 channel`: this plugin's Claude Code channel, an MCP server on standard input and
+//! `claude-relay channel`: this plugin's Claude Code channel, an MCP server on standard input and
 //! output that only relays permission requests. Claude Code (started with the channel)
 //! shows its own dialog in the terminal and sends the same request here; it goes to Droid
 //! Ears (or Droid Link) as an ask, and an answer there goes back as the channel's verdict.

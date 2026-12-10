@@ -106,7 +106,7 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
     // A program without a droid has none, whatever the settings file says.
     if droid.is_none() { switches.droid = false }
     match argument(0) {
-        // r2 hook EVENT   (Claude Code's JSON on standard input, when there is one)
+        // claude-relay / droid-server hook EVENT   (Claude Code's JSON on standard input, when there is one)
         "hook" => {
             let name = argument(1);
             let mut text = String::new();
@@ -128,11 +128,11 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
             // Clearing questions the terminal settled is the relay's work, not the droid's.
             if !droid.is_some_and(|d| d.alone) { settle_relayed(name, input.as_ref()); }
         }
-        // r2 event NAME          play a reaction, unless reactions are off or it is muted
+        // claude-relay / droid-server event NAME          play a reaction, unless reactions are off or it is muted
         "event" => send(switches.event(argument(1)), &SessionInfo::default(), droid),
-        // r2 working TTL [force] keep the working animation going
+        // claude-relay / droid-server working TTL [force] keep the working animation going
         "working" => send(switches.keep_working(argument(1).parse().unwrap_or(45), argument(2) == "force"), &SessionInfo::default(), droid),
-        // r2 reply TEXT          the yes / no / done reaction for a finished reply
+        // claude-relay / droid-server reply TEXT          the yes / no / done reaction for a finished reply
         "reply" => send(switches.reply(argument(1)), &SessionInfo::default(), droid),
         "mute" | "unmute" => {
             let Some(list) = muted_after(&switches.muted, argument(1), argument(0) == "mute") else {
@@ -142,13 +142,13 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
             let _ = settings().set("muted", &list.join(","));
             println!("muted events: {}", if list.is_empty() { "none".to_string() } else { list.join(",") });
         }
-        // r2 ask question|permission   (Claude Code's JSON on standard input; the answer for
+        // claude-relay ask question|permission   (Claude Code's JSON on standard input; the answer for
         // Claude Code on standard output, or nothing: then the terminal asks as usual)
         "ask" => ask(argument(1)),
-        // r2 channel   this plugin's Claude Code channel (an MCP server on standard input/output)
+        // claude-relay channel   this plugin's Claude Code channel (an MCP server on standard input/output)
         "channel" => channel::run(),
         "remote" => remote(&args[1..]),
-        // r2 sessions [ID]   the Claude Code sessions running here; with an id, what was last said
+        // claude-relay sessions [ID]   the Claude Code sessions running here; with an id, what was last said
         "sessions" => sessions(argument(1)),
         "config" => config(&args[1..]),
         _ => return false,
@@ -179,7 +179,7 @@ fn settle_relayed(name: &str, input: Option<&serde_json::Value>) {
     }
 }
 
-/// `r2 sessions [ID]`: what the app's Sessions window lists, and reads of one session.
+/// `claude-relay sessions [ID]`: what the app's Sessions window lists, and reads of one session.
 /// Only looks; a message is sent from the window.
 fn sessions(id: &str) {
     use relay_core::sessions;
@@ -201,7 +201,7 @@ fn sessions(id: &str) {
     }
 }
 
-/// `r2 remote …`: pair with a Mac, list, forget, choose; and a receiver without the app.
+/// `claude-relay remote …`: pair with a Mac, list, forget, choose; and a receiver without the app.
 fn remote(args: &[String]) {
     use pair_net::{caller, keys};
     let argument = |index: usize| args.get(index).map(String::as_str).unwrap_or("");

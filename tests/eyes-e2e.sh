@@ -7,7 +7,7 @@
 # With EARS (the Mac app's program) and a recording, also: what is said to the phone after
 # its name is understood on the Mac by the speech model, and the words show on the phone.
 #
-# usage: tests/eyes-e2e.sh R2 EYES_MAC [-v] [EARS RECORDING WORDS]
+# usage: tests/eyes-e2e.sh CLAUDE_PHONES EYES_MAC [-v] [EARS RECORDING WORDS]
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }

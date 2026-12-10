@@ -2,7 +2,7 @@
 # droidctl — start, stop and talk to the Droid Depot droid server (macOS). The droid, and
 # nothing else: dictation is `earsctl`, phones are `phonectl`, building is `bin/build`.
 #
-# The server (`r2 serve`: ready-built in bin/prebuilt/r2 — or the same service inside the
+# The server (`droid-server serve`: ready-built in bin/prebuilt/droid-server — or the same service inside the
 # Droid Ears app) holds the Bluetooth link to the droid and serves an HTTP API on 127.0.0.1.
 # Run `droidctl help` for the commands.
 #
@@ -152,7 +152,7 @@ cmd_stop() {
   local pid=""
   [ -f "$PIDFILE" ] && pid="$(cat "$PIDFILE")"
   # Only signal a process that really is our server.
-  if [ -z "$pid" ] || ! ps -p "$pid" -o command= 2>/dev/null | grep -q "r2 serve"; then
+  if [ -z "$pid" ] || ! ps -p "$pid" -o command= 2>/dev/null | grep -qE "(r2|droid-server) serve"; then
     pid="$(pgrep -f "$BIN serve" | head -1)"
   fi
   if [ -z "$pid" ]; then
@@ -193,16 +193,16 @@ cmd_status() {
 cmd_hook() {
   # Claude Code's JSON arrives on standard input and goes straight through.
   local answer
-  answer="$(r2 hook "${1:-}" 2>/dev/null)"
+  answer="$(droid_server hook "${1:-}" 2>/dev/null)"
   # A session started with no server running: bring one up in the background; the droid
   # plays "connect" when it links.
   if [ "$answer" = START ]; then ("$SELF" start --wait 5 >/dev/null 2>&1 &); fi
   return 0
 }
 
-cmd_mute() { r2 "$@"; }     # mute EVENT | unmute EVENT
+cmd_mute() { droid_server "$@"; }     # mute EVENT | unmute EVENT
 
-cmd_config() { r2 config "$@"; }
+cmd_config() { droid_server config "$@"; }
 
 # ---------- macros, and what is the matter ----------
 

@@ -5,7 +5,7 @@
 //! - every question and permission waiting on this Mac is shown on it too, and an answer
 //!   given there counts as one given at the notch;
 //! - what is left for it in its `out` folder is sent: text to show, words to say, "take a
-//!   photo". Programs that are not the app (the `r2` switches Claude uses) leave things
+//!   photo". Programs that are not the app (phonectl, which Claude uses) leave things
 //!   there; that is why it is a folder and not memory;
 //! - what it sends is put in its `in` folder (a photo, "done"), and what is said to it in
 //!   `heard`.

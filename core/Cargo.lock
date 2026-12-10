@@ -361,6 +361,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "claude-phones"
+version = "0.15.0"
+dependencies = [
+ "pair-net",
+ "phone-link",
+ "relay-cli",
+ "relay-net",
+]
+
+[[package]]
 name = "claude-relay"
 version = "0.15.0"
 dependencies = [
@@ -518,6 +528,20 @@ dependencies = [
  "serde_json",
  "tokio",
  "uniffi",
+]
+
+[[package]]
+name = "droid-server"
+version = "0.15.0"
+dependencies = [
+ "droid-core",
+ "libc",
+ "pair-net",
+ "relay-cli",
+ "relay-core",
+ "relay-net",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -1136,21 +1160,6 @@ name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
-
-[[package]]
-name = "r2"
-version = "0.15.0"
-dependencies = [
- "droid-core",
- "libc",
- "pair-net",
- "phone-link",
- "relay-cli",
- "relay-core",
- "relay-net",
- "serde_json",
- "tokio",
-]
 
 [[package]]
 name = "rand_core"
