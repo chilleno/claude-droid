@@ -35,6 +35,14 @@ pub struct Forwarder {
     status: Arc<Mutex<Status>>,
 }
 
+/// One line in `asks.log`, as the hooks write it: why a question left the other Mac.
+fn note(home: &Path, line: &str) {
+    use std::io::Write;
+    if let Ok(mut log) = std::fs::OpenOptions::new().create(true).append(true).open(home.join("asks.log")) {
+        let _ = writeln!(log, "{} {line}", now() as u64);
+    }
+}
+
 fn alive(pid: u32) -> bool {
     #[cfg(unix)]
     { pid > 1 && unsafe { libc_kill(pid as i32, 0) } == 0 }
@@ -137,6 +145,7 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
                             say(&status, format!("{} answered the {what}", peer.name));
                         }
                         sender::Outcome::Fallback(reason) => {
+                            note(&home, &format!("{what}: taken from {} ({reason})", peer.name));
                             // The hook then lets the terminal ask, at once.
                             if asks::exists(&dir, &id) { let _ = asks::deliver(&dir, &id, &Reply::Terminal); }
                             say(&status, format!("The {what} went to the terminal: {reason}"));
@@ -162,7 +171,7 @@ fn run(home: PathBuf, name: String, stop: Arc<AtomicBool>, status: Arc<Mutex<Sta
         // Asks shown in the terminal too: answered or cancelled there, they go (a cancel runs
         // no hook). Then the Mac that shows them is told, as for any ask that went.
         turn += 1;
-        if turn % 5 == 0 { asks::sweep(&dir); }
+        if turn % 5 == 0 { for id in asks::sweep(&dir) { note(&home, &format!("question: settled in the terminal, taken from the Mac ({id})")) } }
         if taken.len() > 500 { taken.clear() }
         std::thread::sleep(Duration::from_millis(100));
     }

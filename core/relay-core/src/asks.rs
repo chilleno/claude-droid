@@ -227,8 +227,13 @@ pub fn over_in_record(ask: &Ask) -> bool {
     let _ = file.seek(SeekFrom::Start(size.saturating_sub(512 * 1024)));
     let mut tail = Vec::new();
     let _ = file.read_to_end(&mut tail);
+    // Only the result itself counts: a line of the user's turn that carries this call's
+    // tool_result. Other lines can name the call too (hook progress, attachments), and taking
+    // one of those for the result withdrew questions nobody had answered.
     let needle = format!("\"tool_use_id\":\"{}\"", ask.call);
-    String::from_utf8_lossy(&tail).contains(&needle)
+    String::from_utf8_lossy(&tail).lines().any(|line| {
+        line.contains(&needle) && line.contains("\"type\":\"tool_result\"") && line.contains("\"type\":\"user\"")
+    })
 }
 
 /// The asks shown in a terminal too that the terminal settled — answered or cancelled
@@ -286,6 +291,10 @@ mod sweep_tests {
         ask.terminal = "iterm".into();
         post(&dir, &ask).unwrap();
         assert!(sweep(&dir).is_empty(), "asked, not answered");
+        // Lines that only name the call (a hook's progress, an attachment) are no answer.
+        std::fs::write(&record, format!("{}{}", std::fs::read_to_string(&record).unwrap(),
+            "{\"type\":\"progress\",\"data\":{\"type\":\"hook_progress\"},\"tool_use_id\":\"toolu_A\"}\n")).unwrap();
+        assert!(sweep(&dir).is_empty(), "still not answered");
         std::fs::write(&record, format!("{}{}", std::fs::read_to_string(&record).unwrap(),
             "{\"type\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_A\",\"content\":\"rejected\"}]}\n")).unwrap();
         assert_eq!(sweep(&dir), vec!["typed-1-1"]);
