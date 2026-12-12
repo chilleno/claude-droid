@@ -71,6 +71,13 @@ final class Ears {
     var micWorking = true
     var micOn = false                  // the microphone is open (macOS shows it in use)
     var micTriedAt = Date.distantPast
+    var micNeededAt = Date.distantPast
+    /// The input the microphone was opened on, and its format: a "devices changed" that
+    /// changed neither (headphones switching their own mode as the microphone opens) only
+    /// needs the same engine started again, not a new one.
+    var micDevice = AudioObjectID(0)
+    var micFormat = (rate: 0.0, channels: AVAudioChannelCount(0))
+    var micChanges = 0
     var micWatchdog: DispatchSourceTimer?
     let wanted = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
     var speechModel: SpeechModel
@@ -336,9 +343,14 @@ final class Ears {
     /// Open or close the microphone to match what is needed; looked at ten times a second.
     func followMicrophone() {
         if micNeeded {
+            micNeededAt = Date()
             // A microphone that would not open is tried again every 3 s, not every tick.
             if !micOn, Date().timeIntervalSince(micTriedAt) > 3 { openMicrophone() }
-        } else if micOn { closeMicrophone() }
+        } else if micOn, Date().timeIntervalSince(micNeededAt) > 30 {
+            // Kept a while after the last use: each opening makes Bluetooth headphones change
+            // their mode, which takes a moment and the first words with it.
+            closeMicrophone()
+        }
     }
 
     /// A recording is about to start: the sound must already be arriving.
@@ -387,14 +399,46 @@ final class Ears {
         do { try engine.start() } catch { return false }
         micOn = true
         lastSound = Date()
+        micDevice = Ears.defaultInput()
+        micFormat = (hardware.sampleRate, hardware.channelCount)
         // macOS stops the engine whenever the sound devices change. Without this the ears go
         // deaf for good.
         engineObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in
-            DispatchQueue.main.async { self?.restartMicrophone("sound devices changed") }
+            DispatchQueue.main.async { self?.soundDevicesChanged() }
         }
         return true
+    }
+
+    /// The sound devices changed. They come in bursts (Bluetooth headphones change their mode
+    /// when a microphone opens, several times): look once the burst is over. The same input
+    /// in the same format: start the same engine again. Anything else: a new engine. A new
+    /// engine for every one of them made the microphone go on and off in a loop and lose
+    /// what was said meanwhile.
+    func soundDevicesChanged() {
+        micChanges += 1
+        let turn = micChanges
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, turn == self.micChanges, self.micOn else { return }
+            let now = self.engine.inputNode.inputFormat(forBus: 0)
+            let same = Ears.defaultInput() == self.micDevice && now.sampleRate == self.micFormat.rate && now.channelCount == self.micFormat.channels
+            if same {
+                if self.engine.isRunning { return }
+                if (try? self.engine.start()) != nil { self.lastSound = Date(); return }
+            }
+            self.restartMicrophone("sound devices changed")
+        }
+    }
+
+    /// The input macOS uses now.
+    static func defaultInput() -> AudioObjectID {
+        var device = AudioObjectID(0)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
+        return device
     }
 
     func restartMicrophone(_ why: String) {
