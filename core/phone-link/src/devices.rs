@@ -236,6 +236,39 @@ pub fn take_said(home: &Path) -> Vec<Said> {
     all
 }
 
+/// Something being said to a device right now that has not ended: which device, its id,
+/// and whether it is a dictation (the Talk button).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hearing { pub key: String, pub id: String, pub dictation: bool }
+
+/// What is being said to the devices right now, for the live words. Nothing is taken:
+/// `take_said` takes it once it ended.
+pub fn hearing(home: &Path) -> Vec<Hearing> {
+    let mut all = vec![];
+    for device in Peers::load(home).list.iter().filter(|p| p.device) {
+        let dir = folder(home, &device.key).join("heard");
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let mut open: Vec<String> = entries.flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".pcm").map(str::to_string)).collect();
+        open.sort();
+        for id in open.into_iter().filter(|id| !dir.join(format!("{id}.end")).exists()) {
+            all.push(Hearing { key: device.key.clone(), dictation: dir.join(format!("{id}.dictate")).exists(), id });
+        }
+    }
+    all
+}
+
+/// All the sound so far of something still being said (16 kHz, 16-bit, mono).
+pub fn sound_so_far(home: &Path, key: &str, id: &str) -> Vec<u8> {
+    if !safe(id) { return vec![] }
+    std::fs::read(folder(home, key).join("heard").join(format!("{id}.pcm"))).unwrap_or_default()
+}
+
+/// Still being said: it has not ended, and was not taken.
+pub fn still_hearing(home: &Path, key: &str, id: &str) -> bool {
+    let dir = folder(home, key).join("heard");
+    safe(id) && dir.join(format!("{id}.pcm")).exists() && !dir.join(format!("{id}.end")).exists()
+}
+
 /// What a device shows for something Claude did, or nothing when it is not worth the
 /// screen. A question or a permission is not announced on a device that shows it anyway.
 pub fn notice(event: &str, shows_asks: bool) -> Option<&'static str> {
@@ -683,19 +716,30 @@ trait Part {
     fn take(&mut self, _with: &mut With, _message: &Message) -> io::Result<bool> { Ok(false) }
 }
 
-/// The names the device answers to are this Mac's: told at the start and when they change.
+/// The names the device answers to are this Mac's, and so is the pause that ends what is
+/// said after one (`ears_pause`, as the Mac's own dictation reads it): told at the start and
+/// when either changes.
 #[derive(Default)]
-struct Names { told: Option<Vec<String>>, looked: Option<Instant> }
+struct Names { told: Option<(Vec<String>, f32)>, looked: Option<Instant> }
+
+/// The Mac's pause, as its dictation reads the setting: 2.5 s unless set, never under 0.8 s.
+pub fn pause_of(settings: &relay_core::settings::Settings) -> f32 {
+    settings.get_or("ears_pause", "2.5").parse::<f64>().unwrap_or(2.5).max(0.8) as f32
+}
 
 impl Part for Names {
     fn turn(&mut self, with: &mut With) -> io::Result<()> {
         if self.looked.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) { return Ok(()) }
         self.looked = Some(Instant::now());
-        let names = relay_core::settings::Settings::new(with.home.join("config")).get("ears_names")
+        let settings = relay_core::settings::Settings::new(with.home.join("config"));
+        let names = settings.get("ears_names")
             .map(|list| list.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect::<Vec<_>>()).filter(|n| !n.is_empty());
-        if names.is_some() && names != self.told {
-            with.channel.send(&Message::Names { names: names.clone().unwrap_or_default() })?;
-            self.told = names;
+        let Some(names) = names else { return Ok(()) };
+        let now = Some((names, pause_of(&settings)));
+        if now != self.told {
+            let (names, pause) = now.clone().unwrap_or_default();
+            with.channel.send(&Message::Names { names, pause })?;
+            self.told = now;
         }
         Ok(())
     }
@@ -1271,21 +1315,33 @@ impl Part for Results {
 }
 
 /// What is said to the device after its name: kept until it ended, for the speech model.
+///
+/// After a lost connection the phone sends a recording again from its beginning (`Heard` or
+/// `Dictate` once more, then all its sound): the beginning starts the file afresh. One that
+/// already ended here is not taken a second time.
 #[derive(Default)]
 struct Heard { hearing: HashSet<String> }
+
+/// The recordings that ended, by device: the last few ids, in memory.
+fn ended() -> &'static Mutex<HashMap<String, std::collections::VecDeque<String>>> {
+    static ENDED: OnceLock<Mutex<HashMap<String, std::collections::VecDeque<String>>>> = OnceLock::new();
+    ENDED.get_or_init(Default::default)
+}
+const MOST_ENDED: usize = 100;
+fn has_ended(key: &str, id: &str) -> bool { ended().lock().unwrap().get(key).is_some_and(|ids| ids.iter().any(|i| i == id)) }
 
 impl Part for Heard {
     fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
         let into = with.mine.join("heard");
         match message {
             Message::Heard { id } => {
-                if safe(id) && with.peer.listen {
+                if safe(id) && with.peer.listen && !has_ended(with.key, id) {
                     let _ = std::fs::write(into.join(format!("{id}.pcm")), b"");
                     self.hearing.insert(id.clone());
                 }
             }
             Message::Dictate { id } => {
-                if !safe(id) { return Ok(true) }
+                if !safe(id) || has_ended(with.key, id) { return Ok(true) }
                 if !with.peer.listen {
                     with.channel.send(&Message::Dictated { id: id.clone(), text: String::new(),
                         problem: "Talking to Claude from this phone is switched off on the Mac (My devices › Listening).".into() })?;
@@ -1298,7 +1354,15 @@ impl Part for Heard {
             Message::Sound { id, data } => {
                 if self.hearing.contains(id) { if let Some(bytes) = unhex(data) { let _ = append(&into.join(format!("{id}.pcm")), &bytes, MOST_SOUND); } }
             }
-            Message::HeardEnd { id } => { if self.hearing.remove(id) { let _ = std::fs::write(into.join(format!("{id}.end")), b""); } }
+            Message::HeardEnd { id } => {
+                if self.hearing.remove(id) {
+                    let mut ended = ended().lock().unwrap();
+                    let ids = ended.entry(with.key.to_string()).or_default();
+                    if ids.len() >= MOST_ENDED { ids.pop_front(); }
+                    ids.push_back(id.clone());
+                    let _ = std::fs::write(into.join(format!("{id}.end")), b"");
+                }
+            }
             _ => return Ok(false),
         }
         Ok(true)

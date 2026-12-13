@@ -7,10 +7,14 @@ import Foundation
 // own speech model, shows the words on the phone, and hands them to a Claude session as a
 // message; the phone is told where they went. Claude answers on the phone with
 // `phonectl say` and `phonectl show`.
+//
+// A phone makes no words of its own: while it sends, the words so far come from here too,
+// made as this Mac's preview box makes them (see `preview`).
 
 final class Devices {
     private unowned let ears: Ears
     private var looked = Date.distantPast
+    private var previewed = Date.distantPast
     private var busy = false
     private var following = ""
     /// "Follow me": the droid this app holds, going by the phone that rides on it.
@@ -24,7 +28,13 @@ final class Devices {
 
     /// Called a few times a second; looks twice a second, and only while receiving is on.
     func poll() {
-        guard ears.remote.isOn, Date().timeIntervalSince(looked) >= 0.5 else { return }
+        guard ears.remote.isOn else { return }
+        // The live words are looked at more often: the core says when a pass is due.
+        if Date().timeIntervalSince(previewed) >= 0.2 {
+            previewed = Date()
+            Devices.preview(names: ears.names, transcriber: ears.transcriber)
+        }
+        guard Date().timeIntervalSince(looked) >= 0.5 else { return }
         looked = Date()
         // "Follow me": asked for with droidctl, steered by the core with the droid this app holds.
         let follow = followMe
@@ -43,12 +53,36 @@ final class Devices {
         }
     }
 
+    /// While a phone sends: what it sent so far, understood by the speech model every moment,
+    /// as the Mac's own preview box does it, and the words so far shown there. `shown` hears
+    /// each time words went to a phone (the device's key, the words).
+    static func preview(names: [String], transcriber: Transcriber, shown: @escaping (String, String) -> Void = { _, _ in }) {
+        for job in devicePreviewsDue(now: ProcessInfo.processInfo.systemUptime) {
+            Task {
+                let text = await transcriber.transcribe(job.samples)
+                let sent = devicePreviewHeard(key: job.key, id: job.id, pass: job.pass, settled: job.settled, text: text, names: names)
+                if !sent.isEmpty { shown(job.key, sent) }
+            }
+        }
+    }
+
+    /// The words of a whole recording, as this Mac's own dictation makes them: the name off
+    /// when it was said after the name, the word fixes, and the same translation (words not
+    /// in the language to translate from stay as said).
+    static func words(_ heard: String, afterName: Bool, names: [String], device: String) async -> String {
+        let made = deviceFinalWords(transcript: heard, afterName: afterName, names: names)
+        guard !made.from.isEmpty else { return made.text }
+        print("DEVICE: \(device) translating \(made.from)-\(made.to)")
+        let translation = await Translator.translate(made.text, from: made.from, to: made.to)
+        return deviceTranslated(said: made.text, translation: translation)
+    }
+
     /// Understand what one phone heard, show it there, and (with `hand`) give it to the
     /// session phones talk to. Answers the words.
     static func take(_ said: DeviceSaid, names: [String], transcriber: Transcriber, hand: Bool) async -> String {
         if said.dictation { return await dictated(said, transcriber: transcriber) }
         let heard = await transcriber.transcribe(said.samples)
-        let text = withoutName(transcript: heard, names: names).trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = await words(heard, afterName: true, names: names, device: said.name)
         print("DEVICE: \(said.name) heard \(said.samples.count / 16000) s: \(text.isEmpty ? "(nothing)" : "\(text.count) characters")")
         guard !text.isEmpty else {
             _ = deviceWords(key: said.key, id: said.id, text: "")
@@ -74,15 +108,12 @@ final class Devices {
             return ""
         }
         let heard = await transcriber.transcribe(said.samples)
-        var text = Replacements.load(path: dataHome + "/replacements.txt").apply(text: heard).trimmingCharacters(in: .whitespacesAndNewlines)
-        print("DEVICE: \(said.name) dictated \(said.samples.count / 16000) s: \(text.isEmpty ? "(nothing)" : "\(text.count) characters")")
+        print("DEVICE: \(said.name) dictated \(said.samples.count / 16000) s: \(heard.isEmpty ? "(nothing)" : "\(heard.count) characters")")
+        let text = await words(heard, afterName: false, names: [], device: said.name)
         guard !text.isEmpty else {
             _ = deviceDictated(key: said.key, id: said.id, text: "", problem: "Nothing was understood. Try again.")
             return ""
         }
-        // Translated when dictation on this Mac is; words not in that language stay as said.
-        let direction = (SettingsFile(path: dataHome + "/config").get(key: "ears_translate") ?? "off").split(separator: "-").map(String.init)
-        if direction.count == 2, let translation = await Translator.translate(text, from: direction[0], to: direction[1]), !translation.isEmpty { text = translation }
         history?.add(text: text, time: Date().timeIntervalSince1970)
         _ = deviceDictated(key: said.key, id: said.id, text: text, problem: "")
         return text

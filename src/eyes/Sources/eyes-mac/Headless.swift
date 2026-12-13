@@ -45,6 +45,7 @@ final class PretendViewCamera: ViewCamera {
 ///   switch camera|microphone|messages on|off
 ///   touch                           a touch on the screen (stops following)
 ///   talk FILE                       as if FILE (a sound file) had been said with the Talk button
+///   stream FILE SECONDS [PACE]      the same, sent as it is said, the button pressed SECONDS in
 ///   speak                           press "Speak an answer" on the question shown
 ///   speak FILE                      as if FILE had been said with "Speak an answer"
 ///   send-heard                      "Send this answer": the words understood answer the question shown
@@ -100,6 +101,8 @@ enum Headless {
             tell("speaking", model.speaking ? "SPEAKING" : "")
             tell("looking", model.looking ? "LOOKING" : "")
             tell("words", model.words.isEmpty ? "" : "WORDS \(model.words)")
+            // The Mac's words so far, while the Talk button records or the Mac makes words of it.
+            tell("talkwords", model.talkWords.isEmpty ? "" : "TALK_WORDS \(model.talkWords)")
             tell("names", model.names.isEmpty ? "" : "NAMES \(model.names.joined(separator: ","))")
             tell("sessions", model.attending ? "SESSIONS \(model.sessions.count)" : "")
             tell("writing", model.writing.isEmpty ? "" : "WRITING \(model.writing)")
@@ -165,6 +168,12 @@ enum Headless {
                         guard let samples = sound(words.dropFirst().joined(separator: " ")) else { print("NO_SOUND"); return }
                         eyes.pretendTalk(samples)
                         print("TALKED \(samples.count) samples")
+                    case "stream":
+                        guard words.count >= 3, let samples = sound(words[1]), let press = Double(words[2]) else { print("NO_SOUND"); return }
+                        let pace = words.count > 3 ? Double(words[3]) ?? 1 : 1
+                        eyes.pretendStream(samples, pressAt: press, pace: pace) { sent in
+                            print("STREAMED \(sent) samples, \(min(Int(press * 16_000), Int(Listening.preRoll * 16_000))) of them from before the press")
+                        }
                     case "speak":
                         guard words.count > 1 else { model.onSpeakAnswer(); return }
                         guard let samples = sound(words.dropFirst().joined(separator: " ")) else { print("NO_SOUND"); return }

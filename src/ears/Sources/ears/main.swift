@@ -205,15 +205,17 @@ case "file":
 
 case "devices-hear":
     // ears devices-hear SECONDS [NAME…]   for the checks: understand what the phones heard
-    // (left in the data folder by a receiver) and show the words on them. Nothing is handed
-    // to a session.
+    // (left in the data folder by a receiver) and show the words on them, the live words too
+    // while a phone still sends (each printed as LIVE). Nothing is handed to a session.
     let transcriber = Transcriber(model: SpeechModel.named(option("--model")))
     let seconds = Double(arguments.dropFirst().first ?? "") ?? 20
     let names = Array(arguments.dropFirst(2)).filter { !$0.hasPrefix("--") && $0 != option("--model") }
     Task {
         let began = Date()
         while Date().timeIntervalSince(began) < seconds {
+            Devices.preview(names: names, transcriber: transcriber) { _, words in print("LIVE \(words)") }
             for said in devicesSaid() {
+                print("SAMPLES \(said.samples.count)")
                 let text = await Devices.take(said, names: names, transcriber: transcriber, hand: false)
                 print("HEARD \(said.name): \(text)")
                 exit(0)

@@ -24,4 +24,5 @@ pair-kit = { path = "../pair-kit" }
 forward-kit = { path = "../forward-kit" }
 phone-kit = { path = "../phone-kit" }
 ears-kit = { path = "../ears-kit" }
+ears-core = { path = "../ears-core" }
 droid-kit = { path = "../droid-kit" }

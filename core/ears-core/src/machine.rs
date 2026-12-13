@@ -17,8 +17,10 @@ const NEVER: f64 = f64::NEG_INFINITY;
 const ESCAPE_WINDOW: f64 = 3.0;
 /// Shorter than this (0.3 s) was a slip of the key, not speech.
 const SLIP: usize = 4800;
-/// The live preview is redone this often while recording.
-const PREVIEW_EVERY: f64 = 0.8;
+/// The live preview is redone this often while recording. A phone's live words too (`live`).
+pub const PREVIEW_EVERY: f64 = 0.8;
+/// No live preview before this much sound (0.5 s).
+pub const PREVIEW_FROM: usize = 8000;
 /// How much sound is kept while idle, to catch the name and what follows it (6 s).
 const RECENT: usize = 96000;
 
@@ -517,7 +519,7 @@ impl Machine {
 
     /// While recording, show what has been understood so far.
     fn update_preview(&mut self, effects: &mut Vec<Effect>) {
-        if self.phase != Phase::Recording || self.preview.is_some() || self.audio.len() < 8000 { return }
+        if self.phase != Phase::Recording || self.preview.is_some() || self.audio.len() < PREVIEW_FROM { return }
         if self.frozen_recording != self.recording || self.frozen_samples > self.audio.len() {
             self.frozen_recording = self.recording;
             self.frozen_samples = 0;
@@ -528,8 +530,7 @@ impl Machine {
         let tail = &self.audio[self.frozen_samples..];
         let mut preview = Preview { recording: self.recording, before: self.frozen_text.clone(), advance: 0, settled: None, text: None };
         let recording = self.recording;
-        if tail.len() > SAMPLE_RATE * 30 {
-            let advance = quietest_point(tail, SAMPLE_RATE * 16, SAMPLE_RATE * 26);
+        if let Some(advance) = preview_split(tail) {
             preview.advance = advance;
             let (settled, rest) = (tail[..advance].to_vec(), tail[advance..].to_vec());
             let first = self.job(Job::PreviewSettled { recording });
@@ -579,8 +580,7 @@ impl Machine {
                 if !shown.is_empty() { effects.push(Effect::ShowBox { text: shown, dim: false }) }
             }
             Job::Final { recording } => {
-                let spoken = if self.source == Source::Voice { without_name(text, &self.config.names) } else { text.to_string() };
-                let text = self.replacements.apply(&spoken);
+                let text = final_words(text, self.source == Source::Voice, &self.config.names, &self.replacements);
                 match self.config.translate.clone() {
                     // The name is off and the misheard words are put right first: both would
                     // confuse a translator. What comes back goes on from `translated`.
@@ -604,16 +604,9 @@ impl Machine {
         let mut effects = Vec::new();
         let Some(Job::Translate { recording }) = self.jobs.remove(&job) else { return effects };
         let said = std::mem::take(&mut self.said);
-        match text.map(str::trim).filter(|t| !t.is_empty()) {
-            Some(translation) => {
-                Self::log(&mut effects, format!(">>> SAID: {said}"));
-                // The user's replacements once more: they also put right what a translator
-                // keeps getting wrong.
-                let text = self.replacements.apply(translation);
-                self.finished(&text, recording, front_app, now, &mut effects);
-            }
-            None => self.finished(&said, recording, front_app, now, &mut effects),
-        }
+        if text.is_some_and(|t| !t.trim().is_empty()) { Self::log(&mut effects, format!(">>> SAID: {said}")) }
+        let text = translated_words(&said, text, &self.replacements);
+        self.finished(&text, recording, front_app, now, &mut effects);
         effects
     }
 
@@ -700,6 +693,32 @@ impl Machine {
     }
 }
 
-fn join(a: &str, b: &str) -> String {
+/// The words of a whole recording as they are used: the name taken off when the name began
+/// it (`by_voice`), then the user's replacements, which put right what the speech model keeps
+/// getting wrong. Before any translation: both would confuse a translator. What a phone heard
+/// is made into words by this too, the same way.
+pub fn final_words(transcript: &str, by_voice: bool, names: &[String], replacements: &Replacements) -> String {
+    let spoken = if by_voice { without_name(transcript, names) } else { transcript.to_string() };
+    replacements.apply(&spoken)
+}
+
+/// What the translator gave back (`None` or nothing: the words were not in the language to
+/// translate from, or it could not be done), with the replacements once more: they also put
+/// right what a translator keeps getting wrong. Without a translation, the words as said.
+pub fn translated_words(said: &str, translation: Option<&str>, replacements: &Replacements) -> String {
+    match translation.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(translation) => replacements.apply(translation),
+        None => said.to_string(),
+    }
+}
+
+/// Where a live preview freezes the older part of a long recording: past half a minute of
+/// sound not yet frozen, the quietest moment between 16 and 26 seconds in; before that, none.
+/// Each pass stays quick however long the recording gets.
+pub fn preview_split(tail: &[f32]) -> Option<usize> {
+    (tail.len() > SAMPLE_RATE * 30).then(|| quietest_point(tail, SAMPLE_RATE * 16, SAMPLE_RATE * 26))
+}
+
+pub(crate) fn join(a: &str, b: &str) -> String {
     [a, b].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" ")
 }

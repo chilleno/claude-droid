@@ -4,7 +4,9 @@ import Speech
 
 /// Listens for the name. Until it is said, nothing leaves the phone: Apple's recogniser on
 /// the device looks only for the name. After it, the sound goes to the Mac (which
-/// understands it with its own model) until the speaker falls silent.
+/// understands it with its own model) until the speaker falls silent for as long as the
+/// Mac's own pause. The words shown meanwhile come from the Mac too, never from the phone:
+/// Apple's guesses, in the phone's language, read like words that were never said.
 public final class Listening {
     public var names: [String] = ["claudito"]
     /// The phone itself is speaking: its own voice is not listened to.
@@ -16,9 +18,6 @@ public final class Listening {
     /// once, without the Mac.
     var watchForStop = false
     var onStop: () -> Void = {}
-    /// While the Talk button holds the microphone: what the phone itself makes of the
-    /// words so far, to show meanwhile. The Mac's model has the last word.
-    var onPartial: (String) -> Void = { _ in }
     /// The Talk button's recording reached the longest one (`longestTalk`) and was ended
     /// here: what was said until then went, and the app says it was cut.
     var onCut: (String) -> Void = { _ in }
@@ -26,9 +25,11 @@ public final class Listening {
     public static let longestTalk: TimeInterval = 120
     /// The Talk button holds the microphone: no name is needed and silence ends nothing.
     private var talking = false
-    /// While talking: what the phone made of the words before its recogniser started
-    /// afresh (it stops by itself after about a minute).
-    private var earlier = ""
+    /// What was heard just before the Talk button was pressed goes with it: the first word
+    /// is often said as the finger comes down.
+    public static let preRoll: TimeInterval = 0.5
+    /// After the name, this much quiet ends what is said: the Mac's own pause, as it tells.
+    private var pause: TimeInterval = 2.5
     public var isRunning: Bool { queue.sync { running } }
     public static let stopWords = ["stop", "para", "alto", "quieto", "halt"]
 
@@ -81,16 +82,27 @@ public final class Listening {
         }
     }
 
-    /// The Talk button was pressed: from now the sound goes out under `id`, until `endTalk`.
-    /// False when the microphone is not open.
+    /// The Mac's pause (seconds; 0: it did not say, and the usual one stays).
+    public func setPause(_ seconds: Double) {
+        queue.async { [self] in if seconds > 0 { pause = seconds } }
+    }
+
+    /// The last half second of `recent`: what goes ahead of a Talk recording.
+    public static func preRoll(of recent: [Float]) -> [Float] { Array(recent.suffix(Int(16_000 * preRoll))) }
+
+    /// The Talk button was pressed: from now the sound goes out under `id`, until `endTalk`,
+    /// with the half second before the press in front of it. False when the microphone is
+    /// not open.
     public func talk(_ id: String) -> Bool {
         queue.sync {
             guard running else { return false }
             sending = (id, Date(), Date())
             talking = true
-            earlier = ""
-            // Afresh, so that what is shown meanwhile is only what is said from now.
-            look()
+            // The name is not listened for meanwhile: nothing of Apple's is needed.
+            task?.cancel(); task = nil
+            request?.endAudio(); request = nil
+            let before = Listening.preRoll(of: recent)
+            if !before.isEmpty { DispatchQueue.main.async { self.onSound(id, before) } }
             return true
         }
     }
@@ -138,7 +150,6 @@ public final class Listening {
         task?.cancel(); task = nil
         request?.endAudio(); request = nil
         recent = []
-        earlier = ""
     }
 
     /// A buffer of the tap, copied.
@@ -158,7 +169,7 @@ public final class Listening {
     private func look() {
         task?.cancel(); task = nil
         request?.endAudio(); request = nil
-        guard speechAllowed else { return }
+        guard speechAllowed, !talking else { return }
         let recognizer = SFSpeechRecognizer()
         self.recognizer = recognizer
         guard let recognizer, recognizer.isAvailable else { return }
@@ -173,16 +184,9 @@ public final class Listening {
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
             let text = result?.bestTranscription.formattedString
-            let over = error != nil || result?.isFinal == true
             self.queue.async {
                 guard self.request === request else { return }
                 if let text { self.said(text) }
-                // The recogniser stops by itself after about a minute: while talking, it
-                // starts afresh, and what it had is kept in front of what comes next.
-                if over, self.talking {
-                    if let text, !text.isEmpty { self.earlier = self.earlier.isEmpty ? text : self.earlier + " " + text }
-                    self.look()
-                }
             }
         }
     }
@@ -200,11 +204,7 @@ public final class Listening {
     }
 
     private func said(_ text: String) {
-        if talking {
-            let shown = earlier.isEmpty ? text : earlier + " " + text
-            DispatchQueue.main.async { self.onPartial(shown) }
-            return
-        }
+        if talking { return }
         if running, watchForStop, Listening.hasName(text, names: Listening.stopWords) {
             DispatchQueue.main.async { self.onStop() }
             look()
@@ -235,14 +235,13 @@ public final class Listening {
             let loud = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)) > 0.012
             if loud { now.loud = Date(); sending = now }
             DispatchQueue.main.async { self.onSound(now.id, samples) }
-            // Over: two and a half seconds of silence, or a minute in all. With the Talk
+            // Over: as long a quiet as the Mac's pause, or a minute in all. With the Talk
             // button silence ends nothing: the button does, or the longest recording, which
             // the app is told of (what was said until then still goes).
             let cut = talking && Date().timeIntervalSince(now.began) > Listening.longestTalk
-            if cut || (!talking && (Date().timeIntervalSince(now.loud) > 2.5 || Date().timeIntervalSince(now.began) > 60)) {
+            if cut || (!talking && (Date().timeIntervalSince(now.loud) > pause || Date().timeIntervalSince(now.began) > 60)) {
                 sending = nil
                 talking = false
-                earlier = ""
                 DispatchQueue.main.async { self.onEnd(now.id); if cut { self.onCut(now.id) } }
                 look()
             }

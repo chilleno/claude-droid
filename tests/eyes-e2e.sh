@@ -179,7 +179,31 @@ PY
   until_line "^HEARD_ANSWER Hey, before we go.*Diff means" "$T/phone.out" 90 || { echo "FAIL: a spoken answer of over a minute did not come back whole"; failed=1; }
   [ "$(grep -c '^AWAY' "$T/phone.out")" = "$AWAYS" ] || { echo "FAIL: the phone lost the Mac during a long dictation"; failed=1; }
   rm -f "$T/mac/asks"/q-6.*
-  steps=108
+  # While the phone still sends, the words so far come from the Mac, made as its own preview
+  # box makes them (the phone makes none of its own), and show on the phone. The half second
+  # before Talk was pressed goes along: "Hola" is said before the press, and still arrives.
+  BEFORE_STREAM="$(wc -l < "$T/phone.out")"
+  echo "stream $RECORDING 0.4" >&3
+  HEAR="$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)"
+  [ "$(echo "$HEAR" | grep -c '^LIVE ')" -ge 2 ] || { echo "FAIL: the Mac made no live words while the phone sent: $HEAR"; failed=1; }
+  until_line "^TALK_WORDS " "$T/phone.out" 30 || { echo "FAIL: the Mac's live words did not show on the phone"; failed=1; }
+  FIRST_LIVE="$(tail -n +"$((BEFORE_STREAM + 1))" "$T/phone.out" | grep -m1 '^TALK_WORDS ' | sed 's/^TALK_WORDS //')"
+  check "the words shown meanwhile are the Mac's" "$(echo "$HEAR" | grep '^LIVE ')" "LIVE $FIRST_LIVE"
+  until_line "^STREAMED" "$T/phone.out" 30 || { echo "FAIL: the phone did not send the streamed recording"; failed=1; }
+  check "the Mac got all of it, the half second before the press too" "$(echo "$HEAR" | grep '^SAMPLES')" "SAMPLES $(grep -m1 '^STREAMED' "$T/phone.out" | awk '{print $2}')"
+  check "and nothing of it is cut off" "$(echo "$HEAR" | grep '^SAMPLES')" "SAMPLES $(python3 -c 'import sys, wave; print(wave.open(sys.argv[1]).getnframes())' "$RECORDING")"
+  until_line "^FIRST_MESSAGE .*Diff means.*$WORDS" "$T/phone.out" 40 || { echo "FAIL: the streamed dictation did not come back from its first word"; grep '^FIRST_MESSAGE' "$T/phone.out" | tail -1; failed=1; }
+  check "not translated while the Mac's dictation is not" "$(echo "$HEAR" | grep -c 'translating')" "0"
+  # The Mac translates its own dictation (Spanish into English): what a phone hears is
+  # translated too, after the name and with Talk alike. Whether the Mac's translator has the
+  # languages or not, it is asked.
+  echo "ears_translate=es-en" >> "$T/mac/config"
+  echo "sound $RECORDING" >&3
+  check "after the name, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
+  echo "talk $RECORDING" >&3
+  check "with Talk, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
+  sed -i '' '/^ears_translate=/d' "$T/mac/config"
+  steps=117
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -407,5 +431,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, gets notifications, keeps a home session$([ "$steps" = 108 ] && echo ' and is heard, also as an answer and for over a minute') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, gets notifications, keeps a home session$([ "$steps" = 117 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

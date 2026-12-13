@@ -27,7 +27,6 @@ extension Eyes {
             endTalk(wanted: true)
         }
         model.onCancelTalk = { [unowned self] in if model.talking { endTalk(wanted: false) } else { dictating = ""; model.understanding = false; model.answering = false; answering = "" } }
-        listening.onPartial = { [weak self] text in if self?.model.talking == true { self?.model.talkWords = text } }
         // The longest recording was reached: what was said until then goes, as if Stop had
         // been pressed, and the note says it was cut.
         listening.onCut = { [weak self] id in
@@ -106,6 +105,8 @@ extension Eyes {
     func endTalk(wanted: Bool) {
         listening.endTalk()
         model.talking = false
+        // Held open while the Mac was away only for this recording.
+        applyListening()
         if wanted { awaitWords(talkId) } else { model.talkWords = ""; model.answering = false; answering = "" }
         talkId = ""
     }
@@ -122,9 +123,15 @@ extension Eyes {
     func awaitWords(_ id: String) {
         dictating = id
         model.understanding = true
-        // The Mac answers within seconds; when it does not, the button is free again.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
+        giveUp(id, after: 45)
+    }
+
+    /// The Mac answers within seconds; when it does not, the button is free again. Not while
+    /// the Mac is away: the answer comes once it is back (or the recording is `lost`).
+    func giveUp(_ id: String, after seconds: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
             guard let self, self.dictating == id else { return }
+            if !self.model.there { self.giveUp(id, after: 10); return }
             self.dictating = ""; self.model.understanding = false
             if self.model.answering { self.model.draft.heardNote = "The Mac did not answer. Try again." } else { self.model.talkNote = "The Mac did not answer. Try again." }
             self.model.answering = false; self.answering = ""

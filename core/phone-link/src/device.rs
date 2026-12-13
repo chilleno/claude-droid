@@ -31,8 +31,9 @@ pub enum Event {
     Look { id: String, camera: String },
     Words { id: String, text: String },
     Follow { on: bool },
-    /// The names the device answers to.
-    Names { names: Vec<String> },
+    /// The names the device answers to, and how long a quiet ends what is said after one
+    /// (seconds; 0: the Mac did not say).
+    Names { names: Vec<String>, pause: f32 },
     /// The Mac wants to see, or no longer wants to see, what the camera sees.
     Watch { on: bool },
     /// The Claude sessions on the Mac that this device may talk to.
@@ -47,7 +48,34 @@ pub enum Event {
     Folders { folders: Vec<relay_core::starting::Project>, problem: String },
     /// What became of starting a new session: its id and folder's name, or why not.
     Started { id: String, session: String, title: String, problem: String },
+    /// A recording could not be sent whole and was let go (the Mac was away too long, or it
+    /// was too long to keep while it was away), and why. It never reaches the Mac.
+    Lost { id: String, why: String },
 }
+
+/// A recording (after the name, or with the Talk button) as it is sent: kept until the Mac
+/// is known to have all of it, so that a connection lost meanwhile costs nothing. On the next
+/// connection it is sent again from its beginning; the Mac starts it afresh then.
+struct Recording {
+    id: String,
+    /// `Heard` or `Dictate`.
+    opener: Message,
+    sound: Vec<u8>,
+    ended: bool,
+    /// All of its sound is kept here. False once it grew past what is kept: it is still sent
+    /// as it comes, but a lost connection loses it.
+    whole: bool,
+    /// It ended and was all sent; the answer to this "still there?" proves the Mac has it.
+    proof: Option<u64>,
+}
+
+#[derive(Default)]
+struct Kept { list: Vec<Recording>, lost_at: Option<Instant> }
+
+/// The most sound kept for sending again, all recordings together (about four minutes).
+const MOST_KEPT: usize = 8 * 1024 * 1024;
+/// Away from the Mac for longer than this, what was kept is let go, and the app is told.
+const HOLD_FOR: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
 
 struct Shared {
     home: PathBuf,
@@ -65,6 +93,9 @@ struct Shared {
     /// every connection, and again when it changes.
     push: Mutex<Option<(String, bool)>>,
     push_changed: AtomicBool,
+    /// The recordings being sent; `there` changes only while this is held, so a piece of
+    /// sound is either sent as it comes or sent again with the rest, never both or neither.
+    kept: Mutex<Kept>,
 }
 
 pub struct Link { shared: Arc<Shared> }
@@ -87,7 +118,7 @@ impl Link {
         let shared = Arc::new(Shared {
             home: home.to_path_buf(), name: name.to_string(), stop: AtomicBool::new(false), there: AtomicBool::new(false),
             state: Mutex::new(state), state_changed: AtomicBool::new(false), out: Mutex::new(VecDeque::new()), events: Mutex::new(VecDeque::new()),
-            seen_at: Mutex::new(None), push: Mutex::new(None), push_changed: AtomicBool::new(false),
+            seen_at: Mutex::new(None), push: Mutex::new(None), push_changed: AtomicBool::new(false), kept: Mutex::new(Kept::default()),
         });
         let running = shared.clone();
         std::thread::spawn(move || run(&running));
@@ -115,9 +146,7 @@ impl Link {
 
     fn send(&self, message: Message) {
         if !self.there() { return }
-        let mut out = self.shared.out.lock().unwrap();
-        if out.len() >= MOST_WAITING { out.pop_front(); }
-        out.push_back(message);
+        queue(&self.shared, message);
     }
 
     /// Where Apple delivers notifications to this app: Apple's token (hex; empty: none
@@ -145,12 +174,36 @@ impl Link {
     }
 
     /// The name was said: what follows is for the Mac. `id` is new for each time.
-    pub fn heard(&self, id: &str) { self.send(Message::Heard { id: id.into() }) }
-    /// Sound after the name: 16 kHz, 16-bit, mono.
+    pub fn heard(&self, id: &str) { self.begin(Message::Heard { id: id.into() }, id) }
+    /// Sound after the name: 16 kHz, 16-bit, mono. Kept while it is not known to be on the
+    /// Mac (see `Recording`).
     pub fn sound(&self, id: &str, sound: &[u8]) {
-        for piece in sound.chunks(PIECE) { self.send(Message::Sound { id: id.into(), data: hex(piece) }) }
+        let mut kept = self.shared.kept.lock().unwrap();
+        let held: usize = kept.list.iter().map(|r| r.sound.len()).sum();
+        if let Some(at) = kept.list.iter().position(|r| r.id == id && r.whole) {
+            // Room is made with what ended first: the Mac most likely has it already.
+            let mut room = MOST_KEPT.saturating_sub(held);
+            while room < sound.len() {
+                let Some(old) = kept.list.iter().position(|r| r.ended && r.id != id) else { break };
+                room += kept.list.remove(old).sound.len();
+            }
+            let at = kept.list.iter().position(|r| r.id == id).unwrap_or(at);
+            let recording = &mut kept.list[at];
+            if room >= sound.len() { recording.sound.extend_from_slice(sound) } else { recording.whole = false; recording.sound = vec![] }
+        }
+        if self.there() { for piece in sound.chunks(PIECE) { queue(&self.shared, Message::Sound { id: id.into(), data: hex(piece) }) } }
     }
-    pub fn heard_end(&self, id: &str) { self.send(Message::HeardEnd { id: id.into() }) }
+    pub fn heard_end(&self, id: &str) {
+        let mut kept = self.shared.kept.lock().unwrap();
+        if let Some(recording) = kept.list.iter_mut().find(|r| r.id == id) { recording.ended = true }
+        if self.there() { queue(&self.shared, Message::HeardEnd { id: id.into() }) }
+    }
+
+    fn begin(&self, opener: Message, id: &str) {
+        let mut kept = self.shared.kept.lock().unwrap();
+        kept.list.push(Recording { id: id.into(), opener: opener.clone(), sound: vec![], ended: false, whole: true, proof: None });
+        if self.there() { queue(&self.shared, opener) }
+    }
 
     /// While watched: one small picture of what the camera sees (a JPEG that fits one
     /// message; a larger one is not sent) and the box around the person followed.
@@ -160,7 +213,7 @@ impl Link {
 
     /// The Talk button was pressed: sound follows (`sound`), until `heard_end`. `id` is new
     /// each time; a `Dictated` answers with the words.
-    pub fn dictate(&self, id: &str) { self.send(Message::Dictate { id: id.into() }) }
+    pub fn dictate(&self, id: &str) { self.begin(Message::Dictate { id: id.into() }, id) }
     /// Text written here for one session of the Mac. `id` is new each time; a `Told` answers.
     pub fn tell(&self, id: &str, session: &str, text: &str) { self.send(Message::Tell { id: id.into(), session: session.into(), text: text.into() }) }
     /// The folders a new session can be started in are wanted; a `Folders` answers.
@@ -196,6 +249,45 @@ pub fn set_address(home: &Path, host: &str, port: u16) -> bool {
     changed && peers.save().is_ok()
 }
 
+fn queue(shared: &Shared, message: Message) {
+    let mut out = shared.out.lock().unwrap();
+    if out.len() >= MOST_WAITING { out.pop_front(); }
+    out.push_back(message);
+}
+
+/// The connection is gone: what cannot be sent again is lost now, and the app is told.
+fn lost_connection(shared: &Shared) {
+    let mut kept = shared.kept.lock().unwrap();
+    shared.there.store(false, Ordering::SeqCst);
+    shared.out.lock().unwrap().clear();
+    if kept.lost_at.is_none() { kept.lost_at = Some(Instant::now()) }
+    let (gone, stay): (Vec<Recording>, Vec<Recording>) = std::mem::take(&mut kept.list).into_iter().partition(|r| !r.whole);
+    kept.list = stay;
+    for recording in gone { tell(shared, Event::Lost { id: recording.id, why: "It was too long to keep while the Mac was away.".into() }) }
+}
+
+/// Away from the Mac too long: what was kept is let go.
+fn away_too_long(shared: &Shared) {
+    let mut kept = shared.kept.lock().unwrap();
+    if !kept.lost_at.is_some_and(|at| at.elapsed() > HOLD_FOR) { return }
+    for recording in std::mem::take(&mut kept.list) {
+        tell(shared, Event::Lost { id: recording.id, why: format!("The Mac was away for over {} seconds.", HOLD_FOR.as_secs()) });
+    }
+}
+
+/// Connected: the recordings kept are sent again, from their beginnings, before anything new.
+fn connected(shared: &Shared) {
+    let mut kept = shared.kept.lock().unwrap();
+    kept.lost_at = None;
+    shared.there.store(true, Ordering::SeqCst);
+    for recording in kept.list.iter_mut() {
+        recording.proof = None;
+        queue(shared, recording.opener.clone());
+        for piece in recording.sound.chunks(PIECE) { queue(shared, Message::Sound { id: recording.id.clone(), data: hex(piece) }) }
+        if recording.ended { queue(shared, Message::HeardEnd { id: recording.id.clone() }) }
+    }
+}
+
 fn tell(shared: &Shared, event: Event) {
     let mut events = shared.events.lock().unwrap();
     if events.len() >= MOST_WAITING { events.pop_front(); }
@@ -210,11 +302,13 @@ fn pause(shared: &Shared, long: Duration) {
 fn run(shared: &Shared) {
     let mut last_why = String::new();
     while !shared.stop.load(Ordering::SeqCst) {
-        let Some(peer) = Peers::load(&shared.home).receiver().cloned() else { pause(shared, Duration::from_secs(1)); continue };
+        let Some(peer) = Peers::load(&shared.home).receiver().cloned() else { away_too_long(shared); pause(shared, Duration::from_secs(1)); continue };
         let why = match talk(shared, &peer) { Ok(()) => "the Mac closed the connection".to_string(), Err(e) => e.to_string() };
-        if shared.there.swap(false, Ordering::SeqCst) || why != last_why { tell(shared, Event::Disconnected { why: why.clone() }); }
+        let was_there = shared.there.load(Ordering::SeqCst);
+        lost_connection(shared);
+        if was_there || why != last_why { tell(shared, Event::Disconnected { why: why.clone() }); }
         last_why = why;
-        shared.out.lock().unwrap().clear();
+        away_too_long(shared);
         pause(shared, Duration::from_secs(2));
     }
 }
@@ -235,12 +329,15 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
     let state = shared.state.lock().unwrap().clone();
     shared.state_changed.store(false, Ordering::SeqCst);
     channel.send(&Message::Device { state })?;
-    shared.there.store(true, Ordering::SeqCst);
+    connected(shared);
     // Every connection: the Mac may have lost it, or be another install since.
     shared.push_changed.store(true, Ordering::SeqCst);
     tell(shared, Event::Connected { mac: peer.name.clone() });
     let mut heard_from = Instant::now();
     let mut asked = Instant::now();
+    // "Still there?" asked and answered on this connection: an answer proves the Mac read
+    // everything sent before its question.
+    let (mut pings, mut pongs) = (0u64, 0u64);
     while !shared.stop.load(Ordering::SeqCst) {
         if shared.state_changed.swap(false, Ordering::SeqCst) {
             let state = shared.state.lock().unwrap().clone();
@@ -254,9 +351,21 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             let Some(message) = shared.out.lock().unwrap().pop_front() else { break };
             channel.send(&message)?;
         }
+        // A recording that ended is all sent now: asked "still there?", the Mac's answer
+        // proves it has it, and it need not be kept any more.
+        {
+            let mut kept = shared.kept.lock().unwrap();
+            let unproven = kept.list.iter().any(|r| r.ended && r.proof.is_none());
+            if unproven && shared.out.lock().unwrap().is_empty() {
+                channel.send(&Message::Ping)?;
+                pings += 1;
+                asked = Instant::now();
+                for recording in kept.list.iter_mut().filter(|r| r.ended && r.proof.is_none()) { recording.proof = Some(pings) }
+            }
+        }
         // Silence from the Mac means it is gone; asked "still there?", it answers.
         if heard_from.elapsed() > GONE_AFTER { return Err(io::Error::other("the Mac stopped answering")) }
-        if heard_from.elapsed() >= ASK_AFTER && asked.elapsed() >= ASK_AFTER { channel.send(&Message::Ping)?; asked = Instant::now(); }
+        if heard_from.elapsed() >= ASK_AFTER && asked.elapsed() >= ASK_AFTER { channel.send(&Message::Ping)?; pings += 1; asked = Instant::now(); }
         let stream = channel.stream();
         stream.set_read_timeout(Some(Duration::from_millis(30)))?;
         let mut byte = [0u8; 1];
@@ -271,6 +380,10 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
         heard_from = Instant::now();
         match message {
             Message::Ping => channel.send(&Message::Pong)?,
+            Message::Pong => {
+                pongs += 1;
+                shared.kept.lock().unwrap().list.retain(|r| r.proof.is_none_or(|p| p > pongs));
+            }
             Message::Ask { ask } => tell(shared, Event::Ask { ask }),
             Message::Cancel { id } => tell(shared, Event::Cancel { id }),
             Message::Show { id, title, text, seconds } => tell(shared, Event::Show { id, title, text, seconds }),
@@ -278,7 +391,7 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Look { id, camera } => tell(shared, Event::Look { id, camera }),
             Message::Words { id, text } => tell(shared, Event::Words { id, text }),
             Message::Follow { on } => tell(shared, Event::Follow { on }),
-            Message::Names { names } => tell(shared, Event::Names { names }),
+            Message::Names { names, pause } => tell(shared, Event::Names { names, pause }),
             Message::Watch { on } => tell(shared, Event::Watch { on }),
             Message::Sessions { sessions } => tell(shared, Event::Sessions { sessions }),
             Message::Told { id, session, problem, waits } => tell(shared, Event::Told { id, session, problem, waits }),
@@ -356,7 +469,10 @@ mod tests {
         relay_core::settings::Settings::new(mac.join("config")).set("ears_names", "claudito, clato").unwrap();
         let link = Link::start(&phone, "Kitchen phone", all_on());
         let taking = Taking { link: &link, seen: Default::default() };
-        assert_eq!(taking.next("the names it answers to", |e| match e { Event::Names { names } => Some(names.clone()), _ => None }), vec!["claudito", "clato"]);
+        assert_eq!(taking.next("the names it answers to", |e| match e { Event::Names { names, pause } => Some((names.clone(), *pause)), _ => None }), (vec!["claudito".to_string(), "clato".to_string()], 2.5));
+        // The pause is the Mac's own: a change is told.
+        relay_core::settings::Settings::new(mac.join("config")).set("ears_pause", "4").unwrap();
+        assert_eq!(taking.next("the new pause", |e| match e { Event::Names { pause, .. } => Some(*pause), _ => None }), 4.0);
         assert_eq!(taking.next("the connection", |e| match e { Event::Connected { mac } => Some(mac.clone()), _ => None }), "Studio");
         // It is a device now, and it is there.
         let device = wait("the device in the list", || devices::list(&mac, now()).into_iter().find(|d| d.here));
@@ -664,6 +780,85 @@ mod tests {
 
         link.stop();
         receiver.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    /// The Mac goes away in the middle of a dictation and comes back: what was said
+    /// meanwhile is kept on the phone and sent once it is back, and the Mac gets the whole
+    /// recording once. Away too long, what was kept is let go and the app is told.
+    #[test]
+    fn a_recording_outlives_a_short_absence_of_the_mac_and_arrives_once() {
+        let (mac, phone, receiver) = paired("away");
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        let taking = Taking { link: &link, seen: Default::default() };
+        taking.next("the connection", |e| matches!(e, Event::Connected { .. }).then_some(()));
+        let first: Vec<u8> = (0..64_000u32).map(|n| (n % 251) as u8).collect();
+        let second: Vec<u8> = (0..48_000u32).map(|n| (n % 239) as u8).collect();
+        link.dictate("d-1");
+        link.sound("d-1", &first);
+        // While it is said, the Mac sees all of it so far (for the live words), and takes nothing.
+        let so_far = wait("the sound so far on the Mac", || devices::hearing(&mac).into_iter()
+            .find(|s| s.id == "d-1" && devices::sound_so_far(&mac, &s.key, "d-1") == first));
+        assert!(so_far.dictation);
+        assert!(devices::still_hearing(&mac, &so_far.key, "d-1"));
+        assert!(devices::take_said(&mac).is_empty());
+
+        // The Mac goes; the rest is said meanwhile, and the recording ends.
+        receiver.stop();
+        taking.next("the Mac away", |e| matches!(e, Event::Disconnected { .. }).then_some(()));
+        link.sound("d-1", &second);
+        link.heard_end("d-1");
+        // It is back (at another port, found again as the app finds it).
+        let receiver = Receiver::start(&mac, Identity::load_or_create(&mac).unwrap(), "Studio", 0, vec![Arc::new(Phones)]).unwrap();
+        assert!(set_address(&phone, "127.0.0.1", receiver.address.port()));
+        taking.next("connected again", |e| matches!(e, Event::Connected { .. }).then_some(()));
+        let said = wait("the whole recording", || devices::take_said(&mac).pop());
+        assert_eq!((said.id.as_str(), said.dictation), ("d-1", true));
+        assert_eq!(said.sound, [first.clone(), second.clone()].concat(), "whole, in order, nothing twice");
+        assert!(!devices::still_hearing(&mac, &said.key, "d-1"));
+        // Proven on the Mac: not kept, so not sent again by the next connection; and one the
+        // Mac already took is not taken twice, whatever a phone sends.
+        wait("let go once the Mac has it", || link.shared.kept.lock().unwrap().list.is_empty().then_some(()));
+        receiver.stop();
+        taking.next("away again", |e| matches!(e, Event::Disconnected { .. }).then_some(()));
+        let receiver = Receiver::start(&mac, Identity::load_or_create(&mac).unwrap(), "Studio", 0, vec![Arc::new(Phones)]).unwrap();
+        assert!(set_address(&phone, "127.0.0.1", receiver.address.port()));
+        taking.next("connected once more", |e| matches!(e, Event::Connected { .. }).then_some(()));
+        link.begin(Message::Dictate { id: "d-1".into() }, "d-1");
+        link.sound("d-1", &first);
+        link.heard_end("d-1");
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(devices::take_said(&mac).is_empty(), "taken once only");
+
+        // Away for too long: let go, and said so.
+        link.dictate("d-2");
+        link.sound("d-2", &first);
+        receiver.stop();
+        taking.next("away a third time", |e| matches!(e, Event::Disconnected { .. }).then_some(()));
+        link.sound("d-2", &second);
+        let (id, why) = taking.next("the recording let go", |e| match e { Event::Lost { id, why } => Some((id.clone(), why.clone())), _ => None });
+        assert_eq!(id, "d-2");
+        assert!(why.contains("away"), "{why}");
+        link.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    /// A recording longer than what is kept still goes while connected, but a lost
+    /// connection loses it, and the app is told at once.
+    #[test]
+    fn a_recording_too_long_to_keep_is_said_lost_when_the_connection_goes() {
+        let (mac, phone, receiver) = paired("toolong");
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        let taking = Taking { link: &link, seen: Default::default() };
+        taking.next("the connection", |e| matches!(e, Event::Connected { .. }).then_some(()));
+        link.heard("h-1");
+        link.sound("h-1", &vec![1u8; MOST_KEPT + 2]);
+        assert!(!link.shared.kept.lock().unwrap().list[0].whole);
+        receiver.stop();
+        let (id, why) = taking.next("lost", |e| match e { Event::Lost { id, why } => Some((id.clone(), why.clone())), _ => None });
+        assert_eq!(id, "h-1");
+        assert!(why.contains("too long"));
+        link.stop();
         for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
     }
 

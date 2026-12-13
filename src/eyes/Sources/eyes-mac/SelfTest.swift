@@ -4,7 +4,7 @@ import Foundation
 
 /// The parts of the phone app that are sums and words, checked without a phone, a camera
 /// or a microphone: where a person is from the box around them, whom to follow, and
-/// whether a name or "stop" was said.
+/// whether a name or "stop" was said, and what goes ahead of a Talk recording.
 enum SelfTest {
     static func run() -> Bool {
         var failed = 0
@@ -48,7 +48,13 @@ enum SelfTest {
         expect("stop is heard", Listening.hasName("stop", names: Listening.stopWords) && Listening.hasName("¡Para!", names: Listening.stopWords))
         expect("stop inside a word is not", !Listening.hasName("a stopwatch", names: Listening.stopWords) && !Listening.hasName("in parallel", names: Listening.stopWords))
 
-        print(failed == 0 ? "PASS 19 sums and words" : "FAILED \(failed)")
+        // The Talk button takes the half second before it was pressed along: the first word
+        // is often said as the finger comes down.
+        let heard = (0..<20_000).map(Float.init)
+        expect("half a second before the press goes with it", Listening.preRoll(of: heard) == Array(heard[12_000...]))
+        expect("less than that: all of it", Listening.preRoll(of: Array(heard[..<3000])).count == 3000)
+
+        print(failed == 0 ? "PASS 21 sums and words" : "FAILED \(failed)")
         return failed == 0
     }
 }

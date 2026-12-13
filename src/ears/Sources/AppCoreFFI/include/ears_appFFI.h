@@ -342,6 +342,26 @@ RustBuffer uniffi_ears_app_fn_func_home_settings(RustCallStatus *_Nonnull out_st
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_FINAL_WORDS
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_FINAL_WORDS
+RustBuffer uniffi_ears_app_fn_func_device_final_words(RustBuffer transcript, int8_t after_name, RustBuffer names, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_PREVIEW_HEARD
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_PREVIEW_HEARD
+RustBuffer uniffi_ears_app_fn_func_device_preview_heard(RustBuffer key, RustBuffer id, uint64_t pass, int8_t settled, RustBuffer text, RustBuffer names, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_PREVIEWS_DUE
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_PREVIEWS_DUE
+RustBuffer uniffi_ears_app_fn_func_device_previews_due(double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_TRANSLATED
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_TRANSLATED
+RustBuffer uniffi_ears_app_fn_func_device_translated(RustBuffer said, RustBuffer translation, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICES_PUSH
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICES_PUSH
 void uniffi_ears_app_fn_func_devices_push(RustBuffer event, RustBuffer session, RustCallStatus *_Nonnull out_status
@@ -672,6 +692,30 @@ uint16_t uniffi_ears_app_checksum_func_home_set_name(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SETTINGS
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SETTINGS
 uint16_t uniffi_ears_app_checksum_func_home_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_DEVICE_FINAL_WORDS
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_DEVICE_FINAL_WORDS
+uint16_t uniffi_ears_app_checksum_func_device_final_words(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_DEVICE_PREVIEW_HEARD
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_DEVICE_PREVIEW_HEARD
+uint16_t uniffi_ears_app_checksum_func_device_preview_heard(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_DEVICE_PREVIEWS_DUE
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_DEVICE_PREVIEWS_DUE
+uint16_t uniffi_ears_app_checksum_func_device_previews_due(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_DEVICE_TRANSLATED
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_DEVICE_TRANSLATED
+uint16_t uniffi_ears_app_checksum_func_device_translated(void
     
 );
 #endif

@@ -568,6 +568,7 @@ version = "0.16.0"
 dependencies = [
  "droid-core",
  "droid-kit",
+ "ears-core",
  "ears-kit",
  "forward-kit",
  "pair-kit",

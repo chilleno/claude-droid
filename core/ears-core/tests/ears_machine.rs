@@ -739,6 +739,30 @@ fn what_was_said_is_translated_before_it_is_pasted() {
     assert_eq!(pastes(&effects).len(), 1);
 }
 
+/// A phone's words are made by the same two steps as this Mac's own dictation: what the
+/// machine pastes is what `final_words` and `translated_words` give for the same transcript.
+#[test]
+fn a_phone_s_words_are_made_as_the_mac_s_own() {
+    let rules = "clod => Claude\npush the changes => push";
+    let translate = Some(Translation { from: "es".into(), to: "en".into() });
+    let mut s = Sim::with(Config { names: vec!["claudito".into()], translate, ..Config::default() }, Replacements::parse(rules));
+    let job = s.dictate(1.0);
+    s.answer(job, "hola clod, sube los cambios", Some("com.apple.Terminal"));
+    let effects = s.take();
+    let Some(Effect::Translate { job: translating, text, .. }) = effects.iter().find(|e| matches!(e, Effect::Translate { .. })) else { panic!() };
+    let names = vec!["claudito".to_string()];
+    let replacements = Replacements::parse(rules);
+    assert_eq!(*text, final_words("hola clod, sube los cambios", false, &names, &replacements));
+    let e = s.m.translated(*translating, Some("hello clod, push the changes"), Some("com.apple.Terminal"), s.now);
+    let pasted = e.iter().find_map(|e| match e { Effect::Paste { text, .. } => Some(text.clone()), _ => None }).unwrap();
+    assert_eq!(pasted, translated_words(text, Some("hello clod, push the changes"), &replacements));
+    assert_eq!(translated_words("hola", None, &replacements), "hola");
+    assert_eq!(translated_words("hola", Some("  "), &replacements), "hola");
+    // After the name (the wake word): the name is taken off first, on the Mac and for a phone.
+    assert_eq!(final_words("Claudito, push the changes", true, &names, &replacements), "push");
+    assert_eq!(final_words("Claudito, push the changes", false, &names, &replacements), "Claudito, push");
+}
+
 #[test]
 fn the_translation_setting_is_two_languages_or_nothing() {
     assert_eq!(Translation::of("es-en"), Some(Translation { from: "es".into(), to: "en".into() }));

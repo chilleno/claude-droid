@@ -1900,7 +1900,11 @@ public enum DeviceEvent: Equatable, Hashable {
     )
     case follow(on: Bool
     )
-    case names(names: [String]
+    /**
+     * The names the device answers to, and how long a quiet ends what is said after one
+     * (seconds, the Mac's own pause; 0: not told).
+     */
+    case names(names: [String], pause: Float
     )
     case watch(on: Bool
     )
@@ -1922,6 +1926,11 @@ public enum DeviceEvent: Equatable, Hashable {
      * folder's name, or why there is none.
      */
     case started(id: String, session: String, title: String, problem: String
+    )
+    /**
+     * A recording could not be sent whole and was let go, and why: it never reaches the Mac.
+     */
+    case lost(id: String, why: String
     )
 
 
@@ -1971,7 +1980,7 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case 9: return .follow(on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 10: return .names(names: try FfiConverterSequenceString.read(from: &buf)
+        case 10: return .names(names: try FfiConverterSequenceString.read(from: &buf), pause: try FfiConverterFloat.read(from: &buf)
         )
         
         case 11: return .watch(on: try FfiConverterBool.read(from: &buf)
@@ -1993,6 +2002,9 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         )
         
         case 17: return .started(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 18: return .lost(id: try FfiConverterString.read(from: &buf), why: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -2054,9 +2066,10 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             FfiConverterBool.write(on, into: &buf)
             
         
-        case let .names(names):
+        case let .names(names,pause):
             writeInt(&buf, Int32(10))
             FfiConverterSequenceString.write(names, into: &buf)
+            FfiConverterFloat.write(pause, into: &buf)
             
         
         case let .watch(on):
@@ -2102,6 +2115,12 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             FfiConverterString.write(session, into: &buf)
             FfiConverterString.write(title, into: &buf)
             FfiConverterString.write(problem, into: &buf)
+            
+        
+        case let .lost(id,why):
+            writeInt(&buf, Int32(18))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterString.write(why, into: &buf)
             
         }
     }

@@ -7,5 +7,6 @@
 
 pub mod cut;
 pub mod history;
+pub mod live;
 pub mod machine;
 pub mod text;

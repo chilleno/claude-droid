@@ -26,6 +26,8 @@ public final class Eyes: NSObject {
     var talkId = "", dictating = "", talkDown = Date.distantPast, talkBegan = false
     /// The ask whose question is being answered by voice ("": the recording is for writing).
     var answering = ""
+    /// The last few recordings made after the name: the Mac's words for them are shown.
+    var wakeIds: [String] = []
     /// The id of what was last written for a session and is not answered yet.
     var telling = ""
     /// The id of the new session being started, while the Mac has not answered. Kept over a
@@ -103,7 +105,7 @@ public final class Eyes: NSObject {
         wireSight()
         listening.onStop = { [weak self] in if self?.model.following == true { self?.model.onStopFollowing() } }
         voice.onSpeaking = { [weak self] on in self?.model.speaking = on; self?.listening.muted = on }
-        listening.onHeard = { [weak self] id in self?.link.heard(id: id); self?.model.listening = true; self?.model.words = "" }
+        listening.onHeard = { [weak self] id in self?.heardName(id) }
         listening.onSound = { [weak self] id, samples in self?.link.sound(id: id, samples: samples) }
         listening.onEnd = { [weak self] id in self?.link.heardEnd(id: id); self?.model.listening = false }
     }
@@ -124,6 +126,7 @@ public final class Eyes: NSObject {
     /// after the name, and as if the person to follow were there.
     public func pretendHeard(_ samples: [Float]) {
         let id = UUID().uuidString
+        wakeIds = Array((wakeIds + [id]).suffix(5))
         link.heard(id: id)
         link.sound(id: id, samples: samples)
         link.heardEnd(id: id)
@@ -135,6 +138,31 @@ public final class Eyes: NSObject {
         link.sound(id: id, samples: samples)
         link.heardEnd(id: id)
         awaitWords(id)
+    }
+    /// As if `samples` were said with the Talk button, sent as a phone sends them: in pieces
+    /// as they are said (`pace` times as fast), the button pressed `pressAt` seconds in, and
+    /// what was heard just before the press in front, as `Listening` puts it there. `done`
+    /// hears how many samples went.
+    public func pretendStream(_ samples: [Float], pressAt: Double, pace: Double, done: @escaping (Int) -> Void) {
+        let press = min(samples.count, max(0, Int(pressAt * 16_000)))
+        let before = Listening.preRoll(of: Array(samples[..<press]))
+        let id = UUID().uuidString
+        talkId = id; model.talking = true; model.talkWords = ""; model.talkNote = ""
+        link.dictate(id: id)
+        link.sound(id: id, samples: before)
+        var at = press, sent = before.count
+        Timer.scheduledTimer(withTimeInterval: 0.1 / pace, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let piece = Array(samples[at..<min(samples.count, at + 1600)])
+            at += piece.count; sent += piece.count
+            if !piece.isEmpty { self.link.sound(id: id, samples: piece) }
+            guard at >= samples.count else { return }
+            timer.invalidate()
+            self.link.heardEnd(id: id)
+            self.model.talking = false; self.talkId = ""
+            self.awaitWords(id)
+            done(sent)
+        }
     }
     /// As if this had been said with "Speak an answer" on the question shown.
     public func pretendSpeakAnswer(_ samples: [Float]) {
@@ -158,6 +186,12 @@ public final class Eyes: NSObject {
     /// The names the phone answers to: told by the app (the same as Droid Ears' by default).
     public func setNames(_ names: [String]) { listening.names = names; applyListening() }
 
+    /// The name was heard: what follows goes to the Mac, and its words are shown here.
+    func heardName(_ id: String) {
+        wakeIds = Array((wakeIds + [id]).suffix(5))
+        link.heard(id: id); model.listening = true; model.words = ""
+    }
+
     func keepSwitches() {
         store.set(model.name, forKey: "name")
         store.set(model.cameraOn, forKey: "camera")
@@ -173,7 +207,9 @@ public final class Eyes: NSObject {
 
 
     func applyListening() {
-        if model.microphoneOn, model.attending, model.there, platform.front() { listening.start() } else { listening.stop() }
+        // A Talk recording goes on while the Mac is away for a moment: what is said is kept
+        // and sent once it is back.
+        if model.microphoneOn, model.attending, model.there || model.talking, platform.front() { listening.start() } else { listening.stop() }
     }
 
 
@@ -240,9 +276,9 @@ public final class Eyes: NSObject {
             if model.cameraOn, findsPeople { camera.askOnce() }
             applyListening()
         case .disconnected(let why):
-            // A recording, or the words awaited for one, cannot arrive any more: it is said so
-            // at once, before the microphone stops, rather than waited for.
-            if model.talking || !dictating.isEmpty { talkLost("The connection to the Mac was lost: what was said did not arrive. Try again.") }
+            // A recording, and the words awaited for one, are not lost with the connection:
+            // the phone keeps what was said and sends it once the Mac is back, and the Mac
+            // keeps its answer. Only when that cannot be (`lost`) is it said.
             model.there = false; model.note = why; model.asks = []; model.sessions = []; model.telling = false
             model.foldersLoading = false
             model.watched = false
@@ -279,8 +315,18 @@ public final class Eyes: NSObject {
             link.done(id: id, problem: "")
         case .look(let id, let which):
             look(id: id, which: which)
-        case .words(_, let text):
-            model.words = text
+        case .words(let id, let text):
+            // The Mac's words so far, for the Talk recording (or the one it is making words
+            // of), or for what was said after the name.
+            if !id.isEmpty, id == talkId || id == dictating { if model.talking || model.understanding { model.talkWords = text } }
+            else if wakeIds.contains(id) { model.words = text }
+        case .lost(let id, let why):
+            // Kept while the Mac was away, and let go: it never reaches the Mac.
+            if !id.isEmpty, id == talkId || id == dictating { talkLost("What was said could not be sent: \(why) Try again.") }
+            else if wakeIds.contains(id) {
+                model.listening = false; model.words = ""
+                model.shown = ShownText(id: id, title: "Not sent", text: why); shownUntil = Date().addingTimeInterval(8)
+            }
         case .follow(let on):
             setFollowing(on)
         case .watch(let on):
@@ -327,9 +373,10 @@ public final class Eyes: NSObject {
                 model.firstMessage = ""; model.newFolder = nil; model.newOpen = false
                 if !session.isEmpty { model.awaitedSession = session }
             } else { model.startNote = problem }
-        case .names(let names):
+        case .names(let names, let pause):
             model.names = names
             setNames(names)
+            listening.setPause(Double(pause))
         }
     }
 

@@ -166,7 +166,9 @@ pub enum DeviceEvent {
     Look { id: String, camera: String },
     Words { id: String, text: String },
     Follow { on: bool },
-    Names { names: Vec<String> },
+    /// The names the device answers to, and how long a quiet ends what is said after one
+    /// (seconds, the Mac's own pause; 0: not told).
+    Names { names: Vec<String>, pause: f32 },
     Watch { on: bool },
     Sessions { sessions: Vec<DeviceSession> },
     Told { id: String, session: String, problem: String, waits: bool },
@@ -177,6 +179,8 @@ pub enum DeviceEvent {
     /// What became of starting a new session: its id (empty until Claude runs) and its
     /// folder's name, or why there is none.
     Started { id: String, session: String, title: String, problem: String },
+    /// A recording could not be sent whole and was let go, and why: it never reaches the Mac.
+    Lost { id: String, why: String },
 }
 
 /// A project folder on the Mac that a new session can be started in.
@@ -314,7 +318,8 @@ impl DeviceLink {
             Event::Look { id, camera } => DeviceEvent::Look { id, camera },
             Event::Words { id, text } => DeviceEvent::Words { id, text },
             Event::Follow { on } => DeviceEvent::Follow { on },
-            Event::Names { names } => DeviceEvent::Names { names },
+            Event::Names { names, pause } => DeviceEvent::Names { names, pause },
+            Event::Lost { id, why } => DeviceEvent::Lost { id, why },
             Event::Watch { on } => DeviceEvent::Watch { on },
             Event::Sessions { sessions } => DeviceEvent::Sessions { sessions: sessions.into_iter().map(|s| DeviceSession {
                 id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home }).collect() },

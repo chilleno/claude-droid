@@ -81,8 +81,9 @@ pub enum Message {
     /// From the device: the session that what is said aloud goes to ("": the Mac chooses).
     Choose { session: String },
     /// To the device: the names it answers to (the same as the Mac's), at the start and
-    /// whenever they change.
-    Names { names: Vec<String> },
+    /// whenever they change; and how long a quiet ends what is said after the name, in
+    /// seconds (the Mac's own pause; 0: not told, an older Mac).
+    Names { names: Vec<String>, #[serde(default)] pause: f32 },
     /// From the device: the folders a new session can be started in are wanted.
     WantFolders,
     /// To the device: the Mac's recent project folders, newest first; or none, and why.
@@ -194,7 +195,7 @@ mod tests {
             Message::Target { bearing: -12.5, distance: 1.8, sure: 0.9 },
             Message::Pose { x: 1.0, y: -2.0, heading: 90.0, tilt: 3.0 },
             Message::Follow { on: true },
-            Message::Names { names: vec!["claudito".into(), "clato".into()] },
+            Message::Names { names: vec!["claudito".into(), "clato".into()], pause: 3.5 },
             Message::Watch { on: true },
             Message::View { data: "ffd8".into(), person: vec![0.25, 0.1, 0.5, 0.8] },
             Message::Unwatch,
@@ -217,6 +218,8 @@ mod tests {
         assert!(Message::from_bytes(b"not json").is_err());
         // A phone that does not say which service it was built for: the production one.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"push_token\",\"token\":\"ab\"}").unwrap(), Message::PushToken { token: "ab".into(), sandbox: false });
+        // An older Mac does not say how long the pause is.
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"names\",\"names\":[\"claudito\"]}").unwrap(), Message::Names { names: vec!["claudito".into()], pause: 0.0 });
         // What computers say to each other is not a phone's message.
         assert!(Message::from_bytes(b"{\"kind\":\"watching\",\"on\":true}").is_err());
         // The largest piece, as hex with everything around it, fits a frame with room to spare.

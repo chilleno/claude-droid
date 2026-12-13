@@ -503,6 +503,38 @@ fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
+    typealias FfiType = UInt64
+    typealias SwiftType = UInt64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterFloat: FfiConverterPrimitive {
+    typealias FfiType = Float
+    typealias SwiftType = Float
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Float {
+        return try lift(readFloat(&buf))
+    }
+
+    public static func write(_ value: Float, into buf: inout [UInt8]) {
+        writeFloat(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
     typealias FfiType = Double
     typealias SwiftType = Double
@@ -939,6 +971,144 @@ public func FfiConverterTypeReceiving_lift(_ handle: UInt64) throws -> Receiving
 
 
 /**
+ * A transcription wanted for the live words of something a phone is hearing: answer it
+ * with `device_preview_heard`.
+ */
+public struct DevicePreview: Equatable, Hashable {
+    public var key: String
+    public var id: String
+    public var pass: UInt64
+    public var settled: Bool
+    /**
+     * 16 kHz, mono, -1 to 1.
+     */
+    public var samples: [Float]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, id: String, pass: UInt64, settled: Bool, 
+        /**
+         * 16 kHz, mono, -1 to 1.
+         */samples: [Float]) {
+        self.key = key
+        self.id = id
+        self.pass = pass
+        self.settled = settled
+        self.samples = samples
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DevicePreview: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDevicePreview: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DevicePreview {
+        return
+            try DevicePreview(
+                key: FfiConverterString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf), 
+                pass: FfiConverterUInt64.read(from: &buf), 
+                settled: FfiConverterBool.read(from: &buf), 
+                samples: FfiConverterSequenceFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DevicePreview, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterUInt64.write(value.pass, into: &buf)
+        FfiConverterBool.write(value.settled, into: &buf)
+        FfiConverterSequenceFloat.write(value.samples, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDevicePreview_lift(_ buf: RustBuffer) throws -> DevicePreview {
+    return try FfiConverterTypeDevicePreview.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDevicePreview_lower(_ value: DevicePreview) -> RustBuffer {
+    return FfiConverterTypeDevicePreview.lower(value)
+}
+
+
+/**
+ * What a phone heard, as this Mac's dictation makes its words: for the translator first
+ * when this Mac translates (`from` and `to`; empty: it does not), then `device_translated`.
+ */
+public struct DeviceWords: Equatable, Hashable {
+    public var text: String
+    public var from: String
+    public var to: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, from: String, to: String) {
+        self.text = text
+        self.from = from
+        self.to = to
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceWords: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceWords: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceWords {
+        return
+            try DeviceWords(
+                text: FfiConverterString.read(from: &buf), 
+                from: FfiConverterString.read(from: &buf), 
+                to: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceWords, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterString.write(value.from, into: &buf)
+        FfiConverterString.write(value.to, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceWords_lift(_ buf: RustBuffer) throws -> DeviceWords {
+    return try FfiConverterTypeDeviceWords.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceWords_lower(_ value: DeviceWords) -> RustBuffer {
+    return FfiConverterTypeDeviceWords.lower(value)
+}
+
+
+/**
  * What Settings shows of the home session.
  */
 public struct HomeSettings: Equatable, Hashable {
@@ -1235,6 +1405,31 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
+    typealias SwiftType = [Float]
+
+    public static func write(_ value: [Float], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterFloat.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Float] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Float]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterFloat.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -1252,6 +1447,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDevicePreview: FfiConverterRustBuffer {
+    typealias SwiftType = [DevicePreview]
+
+    public static func write(_ value: [DevicePreview], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDevicePreview.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DevicePreview] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DevicePreview]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDevicePreview.read(from: &buf))
         }
         return seq
     }
@@ -1316,6 +1536,64 @@ public func homeSettings() -> HomeSettings  {
     return try!  FfiConverterTypeHomeSettings_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_ears_app_fn_func_home_settings(uniffiCallStatus
+    )
+})
+}
+/**
+ * The words of a whole recording of a phone, by the Mac's own rules: the name off when it
+ * was said after the name (`after_name`), the word fixes, and the translation the Mac's own
+ * dictation makes (`ears_translate`), for both, as on the Mac.
+ */
+public func deviceFinalWords(transcript: String, afterName: Bool, names: [String]) -> DeviceWords  {
+    return try!  FfiConverterTypeDeviceWords_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_device_final_words(
+        FfiConverterString.lower(transcript),
+        FfiConverterBool.lower(afterName),
+        FfiConverterSequenceString.lower(names),uniffiCallStatus
+    )
+})
+}
+/**
+ * The speech model's words for one `DevicePreview`. Once its pass is whole, and while the
+ * phone still sends, the words so far are shown on the phone (after the name, without it,
+ * as in the Mac's box). Answers what was sent there; "" when nothing was.
+ */
+public func devicePreviewHeard(key: String, id: String, pass: UInt64, settled: Bool, text: String, names: [String]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_device_preview_heard(
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(id),
+        FfiConverterUInt64.lower(pass),
+        FfiConverterBool.lower(settled),
+        FfiConverterString.lower(text),
+        FfiConverterSequenceString.lower(names),uniffiCallStatus
+    )
+})
+}
+/**
+ * What to transcribe now for the live words of what the phones are hearing; `now` in
+ * seconds on a clock that never jumps. A recording that ended is forgotten here.
+ */
+public func devicePreviewsDue(now: Double) -> [DevicePreview]  {
+    return try!  FfiConverterSequenceTypeDevicePreview.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_device_previews_due(
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * What the translator gave for `said` (`None`: not in the language to translate from, or it
+ * could not be done), as the Mac's own dictation takes it.
+ */
+public func deviceTranslated(said: String, translation: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_device_translated(
+        FfiConverterString.lower(said),
+        FfiConverterOptionString.lower(translation),uniffiCallStatus
     )
 })
 }
@@ -1431,6 +1709,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_app_checksum_func_home_settings() != 42065) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_device_final_words() != 12105) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_device_preview_heard() != 59775) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_device_previews_due() != 7571) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_device_translated() != 64163) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_app_checksum_func_devices_push() != 64764) {
