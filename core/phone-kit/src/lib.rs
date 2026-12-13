@@ -140,6 +140,8 @@ pub struct DeviceHanded {
     pub session: String,
     /// Why it went nowhere; empty when it went.
     pub problem: String,
+    /// Claude was working there: it waits on this Mac and goes once the session is idle.
+    pub waits: bool,
 }
 
 /// Hand what was said to a phone to the session phones talk to. Not for the main thread.
@@ -147,22 +149,19 @@ pub struct DeviceHanded {
 pub fn device_said(key: String, name: String, place: String, text: String) -> DeviceHanded {
     let home = remote_home();
     let asks_dir = home.join("asks");
-    let asks = relay_core::asks::pending(&asks_dir);
     let sessions = relay_core::sessions::local(&user_home(), &asks_dir, relay_core::sessions::ps_procs);
-    let able: Vec<(String, bool, f64)> = sessions.iter().map(|s| (s.id.clone(), relay_core::sessions::why_not(s, &asks).is_none(), s.updated)).collect();
+    // A session that is working counts: what is said waits there until it is idle.
+    let able: Vec<(String, bool, f64)> = sessions.iter().map(|s| (s.id.clone(), relay_core::sessions::view_only(s).is_none(), s.updated)).collect();
     // The session picked on that phone itself, else the one set for all phones.
     let chosen = phone_link::devices::chosen_session(&home, &key).or_else(|| relay_core::settings::Settings::new(home.join("config")).get("device_session"));
     let Some(id) = phone_link::devices::talks_to(&able, chosen.as_deref()).map(str::to_string) else {
-        return DeviceHanded { session: String::new(), problem: "No Claude session on the Mac can take a message right now.".into() };
+        return DeviceHanded { session: String::new(), problem: "No Claude session on the Mac can take a message right now.".into(), waits: false };
     };
     let title = sessions.iter().find(|s| s.id == id).map(|s| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() }).unwrap_or_default();
-    match relay_core::sessions::send(&sessions, &asks_dir, &id, &phone_link::devices::said_message(&text, &name, &place)) {
-        Ok(()) => {
-            // The answer is owed to the phone that asked.
-            phone_link::devices::expect_answer(&home, &key, &id, &text);
-            DeviceHanded { session: title, problem: String::new() }
-        }
-        Err(problem) => DeviceHanded { session: String::new(), problem },
+    // The answer is owed to the phone that asked, once it went.
+    match phone_link::devices::hand_or_keep(&home, &key, &sessions, &asks_dir, &id, &phone_link::devices::said_message(&text, &name, &place), &text) {
+        Ok(waits) => DeviceHanded { session: title, problem: String::new(), waits },
+        Err(problem) => DeviceHanded { session: String::new(), problem, waits: false },
     }
 }
 
@@ -181,7 +180,7 @@ pub enum DeviceEvent {
     Names { names: Vec<String> },
     Watch { on: bool },
     Sessions { sessions: Vec<DeviceSession> },
-    Told { id: String, session: String, problem: String },
+    Told { id: String, session: String, problem: String, waits: bool },
     Dictated { id: String, text: String, problem: String },
     Lines { session: String, lines: Vec<DeviceLine> },
     /// The Mac's recent project folders, for a new session; or none, and why.
@@ -222,6 +221,8 @@ pub struct DeviceSession {
     pub waiting: bool,
     /// Seconds since 1970 of its last change, by the Mac's clock; 0: not known.
     pub since: f64,
+    /// Its subagents that still run: it is busy while any does.
+    pub agents: u32,
 }
 
 /// One picture of what a device's camera sees, for the window on the Mac.
@@ -324,8 +325,8 @@ impl DeviceLink {
             Event::Names { names } => DeviceEvent::Names { names },
             Event::Watch { on } => DeviceEvent::Watch { on },
             Event::Sessions { sessions } => DeviceEvent::Sessions { sessions: sessions.into_iter().map(|s| DeviceSession {
-                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since }).collect() },
-            Event::Told { id, session, problem } => DeviceEvent::Told { id, session, problem },
+                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents }).collect() },
+            Event::Told { id, session, problem, waits } => DeviceEvent::Told { id, session, problem, waits },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
             Event::Lines { session, lines } => DeviceEvent::Lines { session, lines: lines.into_iter().map(|l| DeviceLine { user: l.user, text: l.text }).collect() },
             Event::Folders { folders, problem } => DeviceEvent::Folders { folders: folders.into_iter().map(|f| DeviceFolder { path: f.path, name: f.name }).collect(), problem },

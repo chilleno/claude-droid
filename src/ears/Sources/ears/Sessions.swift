@@ -12,6 +12,9 @@ extension SessionItem: Identifiable {
     /// Runs where a message can reach it at all (a channel here or on a paired computer,
     /// or an iTerm2 tab on this Mac), busy or not.
     var reachable: Bool { !via.isEmpty }
+    /// "Working · 2 agents" while subagents of it run (it works then even when its own turn
+    /// is over); empty when none does.
+    var agentWords: String { agents == 0 ? "" : "Working · \(agents) agent\(agents == 1 ? "" : "s")" }
 }
 
 /// One thing said, as the window shows it.
@@ -242,10 +245,12 @@ struct SessionsView: View {
     private func row(_ session: SessionItem) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Circle().fill(session.status == "idle" ? Theme.connected : Theme.accent).frame(width: 8, height: 8)
-                .help(session.status == "idle" ? "Idle" : session.status == "busy" ? "Working" : session.status)
+                .help(session.agents > 0 ? session.agentWords : session.status == "idle" ? "Idle" : session.status == "busy" ? "Working" : session.status)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.title).font(Theme.rowTitle).lineLimit(1)
                 if !session.line.isEmpty { Text(session.line).font(Theme.tiny).foregroundStyle(.secondary).lineLimit(1) }
+                // Its own turn may be over: it still works while its subagents do.
+                if session.agents > 0 { Text(session.agentWords).font(Theme.tiny).foregroundStyle(Theme.accent).lineLimit(1) }
                 if !session.reachable {
                     Text(session.place == "app" ? "Claude app · view only" : session.computerKey.isEmpty ? "another terminal · view only" : "view only")
                         .font(Theme.tiny).foregroundStyle(.tertiary)
@@ -262,7 +267,7 @@ struct SessionsView: View {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(session.title).font(Theme.rowTitle)
-                    Text(([session.computer, session.line].filter { !$0.isEmpty } + [session.status == "idle" ? "idle" : session.status == "busy" ? "working" : session.status])
+                    Text(([session.computer, session.line].filter { !$0.isEmpty } + [session.agents > 0 ? session.agentWords : session.status == "idle" ? "idle" : session.status == "busy" ? "working" : session.status])
                         .filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(Theme.tiny).foregroundStyle(.secondary)
                 }

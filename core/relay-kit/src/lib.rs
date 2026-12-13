@@ -111,6 +111,20 @@ pub fn ask_exists(dir: String, id: String) -> bool { relay_core::asks::exists(st
 #[uniffi::export]
 pub fn asks_sweep(dir: String) -> Vec<String> { relay_core::asks::sweep(std::path::Path::new(&dir)) }
 
+/// Where a new ask goes (see `relay_core::asks::place_of`).
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq)]
+pub enum AskPlace { Notch, Phones, Window }
+
+/// Where a new ask goes: at the notch, on the phones only, or back to Claude's window.
+#[uniffi::export]
+pub fn ask_place(id: String, remote: bool, mode: String, claude_in_front: bool, phone_takes: bool) -> AskPlace {
+    match relay_core::asks::place_of(&id, remote, &mode, claude_in_front, phone_takes) {
+        relay_core::asks::Place::Notch => AskPlace::Notch,
+        relay_core::asks::Place::Phones => AskPlace::Phones,
+        relay_core::asks::Place::Window => AskPlace::Window,
+    }
+}
+
 /// The ask is over (its hook is gone): remove its files.
 #[uniffi::export]
 pub fn ask_forget(dir: String, id: String) { relay_core::asks::forget(std::path::Path::new(&dir), &id) }
@@ -167,6 +181,8 @@ pub struct SessionItem {
     pub line: String,
     /// "idle", "busy", …
     pub status: String,
+    /// Its subagents that still run: it is busy while any does.
+    pub agents: u32,
     /// "iterm", "terminal", "app".
     pub place: String,
     /// How a message reaches it: "channel" (handed to the plugin's channel, nothing typed),
@@ -198,7 +214,7 @@ pub fn session_item(session: relay_core::sessions::Session, key: &str, asks: &[r
         title: if session.info.title.is_empty() { session.info.folder() } else { session.info.title.clone() },
         line: shown.line(), computer: session.info.computer, computer_key: key.to_string(),
         via: via.to_string(),
-        id: session.id, status: session.status, place: session.place, can_send: note.is_empty(), note, transcript: session.transcript,
+        id: session.id, status: session.status, agents: session.agents, place: session.place, can_send: note.is_empty(), note, transcript: session.transcript,
     }
 }
 

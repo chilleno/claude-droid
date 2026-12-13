@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-new", "question-speaking", "question-heard", "home", "home-sessions"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -51,18 +51,26 @@ enum Pictures {
                              DeviceFolder(path: "/Users/me/Documents/GitHub/claude-droid", name: "claude-droid"), DeviceFolder(path: "/Users/me/notes", name: "notes")]
             model.newFolder = "/Users/me/work/shop-api"
             model.firstMessage = "Look at why the orders endpoint is slow."
-        case "sessions", "session-write", "session-busy", "session-talking":
+        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken":
             model.names = ["claudito"]
             model.sessions = [
-                DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "idle", whyNot: "", chosen: true, waiting: false, since: 0),
-                DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main", status: "busy", whyNot: "Claude is working there. A message can be sent when it is idle.", chosen: false, waiting: false, since: 0),
-                DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0)]
+                DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "idle", whyNot: "", chosen: true, waiting: false, since: 0, agents: 0),
+                DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main", status: "busy", whyNot: "", chosen: false, waiting: name == "session-busy", since: 0, agents: name == "sessions" ? 1 : 0),
+                DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0)]
             let said = [DeviceLine(user: true, text: "Why does the login send people back to the start page?"),
                         DeviceLine(user: false, text: "`onLogin` moves on before the session is saved, so the next page finds nobody logged in and sends them back.\n\nI can make it **wait for the session** first. One place to change."),
                         DeviceLine(user: true, text: "Do it.")]
             if name == "session-write" { model.picked = "a"; model.lines = said; model.writing = "Run the tests again and tell me what fails."; model.toldNote = "Sent to Fix the login redirect" }
+            // Said with the Talk button: the words are read, not edited, until they are tapped.
+            if name == "session-spoken" { model.picked = "a"; model.lines = said; model.writing = "Run the tests again and tell me what fails."; model.writingSpoken = true }
             if name == "session-talking" { model.picked = "a"; model.lines = said; model.talking = true; model.talkWords = "and then run the tests" }
-            if name == "session-busy" { model.picked = "b" }
+            // Claude works there and asks something: the phone still writes and talks; what it
+            // sends waits on the Mac until Claude is idle.
+            if name == "session-busy" {
+                model.picked = "b"
+                model.lines = [DeviceLine(user: true, text: "Write the release notes for 0.17."), DeviceLine(user: false, text: "Reading the commits since 0.16.0.")]
+                model.toldNote = "Claude is working in Write the release notes: it goes once Claude is idle"
+            }
         case "question-speaking":
             model.asks = [ask("a", .question, [which])]
             model.answering = true; model.talking = true; model.talkWords = "the server one, and tell me"
@@ -72,12 +80,11 @@ enum Pictures {
         case "home", "home-sessions":
             // The home screen: what waits for an answer, and what each session is doing.
             let at = (model.pretendTime ?? Date()).timeIntervalSince1970
-            let working = "Claude is working there. A message can be sent when it is idle."
             model.sessions = [
-                DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main · Opus 5.5", status: "busy", whyNot: working, chosen: false, waiting: false, since: at - 40),
-                DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "busy", whyNot: working, chosen: name == "home", waiting: name == "home", since: at - 300),
-                DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: at - 240),
-                DeviceSession(id: "d", title: "Render farm scripts", line: "Mac mini · render · main", status: "busy", whyNot: "", chosen: false, waiting: false, since: at - 20)]
+                DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main · Opus 5.5", status: "busy", whyNot: "", chosen: false, waiting: false, since: at - 40, agents: 0),
+                DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "busy", whyNot: "", chosen: name == "home", waiting: name == "home", since: at - 300, agents: 0),
+                DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: at - 240, agents: 0),
+                DeviceSession(id: "d", title: "Render farm scripts", line: "Mac mini · render · main", status: "busy", whyNot: "", chosen: false, waiting: false, since: at - 20, agents: 2)]
             if name == "home" {
                 model.asks = [ask("q", .question, [which]),
                               AskItem(id: "p", kind: .permission, pid: 1, place: "render", questions: [], tool: "Bash", detail: "make deploy",

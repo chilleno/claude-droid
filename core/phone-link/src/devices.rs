@@ -295,6 +295,90 @@ pub fn awaited(home: &Path, key: &str) -> Option<Awaited> {
 }
 pub fn answer_done(home: &Path, key: &str) { let _ = std::fs::remove_file(folder(home, key).join("answer.want")); }
 
+// ---- a message that waits for its session to be idle ----
+//
+// Typing into a session while Claude works there could answer a dialog it has open, so a
+// message for a session that is busy, or waits for an answer, is kept in the phone's folder
+// instead and typed in once the session is idle. The phone is never held up meanwhile.
+
+/// A message kept until its session can take it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Waiting {
+    pub session: String,
+    /// Its Claude Code process: Claude Code may give the session another id meanwhile.
+    #[serde(default)]
+    pub pid: u32,
+    /// What is typed: the words, and where they come from.
+    pub message: String,
+    /// The words alone, as they were written or said.
+    pub text: String,
+    pub at: f64,
+}
+
+/// A message waits no longer than this; then it is dropped, and the phone told.
+pub const WAITS_AT_MOST: f64 = 1800.0;
+
+fn waiting_file(home: &Path, key: &str) -> PathBuf { folder(home, key).join("waiting.json") }
+
+/// What waits for a session to be idle, the oldest first.
+pub fn waiting(home: &Path, key: &str) -> Vec<Waiting> {
+    std::fs::read(waiting_file(home, key)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+}
+
+fn keep_waiting(home: &Path, key: &str, kept: &[Waiting]) {
+    let file = waiting_file(home, key);
+    if kept.is_empty() { let _ = std::fs::remove_file(file); return }
+    let _ = std::fs::create_dir_all(folder(home, key));
+    let beside = file.with_extension("new");
+    if let Ok(bytes) = serde_json::to_vec(kept) { if std::fs::write(&beside, bytes).is_ok() { let _ = std::fs::rename(&beside, file); } }
+}
+
+/// Give a phone's message (`message`; `text`: the words alone) to a session of this Mac:
+/// at once when it can take one, else kept until it is idle (also when others wait for it
+/// already: they go in order). Ok(true): it waits. Err: it can never go, and why.
+pub fn hand_or_keep(home: &Path, key: &str, sessions: &[relay_core::sessions::Session], asks_dir: &Path, id: &str, message: &str, text: &str) -> Result<bool, String> {
+    if message.trim().is_empty() { return Err("There is nothing to send.".into()) }
+    let Some(session) = sessions.iter().find(|s| s.id == id) else { return Err("That session is no longer running.".into()) };
+    if let Some(why) = relay_core::sessions::view_only(session) { return Err(why) }
+    let queued = waiting(home, key).iter().any(|w| w.session == id);
+    if queued || relay_core::sessions::why_not(session, &asks::pending(asks_dir)).is_some() {
+        let mut kept = waiting(home, key);
+        kept.push(Waiting { session: id.to_string(), pid: session.pid, message: message.to_string(), text: text.trim().to_string(), at: now() });
+        keep_waiting(home, key, &kept);
+        return Ok(true);
+    }
+    relay_core::sessions::send(sessions, asks_dir, id, message)?;
+    expect_answer(home, key, id, text);
+    Ok(false)
+}
+
+/// Type in what waits, for the sessions that can take it now: the oldest message of each,
+/// when `settled` says the session could already at the look before. Messages whose session
+/// is gone, can never take one, or that waited too long are dropped. Answers what was given
+/// or dropped, and how that went; `send` types it in.
+pub fn hand_waiting(home: &Path, key: &str, sessions: &[relay_core::sessions::Session], asks: &[asks::Ask], now: f64,
+                    settled: impl Fn(&relay_core::sessions::Session) -> bool,
+                    send: impl Fn(&relay_core::sessions::Session, &str) -> Result<(), String>) -> Vec<(Waiting, Result<(), String>)> {
+    let mut kept = vec![];
+    let mut done = vec![];
+    let mut served: Vec<u32> = vec![];
+    for one in waiting(home, key) {
+        // By its id, or by its process when Claude Code gave the session another id.
+        let session = sessions.iter().find(|s| s.id == one.session)
+            .or_else(|| sessions.iter().find(|s| one.pid != 0 && s.pid == one.pid && s.info.computer.is_empty()));
+        let Some(session) = session else { done.push((one, Err("That session is no longer running.".to_string()))); continue };
+        if now - one.at > WAITS_AT_MOST { done.push((one, Err("Claude was still working there after half an hour, so it was not sent.".to_string()))); continue }
+        if let Some(why) = relay_core::sessions::view_only(session) { done.push((one, Err(why))); continue }
+        if served.contains(&session.pid) || relay_core::sessions::why_not(session, asks).is_some() || !settled(session) { kept.push(one); continue }
+        served.push(session.pid);
+        let outcome = send(session, &one.message);
+        if outcome.is_ok() { expect_answer(home, key, &session.id, &one.text) }
+        done.push((one, outcome));
+    }
+    keep_waiting(home, key, &kept);
+    done
+}
+
 /// Claude's last words after the user's message that begins with `sent`, in what was last
 /// said in a session (oldest first). None while that message is not there yet, or nothing
 /// was said after it.
@@ -351,10 +435,13 @@ pub fn briefs(sessions: &[relay_core::sessions::Session], asks: &[asks::Ask], ch
             title: if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() },
             line: s.info.line(),
             status: s.status.clone(),
-            why_not: relay_core::sessions::why_not(s, asks).unwrap_or_default(),
+            // Only what never passes: while Claude works, a message waits on this Mac until it
+            // is idle (`hand_or_keep`), and the phone may write and talk all along.
+            why_not: relay_core::sessions::view_only(s).unwrap_or_default(),
             chosen: chosen == Some(s.id.as_str()),
             waiting: asks.iter().any(|a| asks::belongs_to(a, &s.id, pid)),
             since: s.updated,
+            agents: s.agents,
         }
     }).collect()
 }
@@ -595,6 +682,10 @@ struct Talk {
     /// them only when it next reports, so the answer is waited for beside the connection and
     /// sent from here once it is known.
     due: std::sync::Arc<Mutex<Vec<Message>>>,
+    /// When the messages that wait for their session to be idle were last looked at, and
+    /// the sessions that could take one then: one is typed only into a session that could
+    /// at two looks in a row, so that it does not land in the moment a turn ends.
+    handed: Option<Instant>, able_before: Vec<String>,
 }
 
 /// As much of a conversation as a phone is sent: the last things said, cut so that all of
@@ -646,6 +737,28 @@ impl Part for Talk {
         }
         let due: Vec<Message> = std::mem::take(&mut *self.due.lock().unwrap());
         for message in due { with.channel.send(&message)?; self.looked = None; }
+        if !self.handed.is_some_and(|at| at.elapsed() < Duration::from_millis(1500)) {
+            self.handed = Some(Instant::now());
+            // Listening switched off meanwhile: nothing more goes from this phone.
+            if !with.peer.listen || waiting(with.home, with.key).is_empty() { self.able_before.clear() } else {
+                let (sessions, asks_dir) = Talk::sessions(with);
+                let asks = asks::pending(&asks_dir);
+                let before = std::mem::replace(&mut self.able_before,
+                    sessions.iter().filter(|s| relay_core::sessions::why_not(s, &asks).is_none()).map(|s| s.id.clone()).collect());
+                let handed = hand_waiting(with.home, with.key, &sessions, &asks, now(), |s| before.contains(&s.id),
+                                          |s, text| relay_core::sessions::send(std::slice::from_ref(s), &asks_dir, &s.id, text));
+                for (kept, outcome) in handed {
+                    match outcome {
+                        Ok(()) => eprintln!("DEVICE: a message that waited went to session {}", kept.session),
+                        Err(why) => {
+                            eprintln!("DEVICE: a message that waited did not go: {why}");
+                            if with.state.messages { with.channel.send(&Message::Show { id: new_id(), title: "Not sent".into(), text: format!("{why}\n\n{}", kept.text), seconds: 0 })?; }
+                        }
+                    }
+                    self.looked = None;
+                }
+            }
+        }
         if self.looked.is_some_and(|at| at.elapsed() < Duration::from_secs(3)) { return Ok(()) }
         self.looked = Some(Instant::now());
         let list = if with.peer.listen && with.state.messages {
@@ -681,8 +794,8 @@ impl Part for Talk {
                 let message = written_message(text, &with.peer.name, &with.peer.place);
                 std::thread::spawn(move || {
                     let told = match relay_core::sessions::send_remote(&home, &key, &session, &message, now(), 15.0) {
-                        Ok(()) => Message::Told { id, session: title, problem: String::new() },
-                        Err(problem) => Message::Told { id, session: String::new(), problem },
+                        Ok(()) => Message::Told { id, session: title, problem: String::new(), waits: false },
+                        Err(problem) => Message::Told { id, session: String::new(), problem, waits: false },
                     };
                     due.lock().unwrap().push(told);
                 });
@@ -691,14 +804,13 @@ impl Part for Talk {
                 let outcome = if !with.peer.listen { Err("Talking to Claude from this phone is switched off on the Mac (My devices › Listening).".to_string()) } else {
                     let (sessions, asks_dir) = Talk::sessions(with);
                     let title = sessions.iter().find(|s| &s.id == session).map(|s| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() });
-                    relay_core::sessions::send(&sessions, &asks_dir, session, &written_message(text, &with.peer.name, &with.peer.place)).map(|()| {
-                        expect_answer(with.home, with.key, session, text);
-                        title.unwrap_or_default()
-                    })
+                    hand_or_keep(with.home, with.key, &sessions, &asks_dir, session, &written_message(text, &with.peer.name, &with.peer.place), text)
+                        .map(|waits| (title.unwrap_or_default(), waits))
                 };
-                let (session, problem) = match outcome { Ok(title) => (title, String::new()), Err(why) => (String::new(), why) };
-                with.channel.send(&Message::Told { id: id.clone(), session, problem })?;
+                let (session, problem, waits) = match outcome { Ok((title, waits)) => (title, String::new(), waits), Err(why) => (String::new(), why, false) };
+                with.channel.send(&Message::Told { id: id.clone(), session, problem, waits })?;
                 self.looked = None;
+                self.handed = None;
             }
             _ => return Ok(false),
         }
@@ -1220,6 +1332,69 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// What was seen from a phone: a session started from it went busy with the first
+    /// message, and the phone could neither write nor talk to it until it was idle again.
+    /// Now the phone may write all along; the message waits on the Mac, follows the session
+    /// when Claude Code gives it another id, and is typed in once the session stays idle.
+    #[test]
+    fn a_message_for_a_working_session_waits_and_goes_once_it_is_idle() {
+        use relay_core::sessions::{local, mark_started, Proc, Started};
+        let home = std::env::temp_dir().join(format!("phone-link-waiting-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let config = home.join(".claude");
+        std::fs::create_dir_all(config.join("sessions")).unwrap();
+        let asks = home.join("asks");
+        let key = "abc";
+        let procs = |_: &[u32]| HashMap::from([(31, Proc { tty: "/dev/ttys001".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
+                                                           term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()) })]);
+        let (first, second) = ("7706b3b0-3f16-4f6b-963c-12c364d903f9", "8817c4c1-4a27-4c7d-a74d-23d475e014a0");
+        let mark = |status: &str| mark_started(&asks, 31, &Started { id: first.into(), cwd: "/work/shop".into(), status: status.into(),
+            transcript: config.join(format!("projects/-work-shop/{first}.jsonl")).to_string_lossy().into_owned(), ..Default::default() }).unwrap();
+        mark("busy");
+        let sessions = local(&home, &asks, procs);
+        // The phone is shown a session it can write to, though Claude works there.
+        let shown = briefs(&sessions, &[], None);
+        assert_eq!((shown[0].status.as_str(), shown[0].why_not.as_str()), ("busy", ""));
+        assert!(relay_core::sessions::why_not(&sessions[0], &[]).is_some(), "nothing is typed into it now");
+
+        assert_eq!(hand_or_keep(&home, key, &sessions, &asks, first, "Also run the tests.\n\n[Written on the phone]", "Also run the tests."), Ok(true));
+        assert_eq!(hand_or_keep(&home, key, &sessions, &asks, first, "And push.", "And push."), Ok(true));
+        assert_eq!(hand_or_keep(&home, key, &sessions, &asks, "gone-1", "Hello", "Hello"), Err("That session is no longer running.".into()));
+        assert_eq!(waiting(&home, key).len(), 2);
+
+        let typed = std::cell::RefCell::new(vec![]);
+        let send = |s: &relay_core::sessions::Session, text: &str| { typed.borrow_mut().push((s.id.clone(), text.to_string())); Ok(()) };
+        // Still busy: nothing goes.
+        assert!(hand_waiting(&home, key, &local(&home, &asks, procs), &[], now(), |_| true, send).is_empty());
+        // Its turn ended, and Claude Code now keeps a record of it, under another id.
+        std::fs::write(config.join("sessions/31.json"), serde_json::json!({"pid": 31, "sessionId": second, "cwd": "/work/shop",
+            "entrypoint": "cli", "status": "idle", "startedAt": 2_000_000}).to_string()).unwrap();
+        let sessions = local(&home, &asks, procs);
+        assert_eq!(sessions.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), [second]);
+        assert!(hand_waiting(&home, key, &sessions, &[], now(), |_| false, send).is_empty(), "idle only since this look");
+        let done = hand_waiting(&home, key, &sessions, &[], now(), |_| true, send);
+        assert_eq!(done.len(), 1, "one at a time: the next waits for the next idle moment");
+        assert_eq!(typed.borrow().as_slice(), [(second.to_string(), "Also run the tests.\n\n[Written on the phone]".to_string())]);
+        assert_eq!(awaited(&home, key).map(|a| (a.session, a.text)), Some((second.to_string(), "Also run the tests.".to_string())), "its answer is owed to the phone");
+        // A question waits there: the next one waits too.
+        let ask = asks::Ask { id: "typed-31-1".into(), kind: asks::Kind::Question, pid: 31, at: 0.0, place: String::new(), questions: vec![], session: Default::default(),
+                              remote: false, tool: String::new(), detail: String::new(), terminal: "iterm".into(), tty: "/dev/ttys001".into(), transcript: String::new(), call: String::new() };
+        assert!(hand_waiting(&home, key, &sessions, std::slice::from_ref(&ask), now(), |_| true, send).is_empty());
+        assert_eq!(hand_waiting(&home, key, &sessions, &[], now(), |_| true, send).len(), 1);
+        assert!(waiting(&home, key).is_empty());
+
+        // One that waited half an hour, or whose session ended, is dropped, with why.
+        mark("busy");
+        std::fs::remove_file(config.join("sessions/31.json")).unwrap();
+        assert_eq!(hand_or_keep(&home, key, &local(&home, &asks, procs), &asks, first, "Late", "Late"), Ok(true));
+        let done = hand_waiting(&home, key, &local(&home, &asks, procs), &[], now() + WAITS_AT_MOST + 1.0, |_| true, send);
+        assert!(done[0].1.as_ref().unwrap_err().contains("half an hour"));
+        assert_eq!(hand_or_keep(&home, key, &local(&home, &asks, procs), &asks, first, "Gone", "Gone"), Ok(true));
+        assert_eq!(hand_waiting(&home, key, &[], &[], now(), |_| true, send)[0].1, Err("That session is no longer running.".into()));
+        assert_eq!(typed.borrow().len(), 2);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     #[test]
     fn a_start_asked_for_twice_opens_one_tab_and_its_outcome_waits_for_the_device() {
         let home = std::env::temp_dir().join(format!("phone-link-starts-{}", std::process::id()));
@@ -1356,5 +1531,10 @@ mod tests {
         assert!(!of("idle-2").waiting && of("idle-2").status == "idle" && of("idle-2").since == 40.0);
         assert!(of("asks-3").waiting && of("typed-4").waiting && of("far-5").waiting);
         assert_eq!(of("far-5").line, "Mac mini · far-5", "another computer's says which");
+        // Its subagents that run are counted for the phone; a phone's older Mac sends none.
+        let with_agents = vec![Session { agents: 2, ..session("agents-6", 60, "busy", 70.0, "") }];
+        assert_eq!(briefs(&with_agents, &[], None)[0].agents, 2);
+        let old: crate::wire::SessionBrief = serde_json::from_str(r#"{"id":"s","title":"t"}"#).unwrap();
+        assert_eq!(old.agents, 0);
     }
 }

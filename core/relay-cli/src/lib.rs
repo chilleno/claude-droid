@@ -131,6 +131,7 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
             // are the relay's work, not the droid's.
             if !droid.is_some_and(|d| d.alone) {
                 note_session(name, input.as_ref());
+                note_agents(name, input.as_ref());
                 settle_relayed(name, input.as_ref());
             }
         }
@@ -200,6 +201,22 @@ fn note_session(name: &str, input: Option<&serde_json::Value>) {
     if id.is_empty() { return }
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
     let _ = sessions::mark_started(&dir, claude, &sessions::Started { id, cwd: text("cwd"), transcript: text("transcript_path"), status: status.into(), at });
+}
+
+/// After a hook: the subagents the session runs, counted up as one starts and down as one
+/// stops, by the id Claude Code gives it; none any more as the session starts or ends.
+fn note_agents(name: &str, input: Option<&serde_json::Value>) {
+    use relay_core::sessions;
+    if !matches!(name, "agent-start" | "agent-done" | "session-start" | "session-end") { return }
+    let Some((claude, _)) = relay_core::relay::claude_above(std::process::id(), relay_core::relay::ps_lookup) else { return };
+    let dir = home().join("asks");
+    let agent = input.and_then(|i| i.get("agent_id")).and_then(|v| v.as_str()).unwrap_or("");
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    match name {
+        "agent-start" => sessions::agent_started(&dir, claude, agent, now),
+        "agent-done" => sessions::agent_done(&dir, claude, agent, now),
+        _ => sessions::forget_agents(&dir, claude),
+    }
 }
 
 /// After a hook: an ask shown in the terminal too (relayed or typed) that the terminal

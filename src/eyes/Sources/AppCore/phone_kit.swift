@@ -1242,6 +1242,10 @@ public struct DeviceHanded: Equatable, Hashable {
      * Why it went nowhere; empty when it went.
      */
     public var problem: String
+    /**
+     * Claude was working there: it waits on this Mac and goes once the session is idle.
+     */
+    public var waits: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1251,9 +1255,13 @@ public struct DeviceHanded: Equatable, Hashable {
          */session: String, 
         /**
          * Why it went nowhere; empty when it went.
-         */problem: String) {
+         */problem: String, 
+        /**
+         * Claude was working there: it waits on this Mac and goes once the session is idle.
+         */waits: Bool) {
         self.session = session
         self.problem = problem
+        self.waits = waits
     }
 
     
@@ -1273,13 +1281,15 @@ public struct FfiConverterTypeDeviceHanded: FfiConverterRustBuffer {
         return
             try DeviceHanded(
                 session: FfiConverterString.read(from: &buf), 
-                problem: FfiConverterString.read(from: &buf)
+                problem: FfiConverterString.read(from: &buf), 
+                waits: FfiConverterBool.read(from: &buf)
         )
     }
 
     public static func write(_ value: DeviceHanded, into buf: inout [UInt8]) {
         FfiConverterString.write(value.session, into: &buf)
         FfiConverterString.write(value.problem, into: &buf)
+        FfiConverterBool.write(value.waits, into: &buf)
     }
 }
 
@@ -1570,6 +1580,10 @@ public struct DeviceSession: Equatable, Hashable {
      * Seconds since 1970 of its last change, by the Mac's clock; 0: not known.
      */
     public var since: Double
+    /**
+     * Its subagents that still run: it is busy while any does.
+     */
+    public var agents: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1588,7 +1602,10 @@ public struct DeviceSession: Equatable, Hashable {
          */waiting: Bool, 
         /**
          * Seconds since 1970 of its last change, by the Mac's clock; 0: not known.
-         */since: Double) {
+         */since: Double, 
+        /**
+         * Its subagents that still run: it is busy while any does.
+         */agents: UInt32) {
         self.id = id
         self.title = title
         self.line = line
@@ -1597,6 +1614,7 @@ public struct DeviceSession: Equatable, Hashable {
         self.chosen = chosen
         self.waiting = waiting
         self.since = since
+        self.agents = agents
     }
 
     
@@ -1622,7 +1640,8 @@ public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
                 whyNot: FfiConverterString.read(from: &buf), 
                 chosen: FfiConverterBool.read(from: &buf), 
                 waiting: FfiConverterBool.read(from: &buf), 
-                since: FfiConverterDouble.read(from: &buf)
+                since: FfiConverterDouble.read(from: &buf), 
+                agents: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -1635,6 +1654,7 @@ public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
         FfiConverterBool.write(value.chosen, into: &buf)
         FfiConverterBool.write(value.waiting, into: &buf)
         FfiConverterDouble.write(value.since, into: &buf)
+        FfiConverterUInt32.write(value.agents, into: &buf)
     }
 }
 
@@ -1854,7 +1874,7 @@ public enum DeviceEvent: Equatable, Hashable {
     )
     case sessions(sessions: [DeviceSession]
     )
-    case told(id: String, session: String, problem: String
+    case told(id: String, session: String, problem: String, waits: Bool
     )
     case dictated(id: String, text: String, problem: String
     )
@@ -1928,7 +1948,7 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case 12: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf)
         )
         
-        case 13: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        case 13: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf), waits: try FfiConverterBool.read(from: &buf)
         )
         
         case 14: return .dictated(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
@@ -2017,11 +2037,12 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             FfiConverterSequenceTypeDeviceSession.write(sessions, into: &buf)
             
         
-        case let .told(id,session,problem):
+        case let .told(id,session,problem,waits):
             writeInt(&buf, Int32(13))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(session, into: &buf)
             FfiConverterString.write(problem, into: &buf)
+            FfiConverterBool.write(waits, into: &buf)
             
         
         case let .dictated(id,text,problem):

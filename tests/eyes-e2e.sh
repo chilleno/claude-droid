@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=57
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=75
 T="$(mktemp -d -t eyes-e2e)"
 failed=0
 RPID=0; EPID=0; CPID=0
@@ -22,6 +22,8 @@ mkdir -p "$T/mac/asks" "$T/phone" "$T/home"
 printf 'remote_receive=on\nears_names=claudito,clato\n' > "$T/mac/config"
 mac() { DROID_HOME="$T/mac" "$R" "$@"; }
 until_line() { local i; for i in $(seq 1 "${3:-80}"); do grep -q "$1" "$2" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+# until_last LINES WANTED FILE [TRIES]: the newest of the lines that match LINES says WANTED.
+until_last() { local i; for i in $(seq 1 "${4:-80}"); do grep "$1" "$3" 2>/dev/null | tail -1 | grep -q "$2" && return 0; sleep 0.1; done; return 1; }
 check() { # check NAME TEXT WANTED-PART
   case "$2" in *"$3"*) [ -n "$VERBOSE" ] && echo "  ok: $1"; return 0 ;; esac
   echo "FAIL: $1 — wanted \"$3\", got: $2"; failed=1
@@ -97,6 +99,23 @@ for i in $(seq 1 50); do [ -f "$T/mac/asks/q-4.reply.json" ] && break; sleep 0.1
 check "the question is still answered after that" "$(cat "$T/mac/asks/q-4.reply.json" 2>&1)" '"Now?":"Yes"'
 rm -f "$T/mac/asks"/q-4.*
 
+# One ask with three questions, one of them several-choice: each comes after the one
+# before, and all the answers go to the Mac together, once.
+NOW="$(python3 -c 'import time; print(time.time() - 1)')"
+echo "{\"id\":\"q-9\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"questions\":[{\"question\":\"Which?\",\"options\":[{\"label\":\"Vue\"},{\"label\":\"React\"}]},{\"question\":\"Checks?\",\"multi\":true,\"options\":[{\"label\":\"Lint\"},{\"label\":\"Tests\"}]},{\"question\":\"When?\",\"options\":[{\"label\":\"Now\"}]}]}" > "$T/mac/asks/q-9.ask.json"
+until_line "^ASK q-9 question Which?" "$T/phone.out" || { echo "FAIL: the question of three did not reach the phone"; failed=1; }
+until_line "^QUESTION 1 of 3" "$T/phone.out" 30 || { echo "FAIL: the first of three questions was not shown"; failed=1; }
+echo "answer React" >&3
+until_line "^QUESTION 2 of 3" "$T/phone.out" 30 || { echo "FAIL: the second of three questions did not come"; failed=1; }
+check "nothing goes to the Mac before the last one" "$([ -f "$T/mac/asks/q-9.reply.json" ] && echo sent || echo waits)" "waits"
+echo "answer Lint, Tests" >&3
+until_line "^QUESTION 3 of 3" "$T/phone.out" 30 || { echo "FAIL: the third of three questions did not come"; failed=1; }
+echo "answer Now" >&3
+for i in $(seq 1 50); do [ -f "$T/mac/asks/q-9.reply.json" ] && break; sleep 0.1; done
+check "the three answers go together" "$(cat "$T/mac/asks/q-9.reply.json" 2>&1)" '{"answers":{"Checks?":"Lint, Tests","When?":"Now","Which?":"React"}}'
+rm -f "$T/mac/asks"/q-9.*
+until_line "^NO_ASK" "$T/phone.out" 30 || { echo "FAIL: the answered question of three stayed on the phone"; failed=1; }
+
 # What is said to the phone: sound to the Mac, understood there, the words on the phone.
 if [ -n "$EARS" ] && [ -f "$RECORDING" ]; then
   echo "sound $RECORDING" >&3
@@ -153,7 +172,7 @@ PY
   until_line "^HEARD_ANSWER Hey, before we go.*Diff means" "$T/phone.out" 90 || { echo "FAIL: a spoken answer of over a minute did not come back whole"; failed=1; }
   [ "$(grep -c '^AWAY' "$T/phone.out")" = "$AWAYS" ] || { echo "FAIL: the phone lost the Mac during a long dictation"; failed=1; }
   rm -f "$T/mac/asks"/q-6.*
-  steps=69
+  steps=87
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -196,9 +215,20 @@ mkdir -p "$T/bin" "$T/mac/asks/started"
 printf '#!/bin/bash\nwhile :; do sleep 1; done\n' > "$T/bin/claude"; chmod +x "$T/bin/claude"
 "$T/bin/claude" &
 CPID=$!
-mark() { echo "{\"id\":\"sess-1\",\"cwd\":\"$T/home/shop\",\"status\":\"$1\",\"at\":$(python3 -c 'import time; print(time.time())')}" > "$T/mac/asks/started/$CPID.json"; }
+PHONE_HOME="$T/home"   # (spelled apart: the guard reads a home folder path in it)
+SHOP_RECORD="$PHONE_HOME/.claude/projects/-shop/sess-1.jsonl"
+mark() { echo "{\"id\":\"sess-1\",\"cwd\":\"$T/home/shop\",\"transcript\":\"$SHOP_RECORD\",\"status\":\"$1\",\"at\":$(python3 -c 'import time; print(time.time())')}" > "$T/mac/asks/started/$CPID.json"; }
 mark busy
 until_line "^STATES sess-1:working" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session works"; failed=1; }
+# A new session has no record of Claude Code's own yet, only the hooks' mark: what is said
+# in it reaches the open conversation on the phone while Claude still works.
+echo "open sess-1" >&3
+mkdir -p "$(dirname "$SHOP_RECORD")"
+echo '{"type":"user","message":{"role":"user","content":"Look at the orders page."}}' > "$SHOP_RECORD"
+until_line "^LINES 1" "$T/phone.out" 40 || { echo "FAIL: the phone did not see the new session's first message"; failed=1; }
+echo '{"type":"assistant","message":{"model":"claude-opus-5-5","content":[{"type":"text","text":"Looking at it now."}]}}' >> "$SHOP_RECORD"
+until_line "^LINES 2" "$T/phone.out" 40 || { echo "FAIL: Claude's words did not reach the phone while it worked"; failed=1; }
+echo "home" >&3
 mark idle
 until_line "^STATES sess-1:finished" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session finished"; failed=1; }
 # The Talk button of the home screen: with no session marked it starts a new one (the words
@@ -214,13 +244,14 @@ until_line "^TALK_TO sess-1" "$T/phone.out" 30 || { echo "FAIL: the Talk button 
 echo "dictated run the tests" >&3
 until_line "^DICTATED to sess-1" "$T/phone.out" 30 || { echo "FAIL: Talk did not go to the marked session"; failed=1; }
 until_line "^WRITING run the tests" "$T/phone.out" 30 || { echo "FAIL: the words did not land in the marked session's box"; failed=1; }
+# Said, not typed: shown without the keyboard until they are tapped.
+until_line "^WRITING_SPOKEN" "$T/phone.out" 30 || { echo "FAIL: the spoken words were not kept out of the keyboard's way"; failed=1; }
 echo "send" >&3
 # It reached that session on the Mac, which says why nothing can be typed there (no iTerm2).
 until_line "^TOLD failed: Runs in a terminal other than iTerm2" "$T/phone.out" 60 || { echo "FAIL: what was said did not reach the marked session"; failed=1; }
 echo "choose" >&3
 echo "home" >&3
 NOW="$(python3 -c 'import time; print(time.time() - 1)')"; LATER="$(python3 -c 'import time; print(time.time() - 0.5)')"
-PHONE_HOME="$T/home"   # (spelled apart: the guard reads a home folder path in it)
 echo "{\"id\":\"q-7\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"transcript\":\"$PHONE_HOME/.claude/projects/-shop/sess-1.jsonl\",\"questions\":[{\"question\":\"Ship it?\",\"options\":[{\"label\":\"Yes\",\"description\":\"\"}]}]}" > "$T/mac/asks/q-7.ask.json"
 echo "{\"id\":\"q-8\",\"kind\":\"permission\",\"pid\":$$,\"at\":$LATER,\"place\":\"shop\",\"tool\":\"Bash\",\"detail\":\"make deploy\"}" > "$T/mac/asks/q-8.ask.json"
 until_line "^PENDING 2 q-7,q-8" "$T/phone.out" 40 || { echo "FAIL: the phone does not list both questions, oldest first"; failed=1; }
@@ -239,6 +270,35 @@ check "a question can be sent to its window from the phone" "$(cat "$T/mac/asks/
 rm -f "$T/mac/asks"/q-7.* "$T/mac/asks"/q-8.*
 until_line "^PENDING 0" "$T/phone.out" 30 || { echo "FAIL: the Pending list did not empty"; failed=1; }
 until_line "^STATES sess-1:finished" "$T/phone.out" 80 || { echo "FAIL: the session still waits after its question was answered"; failed=1; }
+# Three sessions ask at once while the sessions sheet is open on a conversation: the sheet
+# gives way, and each question comes on the card after the one before is answered.
+echo "open sess-1" >&3
+until_line "^SHEET open" "$T/phone.out" 30 || { echo "FAIL: the sessions sheet did not open"; failed=1; }
+for n in 1 2 3; do
+  NOW="$(python3 -c "import time; print(time.time() - 2 + $n * 0.1)")"
+  echo "{\"id\":\"m-$n\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"room$n\",\"questions\":[{\"question\":\"Go on $n?\",\"options\":[{\"label\":\"Yes\"}]}]}" > "$T/mac/asks/m-$n.ask.json"
+done
+until_line "^PENDING 3 m-1,m-2,m-3" "$T/phone.out" 40 || { echo "FAIL: the phone does not hold three questions of three sessions"; failed=1; }
+until_line "^SHEET closed" "$T/phone.out" 30 || { echo "FAIL: a question stayed hidden under the sessions sheet"; failed=1; }
+for n in 1 2 3; do
+  until_line "^ASK m-$n question Go on $n?" "$T/phone.out" 30 || { echo "FAIL: question $n of three sessions did not come on the card"; failed=1; }
+  echo "answer Yes" >&3
+  for i in $(seq 1 50); do [ -f "$T/mac/asks/m-$n.reply.json" ] && break; sleep 0.1; done
+  check "question $n of three sessions is answered" "$(cat "$T/mac/asks/m-$n.reply.json" 2>&1)" "\"Go on $n?\":\"Yes\""
+done
+rm -f "$T/mac/asks"/m-*
+until_line "^PENDING 0" "$T/phone.out" 30 || { echo "FAIL: the Pending list did not empty after three sessions' questions"; failed=1; }
+# And the sessions are still told: Claude works again there.
+mark busy
+until_line "^STATES sess-1:working" "$T/phone.out" 80 || { echo "FAIL: the phone was no longer told what the sessions do"; failed=1; }
+# Its turn is over while a subagent of it still runs (the file the hooks of a subagent's
+# start keep): it works, with the count, until the subagent stops.
+mark idle
+mkdir -p "$T/mac/asks/agents/$CPID"
+python3 -c 'import time; print(time.time())' > "$T/mac/asks/agents/$CPID/agent-1"
+until_line "^DOING sess-1: Working · 1 agent" "$T/phone.out" 80 || { echo "FAIL: a session whose subagent runs was not shown working with it"; failed=1; }
+rm -f "$T/mac/asks/agents/$CPID/agent-1"
+until_last "^DOING" "sess-1: Finished" "$T/phone.out" 80 || { echo "FAIL: the session did not finish when its last subagent stopped"; failed=1; }
 stop "$CPID"; CPID=0
 
 # "Stop listening" on the phone: it shows no question and takes no message, until
@@ -283,5 +343,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do$([ "$steps" = 69 ] && echo ' and is heard, also as an answer and for over a minute') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do$([ "$steps" = 87 ] && echo ' and is heard, also as an answer and for over a minute') ($steps steps over a real connection)"
 exit "$failed"

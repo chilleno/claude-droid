@@ -293,6 +293,11 @@ void uniffi_relay_kit_fn_func_ask_forget(RustBuffer dir, RustBuffer id, RustCall
 void uniffi_relay_kit_fn_func_ask_mark_seen(RustBuffer dir, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ASK_PLACE
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ASK_PLACE
+RustBuffer uniffi_relay_kit_fn_func_ask_place(RustBuffer id, int8_t remote, RustBuffer mode, int8_t claude_in_front, int8_t phone_takes, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ASKS_PENDING
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ASKS_PENDING
 RustBuffer uniffi_relay_kit_fn_func_asks_pending(RustBuffer dir, RustCallStatus *_Nonnull out_status
@@ -665,6 +670,12 @@ uint16_t uniffi_relay_kit_checksum_func_ask_forget(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ASK_MARK_SEEN
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ASK_MARK_SEEN
 uint16_t uniffi_relay_kit_checksum_func_ask_mark_seen(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ASK_PLACE
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ASK_PLACE
+uint16_t uniffi_relay_kit_checksum_func_ask_place(void
     
 );
 #endif

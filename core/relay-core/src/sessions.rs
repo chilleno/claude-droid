@@ -54,6 +54,10 @@ pub struct Session {
     /// handed to it there, with nothing typed.
     #[serde(default)]
     pub channel: bool,
+    /// Its subagents that still run (as the hooks counted them). While any runs the session
+    /// is busy, even when its own turn is over.
+    #[serde(default)]
+    pub agents: u32,
 }
 
 /// One thing said in a session.
@@ -203,6 +207,104 @@ pub fn started_of(asks_dir: &Path, claude: u32) -> Option<Started> {
 /// A hook, as a session ends: its mark goes.
 pub fn forget_started(asks_dir: &Path, claude: u32) { let _ = std::fs::remove_file(started_file(asks_dir, claude)); }
 
+// ---- the subagents a session runs ----
+//
+// A session whose own turn is over may still have subagents at work; it is not finished
+// until they are. The hooks of a subagent's start and stop keep one file per running
+// subagent in `agents/CLAUDE/` of the asks folder, named by the subagent's id: a file each
+// rather than one count, because the hooks of agents started together run at once, and a
+// count read and written back by two of them at the same time would lose one. The hooks
+// run in the background, so a quick subagent's stop may come before its start: the stop
+// then leaves `ID.done`, and the start that finds it counts nothing.
+
+/// A subagent heard of longer ago than this is taken to be gone: a stop that never came
+/// (Claude Code killed, a hook that failed) must not keep a session working for ever.
+pub const AGENTS_FORGOTTEN_AFTER: f64 = 6.0 * 3600.0;
+
+fn agents_dir(asks_dir: &Path, claude: u32) -> PathBuf { asks_dir.join("agents").join(claude.to_string()) }
+
+/// The file of a subagent: its id when it is safe as a name. Without one, a name of its own
+/// that the stop takes back by its prefix.
+fn agent_name(agent: &str) -> Option<String> { safe(agent).then(|| agent.to_string()) }
+
+/// A hook: a subagent of the session of `claude` started.
+pub fn agent_started(asks_dir: &Path, claude: u32, agent: &str, now: f64) {
+    let dir = agents_dir(asks_dir, claude);
+    let _ = std::fs::create_dir_all(&dir);
+    let name = match agent_name(agent) {
+        Some(name) => {
+            // Its stop came first: it has already ended.
+            if std::fs::remove_file(dir.join(format!("{name}.done"))).is_ok() { return }
+            name
+        }
+        None => {
+            static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            format!("unnamed-{}-{}-{}", (now * 1000.0) as u64, std::process::id(), COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst))
+        }
+    };
+    let _ = std::fs::write(dir.join(name), now.to_string());
+    let _ = std::fs::write(dir.join("changed"), now.to_string());
+}
+
+/// A hook: a subagent of the session of `claude` stopped. Never counts below none.
+pub fn agent_done(asks_dir: &Path, claude: u32, agent: &str, now: f64) {
+    let dir = agents_dir(asks_dir, claude);
+    match agent_name(agent) {
+        Some(name) => {
+            if std::fs::remove_file(dir.join(&name)).is_err() {
+                // Not started yet (its start's hook is late): it must not count when it comes.
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::fs::write(dir.join(format!("{name}.done")), now.to_string());
+            }
+        }
+        None => {
+            // No id to pair by: one of those started without an id, the oldest.
+            let mut unnamed: Vec<PathBuf> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path())
+                .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("unnamed-"))).collect();
+            unnamed.sort();
+            if let Some(oldest) = unnamed.first() { let _ = std::fs::remove_file(oldest); }
+        }
+    }
+    if dir.is_dir() { let _ = std::fs::write(dir.join("changed"), now.to_string()); }
+}
+
+/// A hook, as a session starts or ends: none of its subagents runs.
+pub fn forget_agents(asks_dir: &Path, claude: u32) { let _ = std::fs::remove_dir_all(agents_dir(asks_dir, claude)); }
+
+/// How many subagents of the session of `claude` run, and when one last started or stopped
+/// (0: never). Those heard of too long ago are not counted, and their files go.
+pub fn agents_of(asks_dir: &Path, claude: u32, now: f64) -> (u32, f64) {
+    let dir = agents_dir(asks_dir, claude);
+    let (mut count, mut changed) = (0, 0.0_f64);
+    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let at: f64 = std::fs::read_to_string(entry.path()).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0.0);
+        if name == "changed" { changed = changed.max(at); continue }
+        if now - at > AGENTS_FORGOTTEN_AFTER { let _ = std::fs::remove_file(entry.path()); continue }
+        if !name.ends_with(".done") { count += 1 }
+    }
+    (count, changed)
+}
+
+/// The subagent files of Claude Code processes that are gone go.
+fn tidy_agents(asks_dir: &Path) {
+    for entry in std::fs::read_dir(asks_dir.join("agents")).into_iter().flatten().flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+        if !crate::relay::alive(pid) { let _ = std::fs::remove_dir_all(entry.path()); }
+    }
+}
+
+/// The session as its subagents leave it: busy while any runs, even when its own turn is
+/// over; its last sign of life is when one last started or stopped, if that is later.
+fn with_agents(mut session: Session, asks_dir: &Path, now: f64) -> Session {
+    let (count, changed) = agents_of(asks_dir, session.pid, now);
+    session.agents = count;
+    // Only a session at its prompt is made busy: one that waits for an answer says so.
+    if count > 0 && (session.status == "idle" || session.status.is_empty()) { session.status = "busy".into() }
+    session.updated = session.updated.max(changed);
+    session
+}
+
 /// Every mark, by the pid of its Claude Code process.
 fn all_started(asks_dir: &Path) -> Vec<(u32, Started)> {
     let mut found = vec![];
@@ -262,6 +364,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
             place: place.to_string(), tty: process.tty.clone(), transcript,
             updated: record["updatedAt"].as_f64().or(record["startedAt"].as_f64()).unwrap_or(0.0) / 1000.0,
             channel: crate::relay::channel_wanted(&process.args) && crate::relay::channel_of(asks_dir, pid).is_some(),
+            agents: 0,
         });
     }
     // Sessions Claude Code keeps no record of (yet), found by the hooks' marks. A mark whose
@@ -285,8 +388,12 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
             place: place_of(process, None).to_string(), tty: process.tty.clone(), transcript,
             updated: mark.at,
             channel: crate::relay::channel_wanted(&process.args) && crate::relay::channel_of(asks_dir, pid).is_some(),
+            agents: 0,
         });
     }
+    tidy_agents(asks_dir);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let mut sessions: Vec<Session> = sessions.into_iter().map(|s| with_agents(s, asks_dir, now)).collect();
     sessions.sort_by(|a, b| b.updated.total_cmp(&a.updated));
     sessions
 }
@@ -345,9 +452,9 @@ pub fn recent(transcript: &str, count: usize) -> Vec<Line> {
     lines
 }
 
-/// Why nothing can be typed into this session right now; None when it can. `asks`: what
-/// waits at the notch.
-pub fn why_not(session: &Session, asks: &[Ask]) -> Option<String> {
+/// Why no message can ever be given to this session from here (it can only be looked at);
+/// None when one can, now or once the session is idle.
+pub fn view_only(session: &Session) -> Option<String> {
     if !session.info.computer.is_empty() {
         // On another computer nothing is ever typed: only its channel can take a message.
         if session.channel { return None }
@@ -356,10 +463,17 @@ pub fn why_not(session: &Session, asks: &[Ask]) -> Option<String> {
     // Through the channel nothing is typed: it can take a message whatever the session does.
     if session.channel { return None }
     match session.place.as_str() {
-        "iterm" if !session.tty.is_empty() => {}
-        "app" => return Some("Runs in the Claude app, without this plugin's channel. View only: nothing can be typed there.".into()),
-        _ => return Some("Runs in a terminal other than iTerm2, without this plugin's channel. View only.".into()),
+        "iterm" if !session.tty.is_empty() => None,
+        "app" => Some("Runs in the Claude app, without this plugin's channel. View only: nothing can be typed there.".into()),
+        _ => Some("Runs in a terminal other than iTerm2, without this plugin's channel. View only.".into()),
     }
+}
+
+/// Why nothing can be typed into this session right now; None when it can. `asks`: what
+/// waits at the notch.
+pub fn why_not(session: &Session, asks: &[Ask]) -> Option<String> {
+    if let Some(why) = view_only(session) { return Some(why) }
+    if session.channel || !session.info.computer.is_empty() { return None }
     let prefixes = [format!("typed-{}-", session.pid), format!("relay-{}-", session.pid)];
     if asks.iter().any(|ask| prefixes.iter().any(|p| ask.id.starts_with(p))) {
         return Some("It waits for your answer to a question or a permission. Answer that first.".into());
@@ -790,6 +904,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// A session started from a phone: found by the hooks' mark, then (its first prompt in)
+    /// by Claude Code's record, which may name it by another id. What is said in it can be
+    /// read all along, busy or not, and it is never view only.
+    #[test]
+    fn a_new_sessions_conversation_is_read_while_it_works_also_under_a_new_id() {
+        let home = folder("new-id");
+        let config = home.join(".claude");
+        std::fs::create_dir_all(config.join("sessions")).unwrap();
+        std::fs::create_dir_all(config.join("projects/-work-shop")).unwrap();
+        let asks = home.join("asks");
+        let procs = |_: &[u32]| HashMap::from([(31, Proc { tty: "/dev/ttys001".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
+                                                           term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()) })]);
+        let (first, second) = ("7706b3b0-3f16-4f6b-963c-12c364d903f9", "8817c4c1-4a27-4c7d-a74d-23d475e014a0");
+        let record_of = |id: &str| config.join(format!("projects/-work-shop/{id}.jsonl"));
+        mark_started(&asks, 31, &Started { id: first.into(), cwd: "/work/shop".into(), transcript: record_of(first).to_string_lossy().into_owned(),
+                                           status: "busy".into(), at: 1000.0 }).unwrap();
+        std::fs::write(record_of(first), r#"{"type":"user","message":{"role":"user","content":"Look at the logs."}}"#).unwrap();
+        let busy = &local(&home, &asks, procs)[0];
+        assert_eq!(recent(&busy.transcript, 5).iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Look at the logs."], "read while it works");
+        assert_eq!(view_only(busy), None, "busy is not view only");
+        assert!(why_not(busy, &[]).unwrap().contains("working"), "but nothing is typed into it now");
+
+        std::fs::write(record_of(second), record()).unwrap();
+        std::fs::write(config.join("sessions/31.json"), serde_json::json!({"pid": 31, "sessionId": second, "cwd": "/work/shop",
+            "entrypoint": "cli", "status": "busy", "startedAt": 2_000_000}).to_string()).unwrap();
+        let sessions = local(&home, &asks, procs);
+        assert_eq!(sessions.iter().map(|s| (s.id.as_str(), s.place.as_str())).collect::<Vec<_>>(), [(second, "iterm")], "one session, by its new id");
+        assert_eq!(recent(&sessions[0].transcript, 1)[0].text, "Good. Ship it.");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     #[test]
     fn only_an_idle_session_in_iterm_that_waits_for_nothing_takes_a_message() {
         let (home, procs) = home_with_sessions("send");
@@ -943,5 +1088,75 @@ mod tests {
         assert!(deliver(&[typed], &asks, "s-0", "hi").unwrap_err().contains("no longer running"));
         assert!(!asks.join("say").exists(), "nothing was left anywhere");
         let _ = std::fs::remove_dir_all(&asks);
+    }
+
+    #[test]
+    fn subagents_are_counted_up_and_down_and_never_below_none() {
+        let asks = folder("agents-count");
+        assert_eq!(agents_of(&asks, 7, 100.0), (0, 0.0));
+        agent_started(&asks, 7, "a1", 100.0);
+        agent_started(&asks, 7, "a2", 101.0);
+        assert_eq!(agents_of(&asks, 7, 102.0), (2, 101.0));
+        agent_done(&asks, 7, "a1", 103.0);
+        assert_eq!(agents_of(&asks, 7, 104.0), (1, 103.0));
+        agent_done(&asks, 7, "a2", 105.0);
+        agent_done(&asks, 7, "a2", 106.0);
+        agent_done(&asks, 7, "never-started", 106.0);
+        assert_eq!(agents_of(&asks, 7, 107.0).0, 0, "a stop too many counts nothing");
+        // The stop's hook ran before the start's: it never counts.
+        agent_started(&asks, 7, "never-started", 108.0);
+        assert_eq!(agents_of(&asks, 7, 109.0).0, 0);
+        // Without ids: paired oldest first, still never below none.
+        agent_started(&asks, 7, "", 110.0);
+        agent_started(&asks, 7, "", 111.0);
+        assert_eq!(agents_of(&asks, 7, 112.0).0, 2);
+        for _ in 0..3 { agent_done(&asks, 7, "", 113.0) }
+        assert_eq!(agents_of(&asks, 7, 114.0).0, 0);
+        // A session of another process is apart; a session's start or end forgets them.
+        agent_started(&asks, 8, "b1", 120.0);
+        agent_started(&asks, 7, "a3", 120.0);
+        forget_agents(&asks, 7);
+        assert_eq!((agents_of(&asks, 7, 121.0).0, agents_of(&asks, 8, 121.0).0), (0, 1));
+        // A stop that never came does not keep it working for ever.
+        assert_eq!(agents_of(&asks, 8, 120.0 + AGENTS_FORGOTTEN_AFTER + 1.0).0, 0);
+        assert_eq!(agents_of(&asks, 8, 121.0).0, 0, "and its file is gone");
+        let _ = std::fs::remove_dir_all(&asks);
+    }
+
+    #[test]
+    fn a_session_with_subagents_running_works_after_its_turn_and_not_once_its_process_is_gone() {
+        let home = folder("agents-session");
+        std::fs::create_dir_all(home.join(".claude/sessions")).unwrap();
+        let asks = home.join("asks");
+        let me = std::process::id();
+        let procs = move |_: &[u32]| HashMap::from([(me, Proc { tty: "/dev/ttys001".into(), args: "claude".into(),
+                                                               term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()) })]);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+        // Its turn is over (the Stop hook said idle), but a subagent still runs.
+        mark_started(&asks, me, &Started { id: "s-1".into(), cwd: "/work/shop".into(), status: "idle".into(), at: now - 60.0, ..Default::default() }).unwrap();
+        agent_started(&asks, me, "agent-1", now - 30.0);
+        let shown = &local(&home, &asks, procs)[0];
+        assert_eq!((shown.status.as_str(), shown.agents), ("busy", 1));
+        assert!(why_not(shown, &[]).unwrap().contains("working"));
+        // The same through Claude Code's own record, which says idle.
+        std::fs::write(home.join(".claude/sessions/1.json"), serde_json::json!({"pid": me, "sessionId": "s-1", "cwd": "/work/shop",
+            "entrypoint": "cli", "status": "idle", "updatedAt": (now - 60.0) * 1000.0}).to_string()).unwrap();
+        let shown = local(&home, &asks, procs);
+        assert_eq!(shown.len(), 1);
+        assert_eq!((shown[0].status.as_str(), shown[0].agents), ("busy", 1));
+        // A report to another computer carries the count; an old one without it reads as none.
+        let told: Session = serde_json::from_str(&serde_json::to_string(&for_report(&shown[0])).unwrap()).unwrap();
+        assert_eq!(told.agents, 1);
+        let old: Session = serde_json::from_str(r#"{"id":"s-1","status":"idle"}"#).unwrap();
+        assert_eq!(old.agents, 0);
+        // The last one stopped: finished, and finished since then.
+        agent_done(&asks, me, "agent-1", now - 5.0);
+        let shown = &local(&home, &asks, procs)[0];
+        assert_eq!((shown.status.as_str(), shown.agents, shown.updated), ("idle", 0, now - 5.0));
+        // The count of a process that is gone goes with it.
+        agent_started(&asks, 4_000_001, "agent-2", now);
+        local(&home, &asks, procs);
+        assert!(!asks.join("agents/4000001").exists());
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

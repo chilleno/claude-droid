@@ -71,7 +71,8 @@ pub enum Message {
     /// From the device: text written there for one session (`id` is new each time).
     Tell { id: String, session: String, text: String },
     /// To the device: what became of a `Tell`: the session it went to, or why it did not.
-    Told { id: String, #[serde(default)] session: String, #[serde(default)] problem: String },
+    /// `waits`: Claude was working there, so it waits on the Mac and goes once it is idle.
+    Told { id: String, #[serde(default)] session: String, #[serde(default)] problem: String, #[serde(default)] waits: bool },
     /// From the device: the session whose conversation it shows now ("": none any more).
     Open { session: String },
     /// To the device, while a session is open there: what was last said in it, oldest
@@ -127,6 +128,9 @@ pub struct SessionBrief {
     /// how long it has been idle, on the phone. 0: not known.
     #[serde(default)]
     pub since: f64,
+    /// Its subagents that still run: it is busy while any does.
+    #[serde(default)]
+    pub agents: u32,
 }
 
 /// What a device says of itself.
@@ -187,9 +191,9 @@ mod tests {
             Message::Unwatch,
             Message::Dictate { id: "d".into() },
             Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
-            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5 }] },
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2 }] },
             Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into() },
-            Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new() },
+            Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new(), waits: true },
             Message::Choose { session: "s1".into() },
             Message::Open { session: "s1".into() },
             Message::Lines { session: "s1".into(), lines: vec![relay_core::sessions::Line { user: true, text: "run the tests".into(), at: String::new() }] },

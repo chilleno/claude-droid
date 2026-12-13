@@ -1138,6 +1138,10 @@ public struct SessionItem: Equatable, Hashable {
      */
     public var status: String
     /**
+     * Its subagents that still run: it is busy while any does.
+     */
+    public var agents: UInt32
+    /**
      * "iterm", "terminal", "app".
      */
     public var place: String
@@ -1181,6 +1185,9 @@ public struct SessionItem: Equatable, Hashable {
          * "idle", "busy", …
          */status: String, 
         /**
+         * Its subagents that still run: it is busy while any does.
+         */agents: UInt32, 
+        /**
          * "iterm", "terminal", "app".
          */place: String, 
         /**
@@ -1202,6 +1209,7 @@ public struct SessionItem: Equatable, Hashable {
         self.title = title
         self.line = line
         self.status = status
+        self.agents = agents
         self.place = place
         self.via = via
         self.canSend = canSend
@@ -1231,6 +1239,7 @@ public struct FfiConverterTypeSessionItem: FfiConverterRustBuffer {
                 title: FfiConverterString.read(from: &buf), 
                 line: FfiConverterString.read(from: &buf), 
                 status: FfiConverterString.read(from: &buf), 
+                agents: FfiConverterUInt32.read(from: &buf), 
                 place: FfiConverterString.read(from: &buf), 
                 via: FfiConverterString.read(from: &buf), 
                 canSend: FfiConverterBool.read(from: &buf), 
@@ -1246,6 +1255,7 @@ public struct FfiConverterTypeSessionItem: FfiConverterRustBuffer {
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterString.write(value.line, into: &buf)
         FfiConverterString.write(value.status, into: &buf)
+        FfiConverterUInt32.write(value.agents, into: &buf)
         FfiConverterString.write(value.place, into: &buf)
         FfiConverterString.write(value.via, into: &buf)
         FfiConverterBool.write(value.canSend, into: &buf)
@@ -1543,6 +1553,82 @@ public func FfiConverterTypeAskKind_lift(_ buf: RustBuffer) throws -> AskKind {
 #endif
 @Sendable public func FfiConverterTypeAskKind_lower(_ value: AskKind) -> RustBuffer {
     return FfiConverterTypeAskKind.lower(value)
+}
+
+
+
+/**
+ * Where a new ask goes (see `relay_core::asks::place_of`).
+ */
+
+public enum AskPlace: Equatable, Hashable {
+    
+    case notch
+    case phones
+    case window
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AskPlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAskPlace: FfiConverterRustBuffer {
+    typealias SwiftType = AskPlace
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AskPlace {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notch
+        
+        case 2: return .phones
+        
+        case 3: return .window
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AskPlace, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .notch:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .phones:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .window:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAskPlace_lift(_ buf: RustBuffer) throws -> AskPlace {
+    return try FfiConverterTypeAskPlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAskPlace_lower(_ value: AskPlace) -> RustBuffer {
+    return FfiConverterTypeAskPlace.lower(value)
 }
 
 
@@ -1960,6 +2046,21 @@ public func askMarkSeen(dir: String, id: String)  {try! rustCall() {
 }
 }
 /**
+ * Where a new ask goes: at the notch, on the phones only, or back to Claude's window.
+ */
+public func askPlace(id: String, remote: Bool, mode: String, claudeInFront: Bool, phoneTakes: Bool) -> AskPlace  {
+    return try!  FfiConverterTypeAskPlace_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_ask_place(
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(remote),
+        FfiConverterString.lower(mode),
+        FfiConverterBool.lower(claudeInFront),
+        FfiConverterBool.lower(phoneTakes),uniffiCallStatus
+    )
+})
+}
+/**
  * What Claude is waiting for, oldest first. `dir` is the folder the hook and the app share.
  */
 public func asksPending(dir: String) -> [AskItem]  {
@@ -2183,6 +2284,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_ask_mark_seen() != 55519) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_ask_place() != 3114) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_asks_pending() != 31888) {

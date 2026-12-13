@@ -42,7 +42,7 @@ pub enum Event {
     /// What was last said in the session that is open here.
     Lines { session: String, lines: Vec<relay_core::sessions::Line> },
     /// What became of something written here for a session.
-    Told { id: String, session: String, problem: String },
+    Told { id: String, session: String, problem: String, waits: bool },
     /// The folders a new session can be started in, or why there are none.
     Folders { folders: Vec<relay_core::starting::Project>, problem: String },
     /// What became of starting a new session: its id and folder's name, or why not.
@@ -262,7 +262,7 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Names { names } => tell(shared, Event::Names { names }),
             Message::Watch { on } => tell(shared, Event::Watch { on }),
             Message::Sessions { sessions } => tell(shared, Event::Sessions { sessions }),
-            Message::Told { id, session, problem } => tell(shared, Event::Told { id, session, problem }),
+            Message::Told { id, session, problem, waits } => tell(shared, Event::Told { id, session, problem, waits }),
             Message::Lines { session, lines } => tell(shared, Event::Lines { session, lines }),
             Message::Dictated { id, text, problem } => tell(shared, Event::Dictated { id, text, problem }),
             Message::Folders { folders, problem } => tell(shared, Event::Folders { folders, problem }),

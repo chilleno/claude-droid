@@ -59,7 +59,7 @@ final class Devices {
         guard hand else { return text }
         let handed = deviceSaid(key: said.key, name: said.name, place: said.place, text: text)
         _ = deviceWords(key: said.key, id: said.id, text: "")
-        if handed.problem.isEmpty { _ = deviceShow(key: said.key, title: "Sent to \(handed.session)", text: text, seconds: 8) }
+        if handed.problem.isEmpty { _ = deviceShow(key: said.key, title: handed.waits ? "Goes to \(handed.session) once Claude is idle" : "Sent to \(handed.session)", text: text, seconds: 8) }
         else { _ = deviceShow(key: said.key, title: "Not sent", text: handed.problem + "\n\n" + text, seconds: 15) }
         return text
     }

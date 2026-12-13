@@ -217,7 +217,7 @@ mod tests {
         let record = link.join("record.jsonl");
         std::fs::write(&record, "{\"type\":\"assistant\",\"message\":{\"model\":\"claude-opus-5-5\",\"content\":[{\"type\":\"text\",\"text\":\"All green.\"}]}}\n").unwrap();
         let running = relay_core::sessions::Session { id: "s-1".into(), pid: 7, status: "idle".into(), place: "iterm".into(), tty: "/dev/ttys001".into(),
-            channel: true, transcript: record.to_string_lossy().into_owned(), info: relay_core::session::SessionInfo { title: "Checkout".into(), ..Default::default() }, updated: 1.0 };
+            channel: true, transcript: record.to_string_lossy().into_owned(), info: relay_core::session::SessionInfo { title: "Checkout".into(), ..Default::default() }, updated: 1.0, agents: 0 };
         // The Mac's Sessions window is open.
         relay_core::sessions::watch(&mac);
         let forwarder = Forwarder::start_with(&link, "Mac mini", Arc::new(move || vec![running.clone()]));

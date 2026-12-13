@@ -274,6 +274,33 @@ pub fn handover_after(setting: Option<&str>) -> Option<u64> {
     setting.map(str::trim).and_then(|s| s.parse::<u64>().ok()).filter(|s| *s > 0)
 }
 
+/// Where the app puts a new ask.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Place {
+    /// At the notch, and on the phones that show questions.
+    Notch,
+    /// On the phones only: the terminal shows it already.
+    Phones,
+    /// Back to Claude's own window: nowhere else.
+    Window,
+}
+
+/// Where a new ask goes. `mode`: the `mac_ask` setting; `claude_in_front`: Claude's window,
+/// a terminal or an editor is in front on this Mac; `phone_takes`: a phone that shows
+/// questions is connected and listening.
+///
+/// Someone at the Mac in Claude's window answers there, so an ask used to go back to the
+/// window at once. But the phone is used away from the Mac, whose front window then says
+/// nothing of where the user is (a session started from the phone brings iTerm2 to the
+/// front by itself): every question after the first went to the window and never reached
+/// the phone. With a phone there, one shown in the terminal too stays for the phone, and
+/// one held by its hook stays at the notch as well, where it can be sent to the window.
+pub fn place_of(id: &str, remote: bool, mode: &str, claude_in_front: bool, phone_takes: bool) -> Place {
+    if remote || mode == "always" || (mode != "off" && !claude_in_front) { return Place::Notch }
+    if mode == "off" || !phone_takes { return Place::Window }
+    if id.starts_with("typed-") || id.starts_with("relay-") { Place::Phones } else { Place::Notch }
+}
+
 /// The Claude Code session an ask belongs to, by Claude Code's own id: the name of the
 /// session's record (`…/ID.jsonl`). Empty when the hook was not told the record.
 pub fn session_id(ask: &Ask) -> String {
@@ -407,6 +434,23 @@ mod tests {
         // Those who set a number keep it.
         assert_eq!(handover_after(Some("60")), Some(60));
         assert_eq!(handover_after(Some(" 300 ")), Some(300));
+    }
+
+    #[test]
+    fn with_a_phone_there_no_ask_goes_back_to_the_window_by_itself() {
+        // Nobody at a phone: Claude's window in front answers there, as before.
+        assert_eq!(place_of("1-2", false, "on", true, false), Place::Window);
+        assert_eq!(place_of("typed-7-1", false, "on", true, false), Place::Window);
+        assert_eq!(place_of("1-2", false, "on", false, false), Place::Notch);
+        // A phone that shows questions is there: the question waits for it.
+        assert_eq!(place_of("typed-7-1", false, "on", true, true), Place::Phones, "the terminal shows it already");
+        assert_eq!(place_of("relay-7-abcde", false, "on", true, true), Place::Phones);
+        assert_eq!(place_of("1-2", false, "on", true, true), Place::Notch, "held by its hook: the notch can send it to the window");
+        assert_eq!(place_of("1-2", false, "on", false, true), Place::Notch);
+        // The settings and another computer's asks are as they were.
+        assert_eq!(place_of("1-2", false, "always", true, false), Place::Notch);
+        assert_eq!(place_of("1-2", false, "off", false, true), Place::Window);
+        assert_eq!(place_of("1-2", true, "on", true, false), Place::Notch);
     }
 
     #[test]

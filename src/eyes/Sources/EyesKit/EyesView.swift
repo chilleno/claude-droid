@@ -206,10 +206,8 @@ struct SessionStates: View {
 
     private func words(_ session: DeviceSession, _ state: SessionState) -> String {
         switch state {
-        case .waiting: return "Waiting for your answer"
-        case .finished: return ["Finished — needs you", session.ago(now)].filter { !$0.isEmpty }.joined(separator: " · ")
-        case .working: return "working · \(session.line)"
-        case .other: return session.line
+        case .finished: return [session.doing, session.ago(now)].filter { !$0.isEmpty }.joined(separator: " · ")
+        default: return session.doing
         }
     }
 }
@@ -364,6 +362,9 @@ struct AskCard: View {
     let more: Int
     let answer: (AskItem, AskReply) -> Void
     @Bindable var draft: AskDraft
+    /// The "Something else…" box has the keyboard: only after a tap on it, or on words that
+    /// were spoken, never while voice is in use.
+    @FocusState private var ownFocused: Bool
     private var at: Int { draft.at }
     private var picked: Set<String> { draft.picked }
     private var own: String { draft.own }
@@ -390,6 +391,7 @@ struct AskCard: View {
                 .buttonStyle(.plain).foregroundStyle(Look.quiet).font(.callout).frame(maxWidth: .infinity)
         }
         .padding(22).frame(maxWidth: 640).background(Look.card, in: RoundedRectangle(cornerRadius: 22))
+        .onChange(of: model.talking) { _, now in if now { ownFocused = false } }
     }
 
     private var permission: some View {
@@ -430,6 +432,7 @@ struct AskCard: View {
                 HStack(spacing: 10) {
                     TextField("Something else…", text: $draft.own).textFieldStyle(.plain).font(.title3).padding(12)
                         .background(Color(white: 0.2), in: RoundedRectangle(cornerRadius: 12))
+                        .focused($ownFocused)
                         .onSubmit { send(q) }
                     if q.multi || !own.trimmingCharacters(in: .whitespaces).isEmpty {
                         Button("Send") { send(q) }.buttonStyle(Big(colour: Look.accent)).frame(width: 110)
@@ -454,7 +457,16 @@ struct AskCard: View {
                     .font(.title3).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             }
         } else if !draft.heard.isEmpty {
-            Text("“\(draft.heard)”").font(.title3).fixedSize(horizontal: false, vertical: true)
+            // Not editable as it is: a tap puts the words in the box above, with the keyboard.
+            Button { draft.own = draft.heard; draft.heard = ""; ownFocused = true } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("“\(draft.heard)”").font(.title3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                    Label("Tap to edit", systemImage: "pencil").font(.footnote).foregroundStyle(Look.quiet)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("Puts the words in the box to edit them"))
         }
         if !draft.heardNote.isEmpty, !mine { Text(draft.heardNote).font(.callout).foregroundStyle(Look.bad) }
         HStack(spacing: 10) {
@@ -586,6 +598,10 @@ public struct SessionsSheet: View {
                     }
                     Button("Done") { model.sessionsOpen = false }.buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline)
                 }
+                // A question waits on the home screen, which this sheet covers.
+                if !model.asks.isEmpty, !(session?.waiting ?? false) || model.newOpen {
+                    answerIt(model.asks.count == 1 ? "Claude asks you something. Answer it" : "\(model.asks.count) questions wait for you. Answer them")
+                }
                 if model.newOpen { newSession } else if let session { write(to: session) } else { list }
             }
             .padding(20)
@@ -613,7 +629,7 @@ public struct SessionsSheet: View {
                             Circle().fill(colour(session)).frame(width: 12, height: 12)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(session.title).font(.title3.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                                Text(session.status == "idle" ? session.line : "\(session.status) · \(session.line)").font(.subheadline).foregroundStyle(Look.quiet).lineLimit(1)
+                                Text(session.statusLine).font(.subheadline).foregroundStyle(Look.quiet).lineLimit(1)
                             }
                             Spacer(minLength: 4)
                             if session.chosen { Image(systemName: "mic.fill").foregroundStyle(Look.accent).accessibilityLabel(Text("what is said aloud goes here")) }
@@ -662,9 +678,7 @@ public struct SessionsSheet: View {
             }
         }
         .frame(maxHeight: .infinity)
-        TextField("First message (optional)…", text: $model.firstMessage, axis: .vertical)
-            .lineLimit(1...4).textFieldStyle(.plain).padding(14)
-            .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
+        WordsField(model: model, placeholder: "First message (optional)…", text: $model.firstMessage, spoken: $model.firstSpoken, lines: 1...4)
         if !model.startNote.isEmpty, model.startFailed {
             Label(model.startNote, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Look.bad).font(.callout)
         }
@@ -678,7 +692,7 @@ public struct SessionsSheet: View {
             Circle().fill(colour(session)).frame(width: 12, height: 12)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.title).font(.title3.weight(.bold)).lineLimit(1)
-                Text(session.status == "idle" ? session.line : "\(session.status) · \(session.line)").font(.footnote).foregroundStyle(Look.quiet).lineLimit(1)
+                Text(session.statusLine).font(.footnote).foregroundStyle(Look.quiet).lineLimit(1)
             }
             Spacer(minLength: 4)
             Button { model.onChoose(session.chosen ? "" : session.id) } label: { Image(systemName: session.chosen ? "mic.fill" : "mic").font(.title3) }
@@ -688,17 +702,10 @@ public struct SessionsSheet: View {
         if session.chosen { Label("Its answers are read aloud here", systemImage: "speaker.wave.2.fill").font(.footnote).foregroundStyle(Look.accent) }
         else { Text("Tap the mic to hear its answers here.").font(.footnote).foregroundStyle(Look.quiet) }
         chat
+        // The question waits on the home screen, which this sheet covers.
+        if session.waiting { answerIt("Claude asks you something here. Answer it") }
         if session.whyNot.isEmpty {
-            if model.talking || model.understanding {
-                Text(model.talkWords.isEmpty ? (model.talking ? "Speak…" : "Understanding…") : model.talkWords)
-                    .font(.body).foregroundStyle(Look.accent).frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                    .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
-            } else {
-                TextField("Write to Claude…", text: $model.writing, axis: .vertical)
-                    .lineLimit(1...5).textFieldStyle(.plain).padding(14)
-                    .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityLabel(Text("Message for \(session.title)"))
-            }
+            WordsField(model: model, placeholder: "Write to Claude…", text: $model.writing, spoken: $model.writingSpoken, lines: 1...5, label: "Message for \(session.title)")
             if !model.talkNote.isEmpty { Text(model.talkNote).font(.callout).foregroundStyle(Look.bad) }
             HStack(spacing: 12) {
                 TalkButton(model: model)
@@ -714,6 +721,15 @@ public struct SessionsSheet: View {
             Label(model.toldNote, systemImage: model.toldFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(model.toldFailed ? Look.bad : Look.good).font(.callout)
         }
+    }
+
+    /// The way back to the home screen, where the question's card is.
+    private func answerIt(_ words: String) -> some View {
+        Button { model.asksAside = false; model.sessionsOpen = false } label: {
+            Label(words, systemImage: "hand.raised.fill").frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain).foregroundStyle(Look.accent).font(.callout.weight(.semibold)).padding(12)
+        .background(Look.accent.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
     }
 
     /// What was last said in the session: the user's words to the right, Claude's to the
@@ -743,6 +759,55 @@ public struct SessionsSheet: View {
             .onAppear { if !model.lines.isEmpty { reader.scrollTo(model.lines.count - 1, anchor: .bottom) } }
         }
         .frame(maxHeight: .infinity)
+    }
+}
+
+/// A box to write in that voice fills without the keyboard. While the user speaks it shows
+/// the words as they come; words that came by voice stay shown, not editable, until they are
+/// tapped, and only then does the keyboard come up (it used to cover the words and the
+/// buttons while the user was talking).
+struct WordsField: View {
+    let model: EyesModel
+    let placeholder: String
+    @Binding var text: String
+    @Binding var spoken: Bool
+    var lines: ClosedRange<Int>
+    var label: String?
+    @FocusState private var focused: Bool
+    /// The spoken words were tapped: the box that replaces them takes the keyboard.
+    @State private var editing = false
+    /// The Talk button records, or the Mac understands it (an answer to a question has its
+    /// own place on the card).
+    private var live: Bool { (model.talking || model.understanding) && !model.answering }
+
+    var body: some View {
+        Group {
+            if live {
+                Text(model.talkWords.isEmpty ? (model.talking ? "Speak…" : "Understanding…") : model.talkWords)
+                    .font(.body).foregroundStyle(Look.accent).frame(maxWidth: .infinity, alignment: .leading)
+            } else if spoken, !text.isEmpty {
+                Button { spoken = false; editing = true } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(text).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                        Label("Tap to edit", systemImage: "pencil").font(.footnote).foregroundStyle(Look.quiet)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(label ?? placeholder)).accessibilityValue(Text(text)).accessibilityHint(Text("Opens the keyboard to edit the words"))
+            } else {
+                TextField(placeholder, text: $text, axis: .vertical)
+                    .lineLimit(lines).textFieldStyle(.plain)
+                    .focused($focused)
+                    .accessibilityLabel(Text(label ?? placeholder))
+                    // Just tapped to edit: the keyboard comes now, and only now.
+                    .onAppear { if editing { editing = false; DispatchQueue.main.async { focused = true } } }
+            }
+        }
+        .padding(14)
+        .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
+        // Voice begins: the keyboard goes down.
+        .onChange(of: model.talking) { _, now in if now { focused = false } }
     }
 }
 

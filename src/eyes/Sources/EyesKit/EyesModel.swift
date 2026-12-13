@@ -124,7 +124,11 @@ public struct ShownText: Equatable {
     public var answering = false
     /// A finger is on the Talk button.
     @ObservationIgnored public var talkPressed = false
-    public var writing = ""
+    public var writing = "" { didSet { if writing.isEmpty { writingSpoken = false } } }
+    /// What is in the writing box came by voice: it is shown, not edited, until it is tapped
+    /// (so no keyboard comes up by itself). The same for a new session's first message.
+    public var writingSpoken = false
+    public var firstSpoken = false
     /// What became of the last thing written: where it went, or why it did not.
     public var toldNote = ""
     public var toldFailed = false
@@ -136,7 +140,7 @@ public struct ShownText: Equatable {
     public var foldersNote = ""
     public var foldersLoading = false
     public var newFolder: String?
-    public var firstMessage = ""
+    public var firstMessage = "" { didSet { if firstMessage.isEmpty { firstSpoken = false } } }
     public var starting = false
     public var startNote = ""
     public var startFailed = false
@@ -201,6 +205,26 @@ public extension DeviceSession {
     var state: SessionState {
         if waiting { return .waiting }
         switch status { case "idle": return .finished; case "busy": return .working; default: return .other }
+    }
+
+    /// "Working · 2 agents" while subagents of it run (it works then even when its own turn
+    /// is over); empty when none does.
+    var agentWords: String { agents == 0 ? "" : "Working · \(agents) agent\(agents == 1 ? "" : "s")" }
+
+    /// What it does, then where: the line under its title in the sessions list.
+    var statusLine: String {
+        if agents > 0 { return [agentWords, line].filter { !$0.isEmpty }.joined(separator: " · ") }
+        return status == "idle" ? line : "\(status) · \(line)"
+    }
+
+    /// What the home screen says of it.
+    var doing: String {
+        switch state {
+        case .waiting: return "Waiting for your answer"
+        case .finished: return "Finished — needs you"
+        case .working: return agents > 0 ? [agentWords, line].filter { !$0.isEmpty }.joined(separator: " · ") : "working · \(line)"
+        case .other: return line
+        }
     }
 
     /// "just now", "4 min ago", "2 h ago": how long since its last change.

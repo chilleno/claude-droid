@@ -117,13 +117,45 @@ pub fn pick<'a>(offered: &'a [Project], wanted: &str) -> Result<&'a Project, Str
 }
 
 /// What is typed into the new tab: into the folder, and Claude Code.
-pub fn shell_line(project: &Project) -> String { shell_line_with(project, "claude") }
+pub fn shell_line(project: &Project) -> String { shell_line_with(project, "claude", &[]) }
+
+/// What Claude Code puts in the environment of the programs it runs, naming its own session.
+/// A Claude Code that finds them takes itself for a part of that session: it keeps no record
+/// of its own conversation (so a phone sees none of it) and may call itself the Claude app.
+/// They reach a new tab when iTerm2, or Droid Ears that started it, was itself started from
+/// inside a Claude Code session; a session started from a phone must be a session of its own.
+pub const INHERITED: [&str; 14] = [
+    "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_CHILD_NOTES_DIR",
+    "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_HOST_SESSION_ID", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_EAGER_FLUSH", "CLAUDE_CODE_EXECPATH", "CLAUDE_PID",
+    "CLAUDE_AGENT_SDK_VERSION", "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH",
+];
 
 /// The line with the Claude program named in full when it is known: a new tab's shell may
 /// not have it on its PATH yet (nvm and the like set that up as the shell starts).
-pub fn shell_line_with(project: &Project, program: &str) -> String {
-    if program == "claude" || !typable(program) { format!("cd '{}' && claude", project.path) }
-    else { format!("cd '{}' && '{}'", project.path, program) }
+/// `inherited`: those of `INHERITED` the tab's shell has, left out for Claude (`env -u`,
+/// which every shell runs alike).
+pub fn shell_line_with(project: &Project, program: &str, inherited: &[String]) -> String {
+    let program = if program == "claude" || !typable(program) { "claude".to_string() } else { format!("'{program}'") };
+    let unset: String = inherited.iter().filter(|name| INHERITED.contains(&name.as_str())).map(|name| format!("-u {name} ")).collect();
+    if unset.is_empty() { format!("cd '{}' && {program}", project.path) } else { format!("cd '{}' && env {unset}{program}", project.path) }
+}
+
+/// Which of `INHERITED` a new tab's shell would have: those iTerm2 itself runs with (its
+/// tabs get its environment), and this program's own (an iTerm2 this program starts
+/// gets them too, should leaving them out of osascript's not be enough).
+pub fn inherited_by_tabs() -> Vec<String> {
+    let mut found: Vec<String> = INHERITED.iter().filter(|name| std::env::var_os(name).is_some()).map(|n| n.to_string()).collect();
+    let pids = std::process::Command::new("/usr/bin/pgrep").args(["-x", "iTerm2"]).output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().map(String::from).collect::<Vec<_>>()).unwrap_or_default();
+    for pid in pids {
+        let environment = std::process::Command::new("/bin/ps").args(["eww", "-o", "command=", "-p", &pid]).output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+        for name in INHERITED {
+            if environment.contains(&format!(" {name}=")) && !found.iter().any(|f| f == name) { found.push(name.to_string()) }
+        }
+    }
+    found
 }
 
 /// Where the `claude` program is: the one chosen in the settings, else what the user's
@@ -179,7 +211,11 @@ pub fn iterm_installed() -> bool {
 pub fn open_in_iterm(project: &Project) -> Result<String, String> {
     if !iterm_installed() { return Err("iTerm2 is not installed on the Mac. A new session can only be started in iTerm2.".into()) }
     if !typable(&project.path) { return Err("That folder's name cannot be typed safely into a terminal.".into()) }
-    let out = std::process::Command::new("/usr/bin/osascript").args(["-e", &iterm_script(&shell_line_with(project, &claude_program()))]).output()
+    let line = shell_line_with(project, &claude_program(), &inherited_by_tabs());
+    // An iTerm2 that osascript starts would take these from it, and give them to every tab.
+    let mut osascript = std::process::Command::new("/usr/bin/osascript");
+    for name in INHERITED { osascript.env_remove(name); }
+    let out = osascript.args(["-e", &iterm_script(&line)]).output()
         .map_err(|e| format!("iTerm2 could not be asked ({e})."))?;
     let tty = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if !out.status.success() || !tty.starts_with("/dev/ttys") {
@@ -287,5 +323,12 @@ mod tests {
         assert!(script.contains(r#"tell s to write text "cd '/Users/me/work/my \"shop\"' && claude""#));
         assert!(script.contains("create tab with default profile"));
         assert!(script.contains("return tty of s"));
+        // Started from inside a Claude Code session, iTerm2 hands that session's names to
+        // its tabs: Claude there must not take them, or it keeps no conversation of its own.
+        let inherited = ["CLAUDECODE".to_string(), "CLAUDE_CODE_SESSION_ID".into(), "PATH".into(), "CLAUDE_CONFIG_DIR".into()];
+        assert_eq!(shell_line_with(&project, "/Users/me/.nvm/bin/claude", &inherited),
+                   "cd '/Users/me/work/my \"shop\"' && env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID '/Users/me/.nvm/bin/claude'",
+                   "only Claude Code's own names go; the user's settings stay");
+        assert_eq!(shell_line_with(&project, "claude", &[]), shell_line(&project));
     }
 }

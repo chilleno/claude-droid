@@ -342,9 +342,9 @@ private struct NotchOnScreen: View {
     }
 
     func sessions(_ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
-        func item(_ id: String, _ title: String, _ line: String, status: String = "idle", place: String = "iterm",
+        func item(_ id: String, _ title: String, _ line: String, status: String = "idle", agents: UInt32 = 0, place: String = "iterm",
                   key: String = "", computer: String = "", via: String = "iterm", note: String = "") -> SessionItem {
-            SessionItem(id: id, computerKey: key, computer: computer, title: title, line: line, status: status, place: place,
+            SessionItem(id: id, computerKey: key, computer: computer, title: title, line: line, status: status, agents: agents, place: place,
                         via: via, canSend: note.isEmpty, note: note, transcript: "")
         }
         let model = SessionsModel()
@@ -355,7 +355,7 @@ private struct NotchOnScreen: View {
             item("c", "Game controller support", "claude-droid · main · Opus 5.5", place: "app", via: "",
                  note: "Runs in the Claude app, without this plugin's channel. View only: nothing can be typed there."),
         ], remote: [
-            item("d", "Render farm scripts", "render · main · Sonnet 5.5", status: "busy", key: "ab12", computer: "Mac mini", via: "",
+            item("d", "Render farm scripts", "render · main · Sonnet 5.5", status: "busy", agents: 2, key: "ab12", computer: "Mac mini", via: "",
                  note: "On Mac mini, without this plugin's channel. View only: nothing is typed on another computer."),
             item("e", "Deploy pipeline", "infra · main · Opus 5.5", key: "ab12", computer: "Mac mini", via: "remote"),
         ], computers: ["Mac mini", "Studio"])

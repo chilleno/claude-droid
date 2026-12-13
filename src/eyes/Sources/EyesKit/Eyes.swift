@@ -194,17 +194,24 @@ public final class Eyes: NSObject {
     /// several sessions ran and none was chosen: the words were then nowhere to be seen.)
     func land(_ text: String) {
         func joined(_ was: String) -> String { was.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text : was + " " + text }
-        if model.sessionsOpen, model.newOpen { model.firstMessage = joined(model.firstMessage); return }
-        if model.sessionsOpen, model.picked != nil { model.writing = joined(model.writing); model.toldNote = ""; return }
+        if model.sessionsOpen, model.newOpen { model.firstMessage = joined(model.firstMessage); model.firstSpoken = true; return }
+        if model.sessionsOpen, model.picked != nil { model.writing = joined(model.writing); model.writingSpoken = true; model.toldNote = ""; return }
         if let target = model.talkTarget {
             model.picked = target.id
-            model.writing = joined(model.writing); model.toldNote = ""
+            model.writing = joined(model.writing); model.writingSpoken = true; model.toldNote = ""
             model.sessionsOpen = true
         } else {
-            model.firstMessage = joined(model.firstMessage)
+            model.firstMessage = joined(model.firstMessage); model.firstSpoken = true
             model.sessionsOpen = true
             model.onNewSession()
         }
+    }
+
+    /// Something is being written, said or started in the sessions sheet: it stays open.
+    var busyInSessions: Bool {
+        let written = !model.writing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let first = model.newOpen && (!model.firstMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.newFolder != nil)
+        return written || first || model.talking || model.understanding || model.telling || model.starting
     }
 
     /// The checks: as if the Mac had understood `text` of a Talk recording.
@@ -242,6 +249,10 @@ public final class Eyes: NSObject {
                 // home screen with others waiting, a new one joins the Pending list there.
                 if model.asks.isEmpty { model.asksAside = false }
                 model.asks.append(ask); onNotice()
+                // The sessions sheet covers the card: a question that came while it was open
+                // was not seen at all. It gives way, unless something is being written,
+                // said or started there; then its banner says a question waits.
+                if model.sessionsOpen, !model.asksAside, !busyInSessions { model.sessionsOpen = false }
             }
         case .cancel(let id):
             // Answered somewhere (the notch, another phone, Pending, the terminal): gone here too.
@@ -289,11 +300,12 @@ public final class Eyes: NSObject {
             land(text)
         case .lines(let session, let lines):
             if session == model.picked { model.lines = lines }
-        case .told(let id, let session, let problem):
+        case .told(let id, let session, let problem, let waits):
             guard id == telling else { return }
             telling = ""; model.telling = false
             model.toldFailed = !problem.isEmpty
-            model.toldNote = problem.isEmpty ? "Sent to \(session)" : problem
+            // Claude was working there: the Mac keeps it and types it in once it is idle.
+            model.toldNote = !problem.isEmpty ? problem : waits ? "Claude is working in \(session): it goes once Claude is idle" : "Sent to \(session)"
             if problem.isEmpty { model.writing = "" }
         case .folders(let folders, let problem):
             model.folders = folders; model.foldersNote = problem; model.foldersLoading = false

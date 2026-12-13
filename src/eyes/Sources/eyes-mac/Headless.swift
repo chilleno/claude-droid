@@ -32,6 +32,7 @@ final class PretendViewCamera: ViewCamera {
 ///   dictated TEXT                   as if the Mac had understood TEXT of a Talk recording
 ///   send                            the Send (or Start) button of the page open
 ///   home                            close the sessions sheet: back to the home screen
+///   edit                            a tap on words that came by voice: they can be edited
 ///   sound FILE                      as if FILE (a sound file) had been said after the name
 ///   target BEARING DISTANCE SURE    as if the person to follow were there
 ///   pose X Y HEADING TILT
@@ -76,6 +77,8 @@ enum Headless {
             tell("pending", model.mac == nil ? "" : "PENDING \(model.asks.count)\(model.asks.isEmpty ? "" : " " + model.asks.map(\.id).joined(separator: ","))")
             // What the home screen says of each session, in its order.
             tell("states", model.sessions.isEmpty ? "" : "STATES " + byNeed(model.sessions).map { "\($0.id):\($0.state.rawValue)" }.joined(separator: " "))
+            // And the words under each title there, with the subagents that run.
+            tell("doing", model.sessions.isEmpty ? "" : "DOING " + byNeed(model.sessions).map { "\($0.id): \($0.doing)" }.joined(separator: " ; "))
             tell("talkto", model.there ? "TALK_TO \(model.talkTarget?.id ?? "new")" : "")
             tell("first", model.firstMessage.isEmpty ? "" : "FIRST_MESSAGE \(model.firstMessage)")
             tell("ask", model.current.map { ask in
@@ -89,6 +92,9 @@ enum Headless {
             tell("names", model.names.isEmpty ? "" : "NAMES \(model.names.joined(separator: ","))")
             tell("sessions", model.attending ? "SESSIONS \(model.sessions.count)" : "")
             tell("writing", model.writing.isEmpty ? "" : "WRITING \(model.writing)")
+            // Words that came by voice are shown, not edited, until they are tapped.
+            tell("spoken", model.writingSpoken ? "WRITING_SPOKEN" : (model.firstSpoken ? "FIRST_SPOKEN" : ""))
+            tell("sheet", model.mac == nil ? "" : (model.sessionsOpen ? "SHEET open" : "SHEET closed"))
             tell("heard", model.draft.heard.isEmpty ? "" : "HEARD_ANSWER \(model.draft.heard)")
             tell("heardnote", model.draft.heardNote.isEmpty ? "" : "ANSWER_FAILED \(model.draft.heardNote)")
             tell("question", model.current.map { $0.kind == .question && $0.questions.count > 1 ? "QUESTION \(model.draft.at + 1) of \($0.questions.count)" : "" } ?? "")
@@ -121,6 +127,9 @@ enum Headless {
                     case "dictated":
                         eyes.pretendDictated(words.dropFirst().joined(separator: " "))
                         print("DICTATED to \(model.newOpen ? "new" : (model.picked ?? "nothing"))")
+                    case "edit":
+                        model.writingSpoken = false; model.firstSpoken = false
+                        print("EDITING")
                     case "home":
                         model.newOpen = false; model.picked = nil; model.sessionsOpen = false
                     case "send":
@@ -163,7 +172,7 @@ enum Headless {
                     case "tell":
                         guard words.count >= 3 else { return }
                         // No list to pick from in the checks: the session is named.
-                        model.sessions.append(DeviceSession(id: words[1], title: words[1], line: "", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0))
+                        model.sessions.append(DeviceSession(id: words[1], title: words[1], line: "", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0))
                         model.picked = words[1]; model.writing = words.dropFirst(2).joined(separator: " ")
                         model.onTell()
                     case "folders":

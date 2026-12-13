@@ -310,17 +310,26 @@ final class Asks {
         let pending = asksPending(dir: dir)
         let new = pending.filter { item in !line.contains { $0.id == item.id } && !passed.contains(item.id) }
         let mode = new.isEmpty ? "on" : (settings.get(key: "mac_ask") ?? "on")
+        // A phone that shows questions and listens: what is asked waits for it too.
+        let phoneTakes = !new.isEmpty && devicesList(now: Date().timeIntervalSince1970).contains { $0.here && $0.asks && $0.status.messages }
         for item in new {
             // Asked while Claude's own window, a terminal or an editor is in front: answered
-            // there, as always. ("always" as the setting shows every ask here.)
-            // From another computer: always shown here (a Claude window in front here belongs
-            // to another session).
+            // there, as always — unless a phone is there to answer it (`askPlace` says why).
+            // ("always" as the setting shows every ask here.) From another computer: always
+            // shown here (a Claude window in front here belongs to another session).
             let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
-            if !item.remote, mode == "off" || (mode != "always" && isClaudeApp(bundle: front)) {
+            switch askPlace(id: item.id, remote: item.remote, mode: mode, claudeInFront: isClaudeApp(bundle: front), phoneTakes: phoneTakes) {
+            case .window:
                 passed.insert(item.id)
                 _ = askAnswer(dir: dir, id: item.id, reply: .terminal)
                 print("ASK: \(item.kind == .permission ? "permission" : "question") left to the terminal — \(mode == "off" ? "switched off" : "\(front) is in front")")
                 continue
+            case .phones:
+                // The terminal in front shows it; it stays for the phones, not at the notch.
+                passed.insert(item.id)
+                print("ASK: \(item.kind == .permission ? "permission" : "question") from \(item.place.isEmpty ? "a session" : item.place) on the phones and in the terminal — \(front) is in front")
+                continue
+            case .notch: break
             }
             askMarkSeen(dir: dir, id: item.id)
             line.append(item)
