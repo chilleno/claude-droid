@@ -1352,6 +1352,11 @@ public struct DeviceItem: Equatable, Hashable {
     public var notices: Bool
     public var look: Bool
     public var listen: Bool
+    /**
+     * Droid Eyes on it is older or newer than this Droid Ears, and which one to update, in
+     * a sentence; empty when they speak alike (or it never connected since it was paired).
+     */
+    public var versionNote: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1364,7 +1369,11 @@ public struct DeviceItem: Equatable, Hashable {
          */here: Bool, status: DeviceStatus, 
         /**
          * What this Mac shows on it and asks of it.
-         */asks: Bool, notices: Bool, look: Bool, listen: Bool) {
+         */asks: Bool, notices: Bool, look: Bool, listen: Bool, 
+        /**
+         * Droid Eyes on it is older or newer than this Droid Ears, and which one to update, in
+         * a sentence; empty when they speak alike (or it never connected since it was paired).
+         */versionNote: String) {
         self.key = key
         self.fingerprint = fingerprint
         self.name = name
@@ -1375,6 +1384,7 @@ public struct DeviceItem: Equatable, Hashable {
         self.notices = notices
         self.look = look
         self.listen = listen
+        self.versionNote = versionNote
     }
 
     
@@ -1402,7 +1412,8 @@ public struct FfiConverterTypeDeviceItem: FfiConverterRustBuffer {
                 asks: FfiConverterBool.read(from: &buf), 
                 notices: FfiConverterBool.read(from: &buf), 
                 look: FfiConverterBool.read(from: &buf), 
-                listen: FfiConverterBool.read(from: &buf)
+                listen: FfiConverterBool.read(from: &buf), 
+                versionNote: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -1417,6 +1428,7 @@ public struct FfiConverterTypeDeviceItem: FfiConverterRustBuffer {
         FfiConverterBool.write(value.notices, into: &buf)
         FfiConverterBool.write(value.look, into: &buf)
         FfiConverterBool.write(value.listen, into: &buf)
+        FfiConverterString.write(value.versionNote, into: &buf)
     }
 }
 
@@ -1609,6 +1621,11 @@ public struct DeviceSession: Equatable, Hashable {
      * Talk button goes to it unless another session was picked.
      */
     public var home: Bool
+    /**
+     * The ids of its questions and permissions that wait, oldest first (none from an older
+     * Mac, which says only `waiting`).
+     */
+    public var asks: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1634,7 +1651,11 @@ public struct DeviceSession: Equatable, Hashable {
         /**
          * The home session: shown first, with a house, under the name the user gave it. The
          * Talk button goes to it unless another session was picked.
-         */home: Bool) {
+         */home: Bool, 
+        /**
+         * The ids of its questions and permissions that wait, oldest first (none from an older
+         * Mac, which says only `waiting`).
+         */asks: [String]) {
         self.id = id
         self.title = title
         self.line = line
@@ -1645,6 +1666,7 @@ public struct DeviceSession: Equatable, Hashable {
         self.since = since
         self.agents = agents
         self.home = home
+        self.asks = asks
     }
 
     
@@ -1672,7 +1694,8 @@ public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
                 waiting: FfiConverterBool.read(from: &buf), 
                 since: FfiConverterDouble.read(from: &buf), 
                 agents: FfiConverterUInt32.read(from: &buf), 
-                home: FfiConverterBool.read(from: &buf)
+                home: FfiConverterBool.read(from: &buf), 
+                asks: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
@@ -1687,6 +1710,7 @@ public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
         FfiConverterDouble.write(value.since, into: &buf)
         FfiConverterUInt32.write(value.agents, into: &buf)
         FfiConverterBool.write(value.home, into: &buf)
+        FfiConverterSequenceString.write(value.asks, into: &buf)
     }
 }
 
@@ -1932,6 +1956,12 @@ public enum DeviceEvent: Equatable, Hashable {
      */
     case lost(id: String, why: String
     )
+    /**
+     * What the Mac speaks, once per connection, and the banner the phone shows for it: empty
+     * when they speak alike, else which app is older and is to be updated.
+     */
+    case mac(`protocol`: UInt32, app: String, banner: String
+    )
 
 
 
@@ -2005,6 +2035,9 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         )
         
         case 18: return .lost(id: try FfiConverterString.read(from: &buf), why: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 19: return .mac(protocol: try FfiConverterUInt32.read(from: &buf), app: try FfiConverterString.read(from: &buf), banner: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -2121,6 +2154,13 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             writeInt(&buf, Int32(18))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(why, into: &buf)
+            
+        
+        case let .mac(`protocol`,app,banner):
+            writeInt(&buf, Int32(19))
+            FfiConverterUInt32.write(`protocol`, into: &buf)
+            FfiConverterString.write(app, into: &buf)
+            FfiConverterString.write(banner, into: &buf)
             
         }
     }
@@ -2426,6 +2466,16 @@ public func deviceFollowState(key: String) -> String  {
 })
 }
 /**
+ * What this app speaks with phones and Macs.
+ */
+public func deviceProtocol() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_func_device_protocol(uniffiCallStatus
+    )
+})
+}
+/**
  * Hand what was said to a phone after its name on: to the home session while it is on,
  * else to the session phones talk to. Not for the main thread.
  */
@@ -2479,6 +2529,28 @@ public func deviceSpeak(key: String, text: String) -> Bool  {
     uniffi_phone_kit_fn_func_device_speak(
         FfiConverterString.lower(key),
         FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The phone's banner for a Mac that speaks `protocol` (empty when alike): for the pictures.
+ */
+public func deviceVersionBanner(`protocol`: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_func_device_version_banner(
+        FfiConverterUInt32.lower(`protocol`),uniffiCallStatus
+    )
+})
+}
+/**
+ * What My devices says of a phone that speaks `protocol` (empty when alike): for the pictures.
+ */
+public func deviceVersionNote(`protocol`: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_func_device_version_note(
+        FfiConverterUInt32.lower(`protocol`),uniffiCallStatus
     )
 })
 }
@@ -2589,6 +2661,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_phone_kit_checksum_func_device_follow_state() != 41853) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_phone_kit_checksum_func_device_protocol() != 14164) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_phone_kit_checksum_func_device_said() != 63371) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2599,6 +2674,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_func_device_speak() != 12836) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_func_device_version_banner() != 3826) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_func_device_version_note() != 35007) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_func_device_view() != 41567) {

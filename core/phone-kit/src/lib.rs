@@ -25,7 +25,8 @@ pub struct DeviceStatus {
 
 impl From<DeviceStatus> for phone_link::wire::DeviceState {
     fn from(s: DeviceStatus) -> Self {
-        Self { model: s.model, battery: s.battery, charging: s.charging, front: s.front, camera: s.camera, microphone: s.microphone, messages: s.messages, following: s.following }
+        // What the app speaks is added by the link itself, on every connection.
+        Self { model: s.model, battery: s.battery, charging: s.charging, front: s.front, camera: s.camera, microphone: s.microphone, messages: s.messages, following: s.following, ..Default::default() }
     }
 }
 
@@ -51,12 +52,17 @@ pub struct DeviceItem {
     pub notices: bool,
     pub look: bool,
     pub listen: bool,
+    /// Droid Eyes on it is older or newer than this Droid Ears, and which one to update, in
+    /// a sentence; empty when they speak alike (or it never connected since it was paired).
+    pub version_note: String,
 }
 
 /// The devices paired with this Mac, those that are there first.
 #[uniffi::export]
 pub fn devices_list(now: f64) -> Vec<DeviceItem> {
     phone_link::devices::list(&remote_home(), now).into_iter().map(|d| DeviceItem {
+        // Known only once it connected: a phone paired and never seen says nothing yet.
+        version_note: if d.state.model.is_empty() { String::new() } else { phone_link::wire::mac_note(d.state.protocol) },
         key: d.key, fingerprint: d.fingerprint, name: d.name, place: d.place, here: d.here, status: d.state.into(),
         asks: d.asks, notices: d.notices, look: d.look, listen: d.listen,
     }).collect()
@@ -181,6 +187,9 @@ pub enum DeviceEvent {
     Started { id: String, session: String, title: String, problem: String },
     /// A recording could not be sent whole and was let go, and why: it never reaches the Mac.
     Lost { id: String, why: String },
+    /// What the Mac speaks, once per connection, and the banner the phone shows for it: empty
+    /// when they speak alike, else which app is older and is to be updated.
+    Mac { protocol: u32, app: String, banner: String },
 }
 
 /// A project folder on the Mac that a new session can be started in.
@@ -219,6 +228,9 @@ pub struct DeviceSession {
     /// The home session: shown first, with a house, under the name the user gave it. The
     /// Talk button goes to it unless another session was picked.
     pub home: bool,
+    /// The ids of its questions and permissions that wait, oldest first (none from an older
+    /// Mac, which says only `waiting`).
+    pub asks: Vec<String>,
 }
 
 /// One picture of what a device's camera sees, for the window on the Mac.
@@ -322,12 +334,13 @@ impl DeviceLink {
             Event::Lost { id, why } => DeviceEvent::Lost { id, why },
             Event::Watch { on } => DeviceEvent::Watch { on },
             Event::Sessions { sessions } => DeviceEvent::Sessions { sessions: sessions.into_iter().map(|s| DeviceSession {
-                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home }).collect() },
+                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home, asks: s.asks }).collect() },
             Event::Told { id, session, problem, waits } => DeviceEvent::Told { id, session, problem, waits },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
             Event::Lines { session, lines } => DeviceEvent::Lines { session, lines: lines.into_iter().map(|l| DeviceLine { user: l.user, text: l.text }).collect() },
             Event::Folders { folders, problem } => DeviceEvent::Folders { folders: folders.into_iter().map(|f| DeviceFolder { path: f.path, name: f.name }).collect(), problem },
             Event::Started { id, session, title, problem } => DeviceEvent::Started { id, session, title, problem },
+            Event::Mac { protocol, app } => DeviceEvent::Mac { banner: phone_link::wire::phone_banner(protocol), protocol, app },
         }).collect()
     }
 
@@ -370,5 +383,17 @@ impl DeviceLink {
     pub fn pose(&self, x: f32, y: f32, heading: f32, tilt: f32) { self.link.pose(x, y, heading, tilt) }
     pub fn stop(&self) { self.link.stop() }
 }
+
+/// The phone's banner for a Mac that speaks `protocol` (empty when alike): for the pictures.
+#[uniffi::export]
+pub fn device_version_banner(protocol: u32) -> String { phone_link::wire::phone_banner(protocol) }
+
+/// What My devices says of a phone that speaks `protocol` (empty when alike): for the pictures.
+#[uniffi::export]
+pub fn device_version_note(protocol: u32) -> String { phone_link::wire::mac_note(protocol) }
+
+/// What this app speaks with phones and Macs.
+#[uniffi::export]
+pub fn device_protocol() -> u32 { phone_link::wire::PROTOCOL }
 
 uniffi::setup_scaffolding!();

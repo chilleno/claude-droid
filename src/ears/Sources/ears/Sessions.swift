@@ -12,9 +12,6 @@ extension SessionItem: Identifiable {
     /// Runs where a message can reach it at all (a channel here or on a paired computer,
     /// or an iTerm2 tab on this Mac), busy or not.
     var reachable: Bool { !via.isEmpty }
-    /// "Working · 2 agents" while subagents of it run (it works then even when its own turn
-    /// is over); empty when none does.
-    var agentWords: String { agents == 0 ? "" : "Working · \(agents) agent\(agents == 1 ? "" : "s")" }
 }
 
 /// One thing said, as the window shows it.
@@ -132,6 +129,9 @@ struct PromptDraft: Identifiable, Equatable {
     }()
 
     var all: [SessionItem] { local + remote }
+    /// For pictures: the time the words are said at ("Done · 4 min ago").
+    var pretendTime: Date?
+    var now: Date { pretendTime ?? Date() }
     var picked: SessionItem? { all.first { $0.key == selected } }
 
     /// The other computers' sessions, one group per computer; a paired computer that
@@ -244,15 +244,16 @@ struct SessionsView: View {
 
     private func row(_ session: SessionItem) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Circle().fill(session.status == "idle" ? Theme.connected : Theme.accent).frame(width: 8, height: 8)
-                .help(session.agents > 0 ? session.agentWords : session.status == "idle" ? "Idle" : session.status == "busy" ? "Working" : session.status)
+            // The same three states as the Attention window and the phone.
+            Circle().fill(session.state.colour).frame(width: 8, height: 8)
+                .help(session.words(model.now))
             VStack(alignment: .leading, spacing: 2) {
                 // The home session: with a house, under the name the user gave it.
                 if session.home { Label(session.title, systemImage: "house.fill").font(Theme.rowTitle).lineLimit(1) }
                 else { Text(session.title).font(Theme.rowTitle).lineLimit(1) }
                 if !session.line.isEmpty { Text(session.line).font(Theme.tiny).foregroundStyle(.secondary).lineLimit(1) }
                 // Its own turn may be over: it still works while its subagents do.
-                if session.agents > 0 { Text(session.agentWords).font(Theme.tiny).foregroundStyle(Theme.accent).lineLimit(1) }
+                Text(session.words(model.now)).font(Theme.tiny).foregroundStyle(session.state == .done ? Color.secondary : session.state.colour).lineLimit(1)
                 if !session.reachable {
                     Text(session.place == "app" ? "Claude app · view only" : session.computerKey.isEmpty ? "another terminal · view only" : "view only")
                         .font(Theme.tiny).foregroundStyle(.tertiary)
@@ -270,7 +271,7 @@ struct SessionsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     if session.home { Label(session.title, systemImage: "house.fill").font(Theme.rowTitle) }
                     else { Text(session.title).font(Theme.rowTitle) }
-                    Text(([session.computer, session.line].filter { !$0.isEmpty } + [session.agents > 0 ? session.agentWords : session.status == "idle" ? "idle" : session.status == "busy" ? "working" : session.status])
+                    Text(([session.computer, session.line].filter { !$0.isEmpty } + [session.words(model.now)])
                         .filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(Theme.tiny).foregroundStyle(.secondary)
                 }
@@ -515,6 +516,16 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
         }
     }
 
+    /// The session to pick once the list has it (opened from the Attention window).
+    private var wanted: String?
+
+    /// Open the window on one session, by its key ("COMPUTER/ID").
+    func show(picking key: String) {
+        wanted = key
+        model.pick(key)
+        show()
+    }
+
     func show() {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -547,6 +558,7 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
                 guard let self else { return }
                 self.looking = false
                 self.model.take(local: local, remote: remote, computers: computers)
+                if let wanted = self.wanted, self.model.all.contains(where: { $0.key == wanted }) { self.wanted = nil; self.model.pick(wanted) }
                 if let picked, let lines { self.model.take(lines: lines, of: picked.key) }
                 // Another one was picked meanwhile (or the first one just now): look at it.
                 if self.model.picked?.key != picked?.key { self.look() }

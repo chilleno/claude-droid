@@ -403,6 +403,12 @@ void uniffi_phone_kit_fn_func_device_follow(RustBuffer key, int8_t on, RustCallS
 RustBuffer uniffi_phone_kit_fn_func_device_follow_state(RustBuffer key, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_PROTOCOL
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_PROTOCOL
+uint32_t uniffi_phone_kit_fn_func_device_protocol(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_SAID
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_SAID
 RustBuffer uniffi_phone_kit_fn_func_device_said(RustBuffer key, RustBuffer name, RustBuffer place, RustBuffer text, RustCallStatus *_Nonnull out_status
@@ -421,6 +427,16 @@ int8_t uniffi_phone_kit_fn_func_device_show(RustBuffer key, RustBuffer title, Ru
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_SPEAK
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_SPEAK
 int8_t uniffi_phone_kit_fn_func_device_speak(RustBuffer key, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_VERSION_BANNER
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_VERSION_BANNER
+RustBuffer uniffi_phone_kit_fn_func_device_version_banner(uint32_t protocol, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_VERSION_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_VERSION_NOTE
+RustBuffer uniffi_phone_kit_fn_func_device_version_note(uint32_t protocol, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_VIEW
@@ -737,6 +753,12 @@ uint16_t uniffi_phone_kit_checksum_func_device_follow_state(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_PROTOCOL
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_PROTOCOL
+uint16_t uniffi_phone_kit_checksum_func_device_protocol(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_SAID
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_SAID
 uint16_t uniffi_phone_kit_checksum_func_device_said(void
@@ -758,6 +780,18 @@ uint16_t uniffi_phone_kit_checksum_func_device_show(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_SPEAK
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_SPEAK
 uint16_t uniffi_phone_kit_checksum_func_device_speak(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_VERSION_BANNER
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_VERSION_BANNER
+uint16_t uniffi_phone_kit_checksum_func_device_version_banner(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_VERSION_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_FUNC_DEVICE_VERSION_NOTE
+uint16_t uniffi_phone_kit_checksum_func_device_version_note(void
     
 );
 #endif

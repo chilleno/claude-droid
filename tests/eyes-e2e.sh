@@ -11,14 +11,14 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=96
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=113
 T="$(mktemp -d -t eyes-e2e)"
 HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
-RPID=0; EPID=0; CPID=0; HPID=0; OPID=0
+RPID=0; EPID=0; CPID=0; HPID=0; OPID=0; WPID=0; DPID=0
 # Only what was started is stopped: a 0 here would stop this script's whole group.
 stop() { local pid; for pid in "$@"; do [ "$pid" -gt 1 ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null; done; }
-trap 'stop $RPID $EPID $CPID $HPID $OPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
+trap 'stop $RPID $EPID $CPID $HPID $OPID $WPID $DPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/mac/asks" "$T/phone" "$T/home"
 # The home session is switched on, named and given a folder of its own, as Settings does: its
 # name is the first wake word.
@@ -62,6 +62,9 @@ until_line "^NAMES Jarvis,claudito,clato" "$T/phone.out" 30 || { echo "FAIL: the
 until_line "^$HOME_SESSION_DIR	" "$T/opened" 60 || { echo "FAIL: the home session was not started"; failed=1; }
 check "its folder tells it what it is for" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay say SESSION_ID TEXT"
 check "the phone is listed as there" "$(mac device list)" "Kitchen phone"
+# Both sides say what they speak: alike here, so neither the phone nor the Mac warns.
+check "the Mac says nothing of the phone's version when alike" "$(mac device list | grep -c 'older\|newer')" "0"
+check "nor does the phone" "$(grep -c '^VERSION_BANNER' "$T/phone.out")" "0"
 check "its switches are told" "$(mac device list)" "there  (camera, messages)"
 check "text is shown" "$(mac device show - 'The tests pass.' --title Done --seconds 30)" "SHOWN: on Kitchen phone."
 until_line "^SHOWN Done: The tests pass." "$T/phone.out" 20 || { echo "FAIL: the phone did not show the text"; failed=1; }
@@ -203,7 +206,7 @@ PY
   echo "talk $RECORDING" >&3
   check "with Talk, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
   sed -i '' '/^ears_translate=/d' "$T/mac/config"
-  steps=117
+  steps=134
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -261,7 +264,7 @@ echo '{"type":"assistant","message":{"model":"claude-opus-5-5","content":[{"type
 until_line "^LINES 2" "$T/phone.out" 40 || { echo "FAIL: Claude's words did not reach the phone while it worked"; failed=1; }
 echo "home" >&3
 mark idle
-until_line "^STATES sess-1:finished" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session finished"; failed=1; }
+until_line "^STATES sess-1:done" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session finished"; failed=1; }
 # The Talk button of the home screen: with no session marked it starts a new one (the words
 # become its first message); with one marked, the words go to that one.
 echo "home" >&3
@@ -286,7 +289,7 @@ NOW="$(python3 -c 'import time; print(time.time() - 1)')"; LATER="$(python3 -c '
 echo "{\"id\":\"q-7\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"transcript\":\"$PHONE_HOME/.claude/projects/-shop/sess-1.jsonl\",\"questions\":[{\"question\":\"Ship it?\",\"options\":[{\"label\":\"Yes\",\"description\":\"\"}]}]}" > "$T/mac/asks/q-7.ask.json"
 echo "{\"id\":\"q-8\",\"kind\":\"permission\",\"pid\":$$,\"at\":$LATER,\"place\":\"shop\",\"tool\":\"Bash\",\"detail\":\"make deploy\"}" > "$T/mac/asks/q-8.ask.json"
 until_line "^PENDING 2 q-7,q-8" "$T/phone.out" 40 || { echo "FAIL: the phone does not list both questions, oldest first"; failed=1; }
-until_line "^STATES sess-1:waiting" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session waits for an answer"; failed=1; }
+until_line "^STATES sess-1:needs" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session waits for an answer"; failed=1; }
 # From the card back to the list, and the second one tapped there.
 echo "aside" >&3
 echo "pending q-8" >&3
@@ -300,7 +303,51 @@ for i in $(seq 1 50); do [ -f "$T/mac/asks/q-8.reply.json" ] && break; sleep 0.1
 check "a question can be sent to its window from the phone" "$(cat "$T/mac/asks/q-8.reply.json" 2>&1)" "terminal"
 rm -f "$T/mac/asks"/q-7.* "$T/mac/asks"/q-8.*
 until_line "^PENDING 0" "$T/phone.out" 30 || { echo "FAIL: the Pending list did not empty"; failed=1; }
-until_line "^STATES sess-1:finished" "$T/phone.out" 80 || { echo "FAIL: the session still waits after its question was answered"; failed=1; }
+until_last "^STATES" "^STATES sess-1:done" "$T/phone.out" 80 || { echo "FAIL: the session still waits after its question was answered"; failed=1; }
+# The Attention screen: every session in one of three groups — needs you, working (here with
+# a subagent), done — and what waits answered right there. Two more pretend sessions beside
+# the first; a question of the first, and a permission of no session the phone knows.
+"$T/bin/claude" &
+WPID=$!
+"$T/bin/claude" &
+DPID=$!
+echo "{\"id\":\"sess-w\",\"cwd\":\"$T/home/shop\",\"status\":\"idle\",\"at\":$(python3 -c 'import time; print(time.time() - 30)')}" > "$T/mac/asks/started/$WPID.json"
+mkdir -p "$T/mac/asks/agents/$WPID"; python3 -c 'import time; print(time.time())' > "$T/mac/asks/agents/$WPID/agent-1"
+echo "{\"id\":\"sess-d\",\"cwd\":\"$T/home/shop\",\"status\":\"idle\",\"at\":$(python3 -c 'import time; print(time.time() - 300)')}" > "$T/mac/asks/started/$DPID.json"
+NOW="$(python3 -c 'import time; print(time.time() - 1)')"; LATER="$(python3 -c 'import time; print(time.time() - 0.5)')"
+echo "{\"id\":\"q-12\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"transcript\":\"$SHOP_RECORD\",\"questions\":[{\"question\":\"Deploy now?\",\"options\":[{\"label\":\"Yes\"},{\"label\":\"No\"}]}]}" > "$T/mac/asks/q-12.ask.json"
+echo "{\"id\":\"q-13\",\"kind\":\"permission\",\"pid\":$$,\"at\":$LATER,\"place\":\"render\",\"tool\":\"Bash\",\"detail\":\"make deploy\"}" > "$T/mac/asks/q-13.ask.json"
+until_last "^ATTENTION " "^ATTENTION needs:sess-1,ask:q-13 working:sess-w done:sess-d$" "$T/phone.out" 80 || { echo "FAIL: the Attention screen does not list the three groups: $(grep '^ATTENTION ' "$T/phone.out" | tail -1)"; failed=1; }
+until_line "^DOING .*sess-w: Working · 1 agent" "$T/phone.out" 40 || { echo "FAIL: a working session's subagent is not counted on the Attention screen"; failed=1; }
+until_line "^DOING .*sess-d: Done · 5 min ago" "$T/phone.out" 40 || { echo "FAIL: a done session does not say since when"; failed=1; }
+echo "attention" >&3
+until_line "^ATTENTION_OPEN" "$T/phone.out" 30 || { echo "FAIL: the Attention screen did not open"; failed=1; }
+# A tap on the permission of no listed session: its card, there; allowed there, it counts.
+echo "attention-tap ask:q-13" >&3
+until_line "^ATTENTION_OPEN card q-13" "$T/phone.out" 30 || { echo "FAIL: tapping what waits did not open it on the Attention screen"; failed=1; }
+until_last "^ASK" "^ASK q-13 permission Bash: make deploy" "$T/phone.out" 30 || { echo "FAIL: the permission's card is not the one tapped"; failed=1; }
+echo "answer allow" >&3
+for i in $(seq 1 50); do [ -f "$T/mac/asks/q-13.reply.json" ] && break; sleep 0.1; done
+check "a permission answered on the Attention screen counts on the Mac" "$(cat "$T/mac/asks/q-13.reply.json" 2>&1)" "allow"
+rm -f "$T/mac/asks"/q-13.*
+# A tap on the session that asks: its question, there.
+echo "attention-tap sess-1" >&3
+until_line "^ATTENTION_OPEN card q-12" "$T/phone.out" 30 || { echo "FAIL: tapping a session that needs you did not open its question"; failed=1; }
+until_last "^ASK" "^ASK q-12 question Deploy now?" "$T/phone.out" 30 || { echo "FAIL: the session's question is not on the card"; failed=1; }
+echo "answer No" >&3
+for i in $(seq 1 50); do [ -f "$T/mac/asks/q-12.reply.json" ] && break; sleep 0.1; done
+check "a question answered on the Attention screen counts on the Mac" "$(cat "$T/mac/asks/q-12.reply.json" 2>&1)" '"Deploy now?":"No"'
+rm -f "$T/mac/asks"/q-12.*
+until_last "^ATTENTION " "^ATTENTION needs:- working:sess-w done:.*sess-1" "$T/phone.out" 80 || { echo "FAIL: answered, the session did not move to done: $(grep '^ATTENTION ' "$T/phone.out" | tail -1)"; failed=1; }
+until_last "^ATTENTION_OPEN" "^ATTENTION_OPEN$" "$T/phone.out" 30 || { echo "FAIL: after the answer the Attention screen did not show its groups again"; failed=1; }
+# A tap on a session with nothing to answer: its conversation.
+echo "attention-tap sess-d" >&3
+until_line "^ATTENTION_CLOSED" "$T/phone.out" 30 || { echo "FAIL: tapping a done session did not leave the Attention screen"; failed=1; }
+until_last "^SHEET" "^SHEET open" "$T/phone.out" 30 || { echo "FAIL: tapping a done session did not open its conversation"; failed=1; }
+echo "home" >&3
+stop "$WPID" "$DPID"; WPID=0; DPID=0
+rm -rf "$T/mac/asks/agents/$WPID"
+until_last "^ATTENTION " "^ATTENTION needs:- working:- done:sess-1$" "$T/phone.out" 80 || { echo "FAIL: the sessions that ended stayed on the Attention screen"; failed=1; }
 # Three sessions ask at once while the sessions sheet is open on a conversation: the sheet
 # gives way, and each question comes on the card after the one before is answered.
 echo "open sess-1" >&3
@@ -329,7 +376,7 @@ mkdir -p "$T/mac/asks/agents/$CPID"
 python3 -c 'import time; print(time.time())' > "$T/mac/asks/agents/$CPID/agent-1"
 until_line "^DOING sess-1: Working · 1 agent" "$T/phone.out" 80 || { echo "FAIL: a session whose subagent runs was not shown working with it"; failed=1; }
 rm -f "$T/mac/asks/agents/$CPID/agent-1"
-until_last "^DOING" "sess-1: Finished" "$T/phone.out" 80 || { echo "FAIL: the session did not finish when its last subagent stopped"; failed=1; }
+until_last "^DOING" "sess-1: Done" "$T/phone.out" 80 || { echo "FAIL: the session did not finish when its last subagent stopped"; failed=1; }
 stop "$CPID"; CPID=0
 
 # The home session runs (a pretend Claude in its folder) beside another session that was
@@ -431,5 +478,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, gets notifications, keeps a home session$([ "$steps" = 117 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, keeps a home session$([ "$steps" = 134 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

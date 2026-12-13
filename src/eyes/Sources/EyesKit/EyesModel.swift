@@ -149,6 +149,13 @@ public struct ShownText: Equatable {
     public var awaitedSession: String?
     /// For pictures: the time the clock shows, so that two drawings are the same.
     public var pretendTime: Date?
+    /// The Attention screen is shown: every session in its state, what waits answered there.
+    public var attentionOpen = false { didSet { if !attentionOpen { attentionAsk = nil } } }
+    /// The ask opened from the Attention screen: its card is shown there.
+    public var attentionAsk: String?
+    /// The Mac speaks another version than this app: which one to update, in a sentence.
+    /// Empty when they speak alike.
+    public var macBanner = ""
 
     @ObservationIgnored public var onPair: () -> Void = {}
     @ObservationIgnored public var onUnpair: () -> Void = {}
@@ -190,67 +197,54 @@ public struct ShownText: Equatable {
 
 // MARK: what a session is doing, at a glance
 
-/// What a session of the Mac is doing, as the home screen shows it: who needs the user.
-public enum SessionState: String {
-    /// A question or a permission of it waits for an answer.
-    case waiting
-    /// Its turn ended: it is at its prompt, waiting for the next message.
-    case finished
-    /// Claude is working there.
-    case working
-    /// Not known.
-    case other
-}
+// Every session is in one of three states — needs you, working, done — decided by the core
+// the same way on the phone and on the Mac, and said in the same words on both.
 
 public extension DeviceSession {
-    var state: SessionState {
-        if waiting { return .waiting }
-        switch status { case "idle": return .finished; case "busy": return .working; default: return .other }
-    }
+    /// A question or permission of it waits: by the ids the Mac sends, or, from an older
+    /// Mac, by its word alone.
+    var needsYou: Bool { waiting || !asks.isEmpty }
 
-    /// "Working · 2 agents" while subagents of it run (it works then even when its own turn
-    /// is over); empty when none does.
-    var agentWords: String { agents == 0 ? "" : "Working · \(agents) agent\(agents == 1 ? "" : "s")" }
+    var state: AttentionState { attentionState(status: status, waiting: needsYou, agents: agents) }
+
+    /// "Needs you", "Working · 2 agents", "Done · 4 min ago".
+    func words(_ now: Date) -> String { attentionWords(state: state, agents: agents, since: since, now: now.timeIntervalSince1970) }
 
     /// What it does, then where: the line under its title in the sessions list.
-    var statusLine: String {
-        if agents > 0 { return [agentWords, line].filter { !$0.isEmpty }.joined(separator: " · ") }
-        return status == "idle" ? line : "\(status) · \(line)"
-    }
+    func statusLine(_ now: Date) -> String { [words(now), line].filter { !$0.isEmpty }.joined(separator: " · ") }
 
-    /// What the home screen says of it.
-    var doing: String {
-        switch state {
-        case .waiting: return "Waiting for your answer"
-        case .finished: return "Finished — needs you"
-        case .working: return agents > 0 ? [agentWords, line].filter { !$0.isEmpty }.joined(separator: " · ") : "working · \(line)"
-        case .other: return line
-        }
-    }
-
-    /// "just now", "4 min ago", "2 h ago": how long since its last change.
-    func ago(_ now: Date) -> String {
-        guard since > 0 else { return "" }
-        let seconds = max(0, Int(now.timeIntervalSince1970 - since))
-        if seconds < 60 { return "just now" }
-        if seconds < 3600 { return "\(seconds / 60) min ago" }
-        if seconds < 86400 { return "\(seconds / 3600) h ago" }
-        return "\(seconds / 86400) d ago"
+    /// As the Attention screen takes it.
+    var attention: AttentionSession {
+        AttentionSession(id: id, computerKey: "", title: title, line: line, status: status, agents: agents, since: since, home: home, waiting: waiting, asks: asks)
     }
 }
 
-/// The sessions in the order the home screen lists them: those that need the user first
-/// (a question waiting, then finished ones, the latest first), working ones last.
-public func byNeed(_ sessions: [DeviceSession]) -> [DeviceSession] {
-    let rank: [SessionState: Int] = [.waiting: 0, .finished: 1, .working: 2, .other: 3]
-    return sessions.enumerated().sorted { a, b in
-        // The home session, which the user talks to, always first.
-        if a.element.home != b.element.home { return a.element.home }
-        let (x, y) = (rank[a.element.state] ?? 3, rank[b.element.state] ?? 3)
-        if x != y { return x < y }
-        if a.element.since != b.element.since { return a.element.since > b.element.since }
-        return a.offset < b.offset
-    }.map(\.element)
+public extension AttentionState {
+    /// One word for the checks' lines.
+    var word: String { switch self { case .needsYou: "needs"; case .working: "working"; case .done: "done" } }
+}
+
+public extension EyesModel {
+    /// The Attention screen's rows: every session in its group, needs you first, and every
+    /// question that waits, also one no listed session owns.
+    func rows(_ now: Date) -> [AttentionRow] {
+        attentionRows(sessions: sessions.map(\.attention), asks: asks, now: now.timeIntervalSince1970)
+    }
+    /// How many rows need the user: the count on the way to the Attention screen.
+    func needsCount(_ now: Date) -> Int { rows(now).filter { $0.state == .needsYou }.count }
+    /// The rows of one group.
+    func rows(_ now: Date, _ state: AttentionState) -> [AttentionRow] { rows(now).filter { $0.state == state } }
+
+    /// A row of the Attention screen was tapped: what waits there opens on its card, right
+    /// there; with nothing to answer here, its conversation opens.
+    func openRow(_ row: AttentionRow) {
+        if !row.ask.isEmpty, asks.contains(where: { $0.id == row.ask }) {
+            opened = row.ask; asksAside = false; attentionAsk = row.ask
+        } else if !row.session.isEmpty {
+            attentionOpen = false; attentionAsk = nil
+            picked = row.session; toldNote = ""; sessionsOpen = true
+        }
+    }
 }
 
 // MARK: the phone's own things, different on an iPhone and on a Mac

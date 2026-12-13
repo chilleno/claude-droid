@@ -1,4 +1,5 @@
-//! Claude's questions, permissions and notices; the settings file; the Sessions window; saved prompts.
+//! Claude's questions, permissions and notices; the settings file; the Sessions window and
+//! the Attention screen; saved prompts.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -197,6 +198,10 @@ pub struct SessionItem {
     /// The home session Droid Ears keeps open (this Mac's only): listed first, with a house,
     /// under the name the user gave it.
     pub home: bool,
+    /// Seconds since 1970 of its last sign of life; 0: not known.
+    pub since: f64,
+    /// The ids of its questions and permissions that wait, oldest first.
+    pub asks: Vec<String>,
 }
 
 /// One thing said in a session.
@@ -209,7 +214,10 @@ pub struct SessionLine {
 }
 
 pub fn session_item(session: relay_core::sessions::Session, key: &str, asks: &[relay_core::asks::Ask]) -> SessionItem {
-    let note = relay_core::sessions::why_not(&session, asks).unwrap_or_default();
+    let note = if key.is_empty() { relay_core::sessions::why_not(&session, asks).unwrap_or_default() } else { relay_core::sessions::why_not(&session, &[]).unwrap_or_default() };
+    // Process numbers of another computer mean nothing here.
+    let pid = if key.is_empty() && session.info.computer.is_empty() { session.pid } else { 0 };
+    let waiting: Vec<String> = asks.iter().filter(|a| relay_core::asks::belongs_to(a, &session.id, pid)).map(|a| a.id.clone()).collect();
     let via = if !session.info.computer.is_empty() { if session.channel { "remote" } else { "" } } else if session.channel { "channel" } else if session.place == "iterm" { "iterm" } else { "" };
     let mut shown = session.info.clone();
     shown.computer = String::new();
@@ -217,6 +225,7 @@ pub fn session_item(session: relay_core::sessions::Session, key: &str, asks: &[r
         title: if session.info.title.is_empty() { session.info.folder() } else { session.info.title.clone() },
         line: shown.line(), computer: session.info.computer, computer_key: key.to_string(),
         via: via.to_string(),
+        since: session.updated, asks: waiting,
         id: session.id, status: session.status, agents: session.agents, place: session.place, can_send: note.is_empty(), note, transcript: session.transcript,
         home: false,
     }
@@ -252,8 +261,137 @@ pub fn sessions_local() -> Vec<SessionItem> {
 pub fn sessions_remote(now: f64) -> Vec<SessionItem> {
     let home = remote_home();
     relay_core::sessions::watch(&home);
+    // Their questions wait in this Mac's asks folder too: which session each is of is known
+    // by the session's record.
+    let asks = relay_core::asks::pending(&home.join("asks"));
     relay_core::sessions::remote(&home, now).into_iter()
-        .flat_map(|(key, report)| report.sessions.into_iter().map(move |s| session_item(s, &key, &[]))).collect()
+        .flat_map(|(key, report)| { let asks = asks.clone(); report.sessions.into_iter().map(move |s| session_item(s, &key, &asks)) }).collect()
+}
+
+// ---- the Attention screen ----
+
+/// Where a session stands: one of three, always.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AttentionState {
+    /// A question, approval or permission of it waits.
+    NeedsYou,
+    /// Claude works there, or a subagent of it still runs.
+    Working,
+    /// Finished: nothing runs, nothing waits.
+    Done,
+}
+
+impl From<relay_core::attention::State> for AttentionState {
+    fn from(s: relay_core::attention::State) -> Self {
+        match s { relay_core::attention::State::NeedsYou => Self::NeedsYou, relay_core::attention::State::Working => Self::Working, relay_core::attention::State::Done => Self::Done }
+    }
+}
+
+impl From<AttentionState> for relay_core::attention::State {
+    fn from(s: AttentionState) -> Self {
+        match s { AttentionState::NeedsYou => Self::NeedsYou, AttentionState::Working => Self::Working, AttentionState::Done => Self::Done }
+    }
+}
+
+/// One session as each app holds it, for the Attention screen.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct AttentionSession {
+    pub id: String,
+    /// The computer it runs on, by its key; empty for the Mac that lists it.
+    pub computer_key: String,
+    pub title: String,
+    pub line: String,
+    pub status: String,
+    pub agents: u32,
+    /// Seconds since 1970 of its last change; 0: not known.
+    pub since: f64,
+    pub home: bool,
+    /// Something of it waits, as far as is known.
+    pub waiting: bool,
+    /// The ids of its asks that wait, oldest first.
+    pub asks: Vec<String>,
+}
+
+/// One row of the Attention screen: a session, or a question no listed session owns.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct AttentionRow {
+    /// "COMPUTER/ID" of its session; "ask/ID" for a question of no listed session.
+    pub key: String,
+    /// The session's id; empty for a question of no listed session.
+    pub session: String,
+    pub computer_key: String,
+    pub title: String,
+    pub line: String,
+    pub state: AttentionState,
+    /// "Needs you", "Working · 2 agents", "Done · 4 min ago".
+    pub words: String,
+    /// What waits, in one line ("Bash: make deploy", the question); empty when nothing does
+    /// or it is not known here.
+    pub what: String,
+    /// The ask a tap opens; empty: a tap opens the session's conversation.
+    pub ask: String,
+    pub home: bool,
+}
+
+/// Every session in its state, needs you first, then working, then done; the home session
+/// first in its group. `asks`: the questions and permissions this app holds, oldest first;
+/// one that no session claims is a row of its own, so that nothing waits unseen.
+#[uniffi::export]
+pub fn attention_rows(sessions: Vec<AttentionSession>, asks: Vec<AskItem>, now: f64) -> Vec<AttentionRow> {
+    use relay_core::attention::{self, Entry};
+    let order_of: Vec<String> = asks.iter().map(|a| a.id.clone()).collect();
+    let claimed: std::collections::HashSet<&str> = sessions.iter().flat_map(|s| s.asks.iter().map(String::as_str)).collect();
+    let what_of = |item: &AskItem| attention::summary(item.kind == AskKind::Question, item.questions.first().map(|q| q.question.as_str()), &item.tool, &item.detail);
+    let mut rows: Vec<(Entry, AttentionRow)> = sessions.iter().map(|s| {
+        let entry = Entry { id: s.id.clone(), status: s.status.clone(), agents: s.agents, since: s.since, home: s.home, waiting: s.waiting, asks: s.asks.clone() };
+        let state = entry.state();
+        // The oldest of its asks this app holds; the others are said as a count.
+        let held: Vec<&AskItem> = s.asks.iter().filter_map(|id| asks.iter().find(|a| &a.id == id)).collect();
+        let what = match held.as_slice() {
+            [] => String::new(),
+            [one] => what_of(one),
+            [first, more @ ..] => format!("{} · {} more", what_of(first), more.len()),
+        };
+        let row = AttentionRow {
+            key: format!("{}/{}", s.computer_key, s.id), session: s.id.clone(), computer_key: s.computer_key.clone(),
+            title: s.title.clone(), line: s.line.clone(), state: state.into(),
+            words: attention::words(state, s.agents, s.since, now), what,
+            ask: held.first().map(|a| a.id.clone()).unwrap_or_default(), home: s.home,
+        };
+        (entry, row)
+    }).collect();
+    for item in asks.iter().filter(|a| !claimed.contains(a.id.as_str())) {
+        let entry = Entry { id: item.id.clone(), waiting: true, asks: vec![item.id.clone()], ..Default::default() };
+        let title = if !item.session.title.is_empty() { item.session.title.clone() } else if !item.place.is_empty() { item.place.clone() } else { "A session".into() };
+        rows.push((entry, AttentionRow {
+            key: format!("ask/{}", item.id), session: String::new(), computer_key: String::new(), title, line: item.session.line.clone(),
+            state: AttentionState::NeedsYou, words: attention::heading(attention::State::NeedsYou).into(), what: what_of(item), ask: item.id.clone(), home: false,
+        }));
+    }
+    let entries: Vec<Entry> = rows.iter().map(|(e, _)| e.clone()).collect();
+    attention::order(&entries, &order_of).into_iter().map(|i| rows[i].1.clone()).collect()
+}
+
+/// How many rows need the user: what the menu and the phone's home screen count.
+#[uniffi::export]
+pub fn attention_needs_count(rows: Vec<AttentionRow>) -> u32 { rows.iter().filter(|r| r.state == AttentionState::NeedsYou).count() as u32 }
+
+/// The state of a session from what each app knows of it.
+#[uniffi::export]
+pub fn attention_state(status: String, waiting: bool, agents: u32) -> AttentionState { relay_core::attention::state(&status, waiting, agents).into() }
+
+/// What a session's row says of its state: "Working · 2 agents", "Done · 4 min ago".
+#[uniffi::export]
+pub fn attention_words(state: AttentionState, agents: u32, since: f64, now: f64) -> String { relay_core::attention::words(state.into(), agents, since, now) }
+
+/// The heading of a group: "Needs you", "Working", "Done".
+#[uniffi::export]
+pub fn attention_heading(state: AttentionState) -> String { relay_core::attention::heading(state.into()).to_string() }
+
+/// What an ask waits for, in one line: its question, or "Bash: make deploy".
+#[uniffi::export]
+pub fn attention_what(ask: AskItem) -> String {
+    relay_core::attention::summary(ask.kind == AskKind::Question, ask.questions.first().map(|q| q.question.as_str()), &ask.tool, &ask.detail)
 }
 
 /// The last `count` things said in a session, oldest first.
@@ -368,3 +506,51 @@ pub fn ask_reply(reply: AskReply) -> relay_core::asks::Reply {
 pub fn remote_home() -> std::path::PathBuf { std::path::PathBuf::from(prepare_data_home()) }
 
 uniffi::setup_scaffolding!();
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session(id: &str, status: &str, agents: u32, since: f64, asks: &[&str]) -> AttentionSession {
+        AttentionSession { id: id.into(), computer_key: String::new(), title: id.into(), line: String::new(), status: status.into(), agents, since,
+                           home: false, waiting: false, asks: asks.iter().map(|a| a.to_string()).collect() }
+    }
+
+    fn ask(id: &str, kind: AskKind, question: &str, tool: &str, detail: &str, title: &str) -> AskItem {
+        AskItem { id: id.into(), kind, pid: 1, place: "render".into(),
+                  questions: if question.is_empty() { vec![] } else { vec![AskQuestion { question: question.into(), header: String::new(), options: vec![], multi: false }] },
+                  tool: tool.into(), detail: detail.into(), session: SessionLabel { title: title.into(), cwd: String::new(), line: String::new(), branch: String::new() }, remote: true }
+    }
+
+    #[test]
+    fn the_attention_screen_groups_every_session_and_shows_what_waits() {
+        let mut home = session("home", "idle", 0, 10.0, &[]);
+        home.home = true;
+        // An older Mac told the phone only that it waits, not on what.
+        let mut told_waiting = session("old-mac", "busy", 0, 20.0, &[]);
+        told_waiting.waiting = true;
+        let sessions = vec![
+            session("done", "idle", 0, 1000.0 - 240.0, &[]),
+            session("agents", "idle", 2, 900.0, &[]),
+            session("asks", "busy", 0, 50.0, &["q-1", "q-3"]),
+            home, told_waiting,
+            session("odd", "compacting", 0, 0.0, &[]),
+        ];
+        let asks = vec![ask("q-1", AskKind::Question, "Ship it?", "", "", "asks"), ask("q-2", AskKind::Permission, "", "Bash", "make deploy", "Render farm"),
+                        ask("q-3", AskKind::Permission, "", "Edit", "farm.py", "asks")];
+        let rows = attention_rows(sessions, asks, 1000.0);
+        let seen: Vec<(&str, AttentionState, &str, &str, &str)> = rows.iter().map(|r| (r.key.as_str(), r.state, r.words.as_str(), r.what.as_str(), r.ask.as_str())).collect();
+        assert_eq!(seen, vec![
+            ("/asks", AttentionState::NeedsYou, "Needs you", "Ship it? · 1 more", "q-1"),
+            // A question no listed session owns is not lost: it is a row of its own.
+            ("ask/q-2", AttentionState::NeedsYou, "Needs you", "Bash: make deploy", "q-2"),
+            ("/old-mac", AttentionState::NeedsYou, "Needs you", "", ""),
+            ("/agents", AttentionState::Working, "Working · 2 agents", "", ""),
+            ("/home", AttentionState::Done, "Done · 16 min ago", "", ""),
+            ("/done", AttentionState::Done, "Done · 4 min ago", "", ""),
+            ("/odd", AttentionState::Done, "Done", "", ""),
+        ]);
+        assert_eq!(rows[1].title, "Render farm");
+        assert_eq!(attention_needs_count(rows), 3);
+    }
+}

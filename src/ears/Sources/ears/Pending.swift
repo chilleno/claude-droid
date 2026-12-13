@@ -76,8 +76,8 @@ struct PendingView: View {
     }
 }
 
-/// One question or permission, answerable in place.
-private struct PendingCard: View {
+/// One question or permission, answerable in place (here and on the Attention screen).
+struct PendingCard: View {
     @Bindable var model: PendingModel
     let item: AskItem
 

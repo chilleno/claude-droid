@@ -988,6 +988,240 @@ public func FfiConverterTypeAskQuestion_lift(_ buf: RustBuffer) throws -> AskQue
 
 
 /**
+ * One row of the Attention screen: a session, or a question no listed session owns.
+ */
+public struct AttentionRow: Equatable, Hashable {
+    /**
+     * "COMPUTER/ID" of its session; "ask/ID" for a question of no listed session.
+     */
+    public var key: String
+    /**
+     * The session's id; empty for a question of no listed session.
+     */
+    public var session: String
+    public var computerKey: String
+    public var title: String
+    public var line: String
+    public var state: AttentionState
+    /**
+     * "Needs you", "Working · 2 agents", "Done · 4 min ago".
+     */
+    public var words: String
+    /**
+     * What waits, in one line ("Bash: make deploy", the question); empty when nothing does
+     * or it is not known here.
+     */
+    public var what: String
+    /**
+     * The ask a tap opens; empty: a tap opens the session's conversation.
+     */
+    public var ask: String
+    public var home: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * "COMPUTER/ID" of its session; "ask/ID" for a question of no listed session.
+         */key: String, 
+        /**
+         * The session's id; empty for a question of no listed session.
+         */session: String, computerKey: String, title: String, line: String, state: AttentionState, 
+        /**
+         * "Needs you", "Working · 2 agents", "Done · 4 min ago".
+         */words: String, 
+        /**
+         * What waits, in one line ("Bash: make deploy", the question); empty when nothing does
+         * or it is not known here.
+         */what: String, 
+        /**
+         * The ask a tap opens; empty: a tap opens the session's conversation.
+         */ask: String, home: Bool) {
+        self.key = key
+        self.session = session
+        self.computerKey = computerKey
+        self.title = title
+        self.line = line
+        self.state = state
+        self.words = words
+        self.what = what
+        self.ask = ask
+        self.home = home
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AttentionRow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAttentionRow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AttentionRow {
+        return
+            try AttentionRow(
+                key: FfiConverterString.read(from: &buf), 
+                session: FfiConverterString.read(from: &buf), 
+                computerKey: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                line: FfiConverterString.read(from: &buf), 
+                state: FfiConverterTypeAttentionState.read(from: &buf), 
+                words: FfiConverterString.read(from: &buf), 
+                what: FfiConverterString.read(from: &buf), 
+                ask: FfiConverterString.read(from: &buf), 
+                home: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AttentionRow, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.session, into: &buf)
+        FfiConverterString.write(value.computerKey, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.line, into: &buf)
+        FfiConverterTypeAttentionState.write(value.state, into: &buf)
+        FfiConverterString.write(value.words, into: &buf)
+        FfiConverterString.write(value.what, into: &buf)
+        FfiConverterString.write(value.ask, into: &buf)
+        FfiConverterBool.write(value.home, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttentionRow_lift(_ buf: RustBuffer) throws -> AttentionRow {
+    return try FfiConverterTypeAttentionRow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAttentionRow_lower(_ value: AttentionRow) -> RustBuffer {
+    return FfiConverterTypeAttentionRow.lower(value)
+}
+
+
+/**
+ * One session as each app holds it, for the Attention screen.
+ */
+public struct AttentionSession: Equatable, Hashable {
+    public var id: String
+    /**
+     * The computer it runs on, by its key; empty for the Mac that lists it.
+     */
+    public var computerKey: String
+    public var title: String
+    public var line: String
+    public var status: String
+    public var agents: UInt32
+    /**
+     * Seconds since 1970 of its last change; 0: not known.
+     */
+    public var since: Double
+    public var home: Bool
+    /**
+     * Something of it waits, as far as is known.
+     */
+    public var waiting: Bool
+    /**
+     * The ids of its asks that wait, oldest first.
+     */
+    public var asks: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, 
+        /**
+         * The computer it runs on, by its key; empty for the Mac that lists it.
+         */computerKey: String, title: String, line: String, status: String, agents: UInt32, 
+        /**
+         * Seconds since 1970 of its last change; 0: not known.
+         */since: Double, home: Bool, 
+        /**
+         * Something of it waits, as far as is known.
+         */waiting: Bool, 
+        /**
+         * The ids of its asks that wait, oldest first.
+         */asks: [String]) {
+        self.id = id
+        self.computerKey = computerKey
+        self.title = title
+        self.line = line
+        self.status = status
+        self.agents = agents
+        self.since = since
+        self.home = home
+        self.waiting = waiting
+        self.asks = asks
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AttentionSession: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAttentionSession: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AttentionSession {
+        return
+            try AttentionSession(
+                id: FfiConverterString.read(from: &buf), 
+                computerKey: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                line: FfiConverterString.read(from: &buf), 
+                status: FfiConverterString.read(from: &buf), 
+                agents: FfiConverterUInt32.read(from: &buf), 
+                since: FfiConverterDouble.read(from: &buf), 
+                home: FfiConverterBool.read(from: &buf), 
+                waiting: FfiConverterBool.read(from: &buf), 
+                asks: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AttentionSession, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.computerKey, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.line, into: &buf)
+        FfiConverterString.write(value.status, into: &buf)
+        FfiConverterUInt32.write(value.agents, into: &buf)
+        FfiConverterDouble.write(value.since, into: &buf)
+        FfiConverterBool.write(value.home, into: &buf)
+        FfiConverterBool.write(value.waiting, into: &buf)
+        FfiConverterSequenceString.write(value.asks, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttentionSession_lift(_ buf: RustBuffer) throws -> AttentionSession {
+    return try FfiConverterTypeAttentionSession.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAttentionSession_lower(_ value: AttentionSession) -> RustBuffer {
+    return FfiConverterTypeAttentionSession.lower(value)
+}
+
+
+/**
  * One reaction the hook left for the Mac: its sound and/or the droid at the notch.
  */
 public struct MacReactionItem: Equatable, Hashable {
@@ -1167,6 +1401,14 @@ public struct SessionItem: Equatable, Hashable {
      * under the name the user gave it.
      */
     public var home: Bool
+    /**
+     * Seconds since 1970 of its last sign of life; 0: not known.
+     */
+    public var since: Double
+    /**
+     * The ids of its questions and permissions that wait, oldest first.
+     */
+    public var asks: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1211,7 +1453,13 @@ public struct SessionItem: Equatable, Hashable {
         /**
          * The home session Droid Ears keeps open (this Mac's only): listed first, with a house,
          * under the name the user gave it.
-         */home: Bool) {
+         */home: Bool, 
+        /**
+         * Seconds since 1970 of its last sign of life; 0: not known.
+         */since: Double, 
+        /**
+         * The ids of its questions and permissions that wait, oldest first.
+         */asks: [String]) {
         self.id = id
         self.computerKey = computerKey
         self.computer = computer
@@ -1225,6 +1473,8 @@ public struct SessionItem: Equatable, Hashable {
         self.note = note
         self.transcript = transcript
         self.home = home
+        self.since = since
+        self.asks = asks
     }
 
     
@@ -1255,7 +1505,9 @@ public struct FfiConverterTypeSessionItem: FfiConverterRustBuffer {
                 canSend: FfiConverterBool.read(from: &buf), 
                 note: FfiConverterString.read(from: &buf), 
                 transcript: FfiConverterString.read(from: &buf), 
-                home: FfiConverterBool.read(from: &buf)
+                home: FfiConverterBool.read(from: &buf), 
+                since: FfiConverterDouble.read(from: &buf), 
+                asks: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
@@ -1273,6 +1525,8 @@ public struct FfiConverterTypeSessionItem: FfiConverterRustBuffer {
         FfiConverterString.write(value.note, into: &buf)
         FfiConverterString.write(value.transcript, into: &buf)
         FfiConverterBool.write(value.home, into: &buf)
+        FfiConverterDouble.write(value.since, into: &buf)
+        FfiConverterSequenceString.write(value.asks, into: &buf)
     }
 }
 
@@ -1736,6 +1990,91 @@ public func FfiConverterTypeAskReply_lift(_ buf: RustBuffer) throws -> AskReply 
 }
 
 
+
+/**
+ * Where a session stands: one of three, always.
+ */
+
+public enum AttentionState: Equatable, Hashable {
+    
+    /**
+     * A question, approval or permission of it waits.
+     */
+    case needsYou
+    /**
+     * Claude works there, or a subagent of it still runs.
+     */
+    case working
+    /**
+     * Finished: nothing runs, nothing waits.
+     */
+    case done
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AttentionState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAttentionState: FfiConverterRustBuffer {
+    typealias SwiftType = AttentionState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AttentionState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .needsYou
+        
+        case 2: return .working
+        
+        case 3: return .done
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AttentionState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .needsYou:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .working:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .done:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttentionState_lift(_ buf: RustBuffer) throws -> AttentionState {
+    return try FfiConverterTypeAttentionState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAttentionState_lower(_ value: AttentionState) -> RustBuffer {
+    return FfiConverterTypeAttentionState.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -1855,6 +2194,56 @@ fileprivate struct FfiConverterSequenceTypeAskQuestion: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeAskQuestion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAttentionRow: FfiConverterRustBuffer {
+    typealias SwiftType = [AttentionRow]
+
+    public static func write(_ value: [AttentionRow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAttentionRow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AttentionRow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AttentionRow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAttentionRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAttentionSession: FfiConverterRustBuffer {
+    typealias SwiftType = [AttentionSession]
+
+    public static func write(_ value: [AttentionSession], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAttentionSession.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AttentionSession] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AttentionSession]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAttentionSession.read(from: &buf))
         }
         return seq
     }
@@ -2095,6 +2484,81 @@ public func asksSweep(dir: String) -> [String]  {
 })
 }
 /**
+ * The heading of a group: "Needs you", "Working", "Done".
+ */
+public func attentionHeading(state: AttentionState) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_attention_heading(
+        FfiConverterTypeAttentionState_lower(state),uniffiCallStatus
+    )
+})
+}
+/**
+ * How many rows need the user: what the menu and the phone's home screen count.
+ */
+public func attentionNeedsCount(rows: [AttentionRow]) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_attention_needs_count(
+        FfiConverterSequenceTypeAttentionRow.lower(rows),uniffiCallStatus
+    )
+})
+}
+/**
+ * Every session in its state, needs you first, then working, then done; the home session
+ * first in its group. `asks`: the questions and permissions this app holds, oldest first;
+ * one that no session claims is a row of its own, so that nothing waits unseen.
+ */
+public func attentionRows(sessions: [AttentionSession], asks: [AskItem], now: Double) -> [AttentionRow]  {
+    return try!  FfiConverterSequenceTypeAttentionRow.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_attention_rows(
+        FfiConverterSequenceTypeAttentionSession.lower(sessions),
+        FfiConverterSequenceTypeAskItem.lower(asks),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * The state of a session from what each app knows of it.
+ */
+public func attentionState(status: String, waiting: Bool, agents: UInt32) -> AttentionState  {
+    return try!  FfiConverterTypeAttentionState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_attention_state(
+        FfiConverterString.lower(status),
+        FfiConverterBool.lower(waiting),
+        FfiConverterUInt32.lower(agents),uniffiCallStatus
+    )
+})
+}
+/**
+ * What an ask waits for, in one line: its question, or "Bash: make deploy".
+ */
+public func attentionWhat(ask: AskItem) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_attention_what(
+        FfiConverterTypeAskItem_lower(ask),uniffiCallStatus
+    )
+})
+}
+/**
+ * What a session's row says of its state: "Working · 2 agents", "Done · 4 min ago".
+ */
+public func attentionWords(state: AttentionState, agents: UInt32, since: Double, now: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_attention_words(
+        FfiConverterTypeAttentionState_lower(state),
+        FfiConverterUInt32.lower(agents),
+        FfiConverterDouble.lower(since),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
  * The `mac_events` setting after one event is switched on or off.
  */
 public func macEventsAfter(setting: String?, event: String, on: Bool) -> String  {
@@ -2305,6 +2769,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_asks_sweep() != 60656) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_attention_heading() != 62284) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_attention_needs_count() != 23365) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_attention_rows() != 25564) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_attention_state() != 13241) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_attention_what() != 16264) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_attention_words() != 24786) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_mac_events_after() != 11953) {

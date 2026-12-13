@@ -83,6 +83,11 @@ struct DevicesView: View {
                             Text(device.name).fontWeight(.medium).lineLimit(1)
                             Text(device.place.isEmpty ? deviceLine(device) : "\(device.place) · \(deviceLine(device))")
                                 .font(Theme.tiny).foregroundStyle(.secondary).lineLimit(1)
+                            // Droid Eyes of another age than this Droid Ears: it may miss things.
+                            if !device.versionNote.isEmpty {
+                                Label(device.versionNote.hasPrefix("Droid Eyes on this phone is older") ? "Update Droid Eyes" : "Update Droid Ears", systemImage: "exclamationmark.triangle.fill")
+                                    .font(Theme.tiny).foregroundStyle(Theme.needsYou).lineLimit(1)
+                            }
                         }
                     }
                     .padding(.vertical, 2)
@@ -133,6 +138,13 @@ struct DeviceDetail: View {
                 if model.seeing { Button("Stop") { model.onSee(false) } }
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
+            if !device.versionNote.isEmpty {
+                Label(device.versionNote, systemImage: "exclamationmark.triangle.fill")
+                    .font(Theme.note).foregroundStyle(Theme.needsYou)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.bottom, 8)
+            }
             Divider()
             options.fixedSize(horizontal: false, vertical: true)
         }
@@ -258,7 +270,7 @@ final class DevicesWindow: NSObject, NSWindowDelegate {
             let now = devicesList(now: Date().timeIntervalSince1970)
             // Not while a place is being typed: the list would jump under the cursor.
             if now.map(\.fingerprint) != model.devices.map(\.fingerprint) || now.map(\.here) != model.devices.map(\.here)
-                || now.map(\.status) != model.devices.map(\.status) { model.devices = now }
+                || now.map(\.status) != model.devices.map(\.status) || now.map(\.versionNote) != model.devices.map(\.versionNote) { model.devices = now }
             if let device = model.device {
                 if !watching.isEmpty, !deviceWatched(key: watching) {
                     // No longer wanted though this window asked: stopped on the phone, or it

@@ -61,6 +61,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         _ = add(menu, "Voice history…", #selector(openHistory))
         _ = add(menu, "Copy last transcription", #selector(copyLast))
+        if appMode { _ = add(menu, "", #selector(openAttention), id: "attention") }
         if appMode { _ = add(menu, "Pending…", #selector(openPending), id: "pending") }
         _ = add(menu, "Claude sessions…", #selector(openSessions))
         if appMode { _ = add(menu, "My devices…", #selector(openDevices)) }
@@ -116,6 +117,13 @@ final class MenuBar: NSObject, NSMenuDelegate {
             let count = ears.asks.waiting().count
             pending.title = count == 0 ? "Pending — nothing waits…" : "Pending — \(count) waiting…"
         }
+        if let attention = entry("attention") {
+            // At once what the asks alone say; the sessions (which ask `ps`) are counted off
+            // the main thread, and the title follows.
+            func title(_ count: Int) -> String { count == 0 ? "Attention — nothing needs you…" : "Attention — \(count) need\(count == 1 ? "s" : "") you…" }
+            if attention.title.isEmpty { attention.title = title(Set(ears.asks.waiting().map { $0.session.cwd + "/" + $0.session.title }).count) }
+            ears.attentionWindow.count { [weak attention] count in attention?.title = title(count) }
+        }
         entry("model")?.title = "Speech model: \(ears.speechModel.name)…"
         entry("blocked")?.isHidden = !appMode || Hotkey.allowed
         entry("record")?.title = ears.phase == .recording ? "Stop and paste" : "Start recording"
@@ -131,6 +139,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc func openHistory() { window.show() }
     @objc func openSessions() { ears.sessionsWindow.show() }
     @objc func openPending() { ears.pendingWindow.show() }
+    @objc func openAttention() { ears.attentionWindow.show() }
     @objc func openDroidView() { ears.droidViewWindow.show() }
     @objc func openDevices() { ears.devicesWindow.show() }
     @objc func openSettings() { ears.openSettings() }

@@ -205,6 +205,35 @@ private let exampleSession = SessionLabel(title: "Checkout page", cwd: "/Users/m
     return draw(PendingView(model: model), width: 560, height: empty ? 300 : 660, dark: false)
 }
 
+/// The Attention window: every session of this Mac and of the Mac mini in its group — a
+/// question and another computer's permission that need you, two working (one through its
+/// subagents), two done, the home session first among them; with the permission's card
+/// open to answer it there, or no session at all.
+@MainActor private func attention(open: Bool, empty: Bool = false) -> NSBitmapImageRep? {
+    let model = AttentionModel()
+    if !empty {
+        let now = exampleDate(29, 12, 0)
+        let question = exampleAsk().item!
+        let far = AskItem(id: "r", kind: .permission, pid: 0, place: "render", questions: [], tool: "Bash", detail: "make deploy",
+                          session: SessionLabel(title: "Render farm scripts", cwd: "/Users/me/render", line: "render · main · Sonnet 5.5", branch: "main"), remote: true)
+        func session(_ id: String, _ title: String, _ line: String, _ status: String, agents: UInt32 = 0, ago: Double, computer: String = "", home: Bool = false, asks: [String] = []) -> AttentionSession {
+            AttentionSession(id: id, computerKey: computer.isEmpty ? "" : "ab12", title: title, line: [computer, line].filter { !$0.isEmpty }.joined(separator: " · "),
+                             status: status, agents: agents, since: now - ago, home: home, waiting: !asks.isEmpty, asks: asks)
+        }
+        model.pending.items = [question, far]
+        model.take(attentionRows(sessions: [
+            session("a", "Checkout page", "shop · feature/checkout · Opus 5.5", "busy", ago: 90, asks: ["q"]),
+            session("d", "Render farm scripts", "render · main · Sonnet 5.5", "busy", ago: 30, computer: "Mac mini", asks: ["r"]),
+            session("b", "drvservice-51", "drvservice · main · Fable 5.2", "busy", ago: 20),
+            session("e", "Deploy pipeline", "infra · main · Opus 5.5", "idle", agents: 2, ago: 400, computer: "Mac mini"),
+            session("c", "Game controller support", "claude-droid · main · Opus 5.5", "idle", ago: 240),
+            session("h", "Jarvis", "home · Opus 5.5", "idle", ago: 3600, home: true),
+        ], asks: [question, far], now: now))
+        if open { model.opened = "ab12/d" }
+    } else { model.take([]) }
+    return draw(AttentionView(model: model), width: 560, height: empty ? 320 : 640, dark: false)
+}
+
 @MainActor private func ask(_ model: AskModel, height: Int) -> NSBitmapImageRep? {
     draw(AskView(model: model).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color(white: 0.5)),
          width: 560, height: height, dark: true)
@@ -268,9 +297,9 @@ private struct NotchOnScreen: View {
             let all = DeviceStatus(model: "iPhone", battery: 0.82, charging: true, front: true, camera: true, microphone: true, messages: true, following: false)
             var dark = all; dark.front = false; dark.camera = false; dark.battery = 0.41; dark.charging = false
             model.devices = [
-                DeviceItem(key: "a", fingerprint: "51c2-0d9e", name: "Kitchen phone", place: "kitchen", here: true, status: all, asks: true, notices: true, look: true, listen: true),
-                DeviceItem(key: "b", fingerprint: "9e07-44aa", name: "Old iPhone", place: "droid", here: true, status: dark, asks: false, notices: true, look: true, listen: false),
-                DeviceItem(key: "c", fingerprint: "c310-7b2f", name: "Desk phone", place: "", here: false, status: all, asks: true, notices: true, look: false, listen: true)]
+                DeviceItem(key: "a", fingerprint: "51c2-0d9e", name: "Kitchen phone", place: "kitchen", here: true, status: all, asks: true, notices: true, look: true, listen: true, versionNote: ""),
+                DeviceItem(key: "b", fingerprint: "9e07-44aa", name: "Old iPhone", place: "droid", here: true, status: dark, asks: false, notices: true, look: true, listen: false, versionNote: ""),
+                DeviceItem(key: "c", fingerprint: "c310-7b2f", name: "Desk phone", place: "", here: false, status: all, asks: true, notices: true, look: false, listen: true, versionNote: "")]
         }
         model.macEvents = macSoundEvents()
         model.macOn = Set(macEventsOn(setting: nil))
@@ -316,16 +345,18 @@ private struct NotchOnScreen: View {
 
     /// My devices: nothing picked, one picked and live (a drawn picture stands in for the
     /// camera's), one whose camera is off on the phone, and no phone at all.
-    func devices(_ picked: String?, empty: Bool = false, seeing: Bool = true) -> NSBitmapImageRep? {
+    func devices(_ picked: String?, empty: Bool = false, seeing: Bool = true, oldPhone: Bool = false) -> NSBitmapImageRep? {
         let model = DevicesModel()
         let all = DeviceStatus(model: "iPhone", battery: 0.82, charging: true, front: true, camera: true, microphone: true, messages: true, following: false)
         var dark = all; dark.front = false; dark.camera = false; dark.battery = 0.41; dark.charging = false
         if !empty {
             model.devices = [
-                DeviceItem(key: "a", fingerprint: "51c2-0d9e", name: "Kitchen phone", place: "kitchen", here: true, status: all, asks: true, notices: true, look: true, listen: true),
-                DeviceItem(key: "b", fingerprint: "9e07-44aa", name: "Old iPhone", place: "droid", here: true, status: dark, asks: false, notices: true, look: true, listen: false),
-                DeviceItem(key: "c", fingerprint: "c310-7b2f", name: "Desk phone", place: "", here: false, status: all, asks: true, notices: true, look: false, listen: true)]
+                DeviceItem(key: "a", fingerprint: "51c2-0d9e", name: "Kitchen phone", place: "kitchen", here: true, status: all, asks: true, notices: true, look: true, listen: true, versionNote: ""),
+                DeviceItem(key: "b", fingerprint: "9e07-44aa", name: "Old iPhone", place: "droid", here: true, status: dark, asks: false, notices: true, look: true, listen: false, versionNote: ""),
+                DeviceItem(key: "c", fingerprint: "c310-7b2f", name: "Desk phone", place: "", here: false, status: all, asks: true, notices: true, look: false, listen: true, versionNote: "")]
         }
+        // A phone whose Droid Eyes is older than this Droid Ears: it says which to update.
+        if oldPhone, model.devices.count > 1 { model.devices[1].versionNote = deviceVersionNote(protocol: 0) }
         model.picked = picked
         if picked == "51c2-0d9e", seeing {
             model.seeing = true
@@ -344,9 +375,9 @@ private struct NotchOnScreen: View {
 
     func sessions(home: Bool = false, _ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
         func item(_ id: String, _ title: String, _ line: String, status: String = "idle", agents: UInt32 = 0, place: String = "iterm",
-                  key: String = "", computer: String = "", via: String = "iterm", note: String = "", home: Bool = false) -> SessionItem {
+                  key: String = "", computer: String = "", via: String = "iterm", note: String = "", home: Bool = false, asks: [String] = []) -> SessionItem {
             SessionItem(id: id, computerKey: key, computer: computer, title: title, line: line, status: status, agents: agents, place: place,
-                        via: via, canSend: note.isEmpty, note: note, transcript: "", home: home)
+                        via: via, canSend: note.isEmpty, note: note, transcript: "", home: home, since: 0, asks: asks)
         }
         let model = SessionsModel()
         // The home session, when there is one, comes first under its name.
@@ -359,7 +390,8 @@ private struct NotchOnScreen: View {
         ], remote: [
             item("d", "Render farm scripts", "render · main · Sonnet 5.5", status: "busy", agents: 2, key: "ab12", computer: "Mac mini", via: "",
                  note: "On Mac mini, without this plugin's channel. View only: nothing is typed on another computer."),
-            item("e", "Deploy pipeline", "infra · main · Opus 5.5", key: "ab12", computer: "Mac mini", via: "remote"),
+            // A question of it waits: it needs you, as in the Attention window.
+            item("e", "Deploy pipeline", "infra · main · Opus 5.5", key: "ab12", computer: "Mac mini", via: "remote", asks: ["r"]),
         ], computers: ["Mac mini", "Studio"])
         let stamp = ISO8601DateFormatter()
         stamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -472,6 +504,10 @@ private struct NotchOnScreen: View {
         ("devices-live", { devices("51c2-0d9e") }),
         ("devices-camera-off", { devices("9e07-44aa") }),
         ("devices-none", { devices(nil, empty: true) }),
+        ("devices-version", { devices("9e07-44aa", oldPhone: true) }),
+        ("attention", { attention(open: false) }),
+        ("attention-answer", { attention(open: true) }),
+        ("attention-empty", { attention(open: false, empty: true) }),
         ("sessions-prompt-edit", {
             let model = SessionsModel()
             model.editing = PromptDraft(was: "Run the tests", name: "Run the tests", text: examplePrompts[0].text)

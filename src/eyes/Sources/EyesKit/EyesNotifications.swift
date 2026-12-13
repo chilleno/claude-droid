@@ -24,6 +24,7 @@ extension Eyes {
         }
         guard !session.isEmpty else { return }
         model.newOpen = false
+        model.attentionOpen = false
         model.picked = session
         model.sessionsOpen = true
     }
@@ -37,6 +38,8 @@ extension Eyes {
         tappedAsk = nil
         model.opened = id
         model.asksAside = false
+        // The Attention screen would cover the card.
+        model.attentionOpen = false
         if !busyInSessions { model.sessionsOpen = false }
     }
 }

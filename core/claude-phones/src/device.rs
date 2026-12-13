@@ -29,6 +29,9 @@ pub fn device(args: &[String]) {
                          if d.here { "there" } else { "away" },
                          if d.here { format!("  ({}{})", if able.is_empty() { "nothing switched on".into() } else { able },
                                              if d.state.front { "" } else { "; the app is not in front" }) } else { String::new() });
+                // Of different ages, the phone may miss questions and session states: said.
+                let note = phone_link::wire::mac_note(d.state.protocol);
+                if !d.state.model.is_empty() && !note.is_empty() { println!("  {note}") }
             }
         }
         "show" => {

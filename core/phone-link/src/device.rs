@@ -5,7 +5,7 @@
 //! Mac sends becomes events the app takes (`events`); what the app has to say goes out
 //! through the methods here. Nothing waits on the network: the app's screen never stalls.
 
-use crate::wire::{DeviceState, Message, PIECE};
+use crate::wire::{DeviceState, Message, APP, PIECE, PROTOCOL};
 use pair_net::caller;
 use pair_net::keys::Peers;
 use relay_core::asks::{Ask, Reply};
@@ -51,6 +51,9 @@ pub enum Event {
     /// A recording could not be sent whole and was let go (the Mac was away too long, or it
     /// was too long to keep while it was away), and why. It never reaches the Mac.
     Lost { id: String, why: String },
+    /// What the Mac speaks (`wire::PROTOCOL`) and the version it was built from, once per
+    /// connection: 0 and empty for a Mac from before it said so.
+    Mac { protocol: u32, app: String },
 }
 
 /// A recording (after the name, or with the Talk button) as it is sent: kept until the Mac
@@ -288,6 +291,13 @@ fn connected(shared: &Shared) {
     }
 }
 
+/// What the phone says of itself, with what its app speaks: told on every connection.
+fn stamped(mut state: DeviceState) -> DeviceState {
+    state.protocol = PROTOCOL;
+    state.app = APP.to_string();
+    state
+}
+
 fn tell(shared: &Shared, event: Event) {
     let mut events = shared.events.lock().unwrap();
     if events.len() >= MOST_WAITING { events.pop_front(); }
@@ -326,7 +336,7 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             channel
         }
     };
-    let state = shared.state.lock().unwrap().clone();
+    let state = stamped(shared.state.lock().unwrap().clone());
     shared.state_changed.store(false, Ordering::SeqCst);
     channel.send(&Message::Device { state })?;
     connected(shared);
@@ -338,9 +348,11 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
     // "Still there?" asked and answered on this connection: an answer proves the Mac read
     // everything sent before its question.
     let (mut pings, mut pongs) = (0u64, 0u64);
+    // Whether the Mac said what it speaks on this connection: it does so first, or never.
+    let mut mac_told = false;
     while !shared.stop.load(Ordering::SeqCst) {
         if shared.state_changed.swap(false, Ordering::SeqCst) {
-            let state = shared.state.lock().unwrap().clone();
+            let state = stamped(shared.state.lock().unwrap().clone());
             channel.send(&Message::Device { state })?;
         }
         if shared.push_changed.swap(false, Ordering::SeqCst) {
@@ -376,8 +388,20 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Err(e) => return Err(e),
         }
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-        let message: Message = channel.recv()?;
+        let bytes = channel.recv_bytes()?;
         heard_from = Instant::now();
+        // What this phone cannot read (a message or a field of a newer Mac) is let pass: the
+        // connection, and everything else it carries, stays. It used to end the connection,
+        // and the phone lost the Mac over and over without saying why.
+        let Ok(message) = Message::from_bytes(&bytes) else {
+            eprintln!("DEVICE: a message from the Mac could not be read and was let pass ({} bytes)", bytes.len());
+            continue
+        };
+        if !mac_told && !matches!(message, Message::Ping | Message::Pong | Message::Refused { .. }) {
+            mac_told = true;
+            let (protocol, app) = match &message { Message::Hello { protocol, app } => (*protocol, app.clone()), _ => (0, String::new()) };
+            tell(shared, Event::Mac { protocol, app });
+        }
         match message {
             Message::Ping => channel.send(&Message::Pong)?,
             Message::Pong => {
@@ -434,7 +458,7 @@ mod tests {
     }
 
     fn all_on() -> DeviceState {
-        DeviceState { model: "iPhone".into(), battery: 0.9, charging: true, front: true, camera: true, microphone: true, messages: true, following: false }
+        DeviceState { model: "iPhone".into(), battery: 0.9, charging: true, front: true, camera: true, microphone: true, messages: true, following: false, ..Default::default() }
     }
 
     /// The events of a link, kept as they come.
@@ -508,6 +532,93 @@ mod tests {
         link.stop();
         wait("the device away", || (!devices::list(&mac, now())[0].here).then_some(()));
         assert!(devices::find(&mac, "kitchen", now()).unwrap_err().contains("not there"));
+        receiver.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    /// On every connection the phone and the Mac say what they speak: each knows the other's
+    /// age, and My devices keeps the phone's.
+    #[test]
+    fn a_phone_and_the_mac_tell_each_other_what_they_speak() {
+        let (mac, phone, receiver) = paired("versions");
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        let taking = Taking { link: &link, seen: Default::default() };
+        assert_eq!(taking.next("what the Mac speaks", |e| match e { Event::Mac { protocol, app } => Some((*protocol, app.clone())), _ => None }),
+                   (PROTOCOL, APP.to_string()));
+        let device = wait("the device in the list", || devices::list(&mac, now()).into_iter().find(|d| d.here));
+        assert_eq!((device.state.protocol, device.state.app.as_str()), (PROTOCOL, APP));
+        link.stop();
+        receiver.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    /// A Mac newer than the phone: what it says that the phone cannot read is let pass, and
+    /// the connection and everything after it stay.
+    #[test]
+    fn what_a_newer_mac_says_that_the_phone_cannot_read_does_not_end_the_connection() {
+        struct Newer;
+        impl pair_net::receiver::Guest for Newer {
+            fn wants(&self, _first: &[u8]) -> bool { true }
+            fn serve(&self, _first: &[u8], mut channel: pair_net::channel::Channel<std::net::TcpStream>, caller: &pair_net::receiver::Caller) -> io::Result<()> {
+                channel.send(&Message::Hello { protocol: PROTOCOL + 1, app: "9.9.9".into() })?;
+                channel.send_bytes(br#"{"kind":"from_the_future","what":1}"#)?;
+                channel.send_bytes(br#"{"kind":"show","id":"s"}"#)?;
+                channel.send(&Message::Show { id: "t".into(), title: "Done".into(), text: "The tests pass.".into(), seconds: 0 })?;
+                channel.stream().set_read_timeout(Some(Duration::from_millis(100)))?;
+                while !caller.stop.load(Ordering::SeqCst) {
+                    match channel.recv_bytes() {
+                        Ok(bytes) => if matches!(Message::from_bytes(&bytes), Ok(Message::Ping)) { channel.send(&Message::Pong)? },
+                        Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+                Ok(())
+            }
+        }
+        let (mac, phone, receiver) = paired("newer-mac");
+        receiver.stop();
+        let newer = Receiver::start(&mac, Identity::load_or_create(&mac).unwrap(), "Studio", 0, vec![Arc::new(Newer)]).unwrap();
+        assert!(set_address(&phone, "127.0.0.1", newer.address.port()));
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        let taking = Taking { link: &link, seen: Default::default() };
+        assert_eq!(taking.next("what the newer Mac speaks", |e| match e { Event::Mac { protocol, .. } => Some(*protocol), _ => None }), PROTOCOL + 1);
+        assert_eq!(taking.next("what came after the unreadable", |e| match e { Event::Show { id, text, .. } => Some((id.clone(), text.clone())), _ => None }),
+                   ("t".to_string(), "The tests pass.".to_string()));
+        // Past the phone's "still there?" and its answer: still connected, never dropped.
+        std::thread::sleep(Duration::from_millis(1800));
+        taking.seen.borrow_mut().extend(link.events());
+        assert!(!taking.seen.borrow().iter().any(|e| matches!(e, Event::Disconnected { .. })), "dropped: {:?}", taking.seen.borrow());
+        assert!(link.there());
+        link.stop();
+        newer.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    /// A phone newer than the Mac: the same the other way.
+    #[test]
+    fn what_a_newer_phone_says_that_the_mac_cannot_read_does_not_end_the_connection() {
+        let (mac, phone, receiver) = paired("newer-phone");
+        let peer = Peers::load(&phone).receiver().cloned().unwrap();
+        let mut channel = caller::open(&phone, &peer, "Kitchen phone", Duration::from_secs(2)).unwrap();
+        channel.send(&Message::Device { state: DeviceState { protocol: PROTOCOL + 1, app: "9.9.9".into(), ..all_on() } }).unwrap();
+        channel.stream().set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        // What the Mac speaks comes first.
+        assert_eq!(channel.recv::<Message>().unwrap(), Message::Hello { protocol: PROTOCOL, app: APP.into() });
+        channel.send_bytes(br#"{"kind":"from_the_future","what":1}"#).unwrap();
+        channel.send_bytes(b"not even json").unwrap();
+        channel.send(&Message::Ping).unwrap();
+        let mut seen = vec![];
+        loop {
+            let message = channel.recv::<Message>().expect("the Mac kept the connection");
+            if message == Message::Pong { break }
+            seen.push(message);
+            assert!(seen.len() < 50, "no answer to the ping: {seen:?}");
+        }
+        // And My devices says this phone is newer than this Mac.
+        let device = wait("the device in the list", || devices::list(&mac, now()).into_iter().find(|d| d.here));
+        assert_eq!(device.state.protocol, PROTOCOL + 1);
+        assert!(crate::wire::mac_note(device.state.protocol).contains("update Droid Ears"));
+        drop(channel);
         receiver.stop();
         for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
     }

@@ -60,6 +60,9 @@ final class PretendViewCamera: ViewCamera {
 ///   token HEX                       as if Apple had given this app HEX as its notification address
 ///   front on|off                    as if the app came to the front, or went to the back
 ///   tapped SESSION ASK              as if a notification about them had been tapped ("-": none)
+///   attention                       the Attention button of the home screen
+///   attention-tap ID                tap the row of that session, or "ask:ID" for a question of none listed
+///   attention-close                 the Done button of the Attention screen
 ///   quit
 /// EYES_PAIR="HOST:PORT CODE" pairs first when it is not paired yet.
 enum Headless {
@@ -85,13 +88,23 @@ enum Headless {
             tell("pair", model.pairNote.isEmpty ? (model.mac.map { "PAIRED \($0)" } ?? "") : "PAIR_FAILED \(model.pairNote)")
             tell("there", model.mac == nil ? "" : (model.there ? "THERE \(model.mac ?? "")" : "AWAY \(model.note)"))
             tell("pending", model.mac == nil ? "" : "PENDING \(model.asks.count)\(model.asks.isEmpty ? "" : " " + model.asks.map(\.id).joined(separator: ","))")
-            // What the home screen says of each session, in its order.
-            tell("states", model.sessions.isEmpty ? "" : "STATES " + byNeed(model.sessions).map { "\($0.id):\($0.state.rawValue)" }.joined(separator: " "))
+            // What the home screen says of each session, in its order: the Attention screen's.
+            let rows = model.rows(Date()).filter { !$0.session.isEmpty }
+            tell("states", model.sessions.isEmpty ? "" : "STATES " + rows.map { "\($0.session):\($0.state.word)" }.joined(separator: " "))
             // And the words under each title there, with the subagents that run.
-            tell("doing", model.sessions.isEmpty ? "" : "DOING " + byNeed(model.sessions).map { "\($0.id): \($0.doing)" }.joined(separator: " ; "))
+            tell("doing", model.sessions.isEmpty ? "" : "DOING " + rows.map { "\($0.session): \($0.words)" }.joined(separator: " ; "))
+            // The Attention screen's three groups, each row by its session (or "ask:ID").
+            let all = model.rows(Date())
+            func group(_ state: AttentionState) -> String {
+                let keys = all.filter { $0.state == state }.map { $0.session.isEmpty ? "ask:\($0.ask)" : $0.session }
+                return "\(state.word):" + (keys.isEmpty ? "-" : keys.joined(separator: ","))
+            }
+            tell("attention", model.mac == nil ? "" : "ATTENTION " + [AttentionState.needsYou, .working, .done].map(group).joined(separator: " "))
+            tell("attentionopen", model.attentionOpen ? "ATTENTION_OPEN\(model.attentionAsk.map { " card \($0)" } ?? "")" : (said["attentionopen"] == nil ? "" : "ATTENTION_CLOSED"))
+            tell("version", model.macBanner.isEmpty ? "" : "VERSION_BANNER \(model.macBanner)")
             tell("talkto", model.there ? "TALK_TO \(model.talkTarget?.id ?? "new")" : "")
             // The home session, first on the home screen, under its name.
-            tell("home", model.sessions.first { $0.home }.map { "HOME \($0.id) \($0.title) first:\(byNeed(model.sessions).first?.id == $0.id)" } ?? "")
+            tell("home", model.sessions.first { $0.home }.map { home in "HOME \(home.id) \(home.title) first:\(rows.first { $0.state == home.state }?.session == home.id)" } ?? "")
             tell("first", model.firstMessage.isEmpty ? "" : "FIRST_MESSAGE \(model.firstMessage)")
             tell("ask", model.current.map { ask in
                 ask.kind == .permission ? "ASK \(ask.id) permission \(ask.tool): \(ask.detail)"
@@ -192,7 +205,7 @@ enum Headless {
                     case "tell":
                         guard words.count >= 3 else { return }
                         // No list to pick from in the checks: the session is named.
-                        model.sessions.append(DeviceSession(id: words[1], title: words[1], line: "", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0, home: false))
+                        model.sessions.append(DeviceSession(id: words[1], title: words[1], line: "", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0, home: false, asks: []))
                         model.picked = words[1]; model.writing = words.dropFirst(2).joined(separator: " ")
                         model.onTell()
                     case "folders":
@@ -215,6 +228,13 @@ enum Headless {
                         guard words.count == 3 else { return }
                         let field = { (word: String) in word == "-" ? "" : word }
                         eyes.openFromNotification(session: field(words[1]), ask: field(words[2])); print("TAPPED")
+                    case "attention": model.attentionOpen = true
+                    case "attention-close": model.attentionOpen = false
+                    case "attention-tap":
+                        guard words.count == 2 else { return }
+                        let row = model.rows(Date()).first { words[1].hasPrefix("ask:") ? "ask:\($0.ask)" == words[1] && $0.session.isEmpty : $0.session == words[1] }
+                        guard let row else { print("NO_ROW \(words[1])"); return }
+                        model.openRow(row); print("TAPPED_ROW \(words[1])")
                     case "touch": if model.following { model.onStopFollowing(); print("TOUCHED") }
                     case "quit": eyes.stop(); exit(0)
                     default: break

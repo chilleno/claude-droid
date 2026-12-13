@@ -100,6 +100,49 @@ pub enum Message {
     /// Sent at every connection and whenever it changes; an empty token: it wants none. The
     /// Mac uses it to tell the phone what Claude did while the app is not in front.
     PushToken { token: String, #[serde(default)] sandbox: bool },
+    /// To the device, first on every connection, when the device said it knows this message
+    /// (its `DeviceState::protocol` is 1 or more): what the Mac speaks. A device that gets
+    /// anything else first talks to a Mac older than this message.
+    Hello { protocol: u32, #[serde(default)] app: String },
+}
+
+/// What this side speaks. Raised whenever a message or a field is added whose absence makes
+/// the other side miss something (a question, a session's state), so that a phone and a Mac
+/// of different ages can say which one is to be updated instead of silently missing it.
+/// 0: a side from before this number was exchanged.
+pub const PROTOCOL: u32 = 1;
+
+/// The version of the core this side was built from: shown beside a mismatch.
+pub const APP: &str = env!("CARGO_PKG_VERSION");
+
+/// How a phone and the Mac it talks to stand to each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mismatch { Same, PhoneOlder, MacOlder }
+
+pub fn mismatch(phone: u32, mac: u32) -> Mismatch {
+    match phone.cmp(&mac) {
+        std::cmp::Ordering::Less => Mismatch::PhoneOlder,
+        std::cmp::Ordering::Greater => Mismatch::MacOlder,
+        std::cmp::Ordering::Equal => Mismatch::Same,
+    }
+}
+
+/// The phone's banner for a Mac that speaks `mac`; empty when they speak alike.
+pub fn phone_banner(mac: u32) -> String {
+    match mismatch(PROTOCOL, mac) {
+        Mismatch::Same => String::new(),
+        Mismatch::PhoneOlder => "Droid Eyes is older than Droid Ears on the Mac — update it. Until then some questions and session states may not show here.".into(),
+        Mismatch::MacOlder => "Droid Ears on the Mac is older than Droid Eyes — update Droid Ears. Until then some questions and session states may not show here.".into(),
+    }
+}
+
+/// What My devices on the Mac says of a phone that speaks `phone`; empty when alike.
+pub fn mac_note(phone: u32) -> String {
+    match mismatch(phone, PROTOCOL) {
+        Mismatch::Same => String::new(),
+        Mismatch::PhoneOlder => "Droid Eyes on this phone is older than Droid Ears — update it. Until then it may miss questions and session states.".into(),
+        Mismatch::MacOlder => "Droid Eyes on this phone is newer than Droid Ears — update Droid Ears. Until then it may miss questions and session states.".into(),
+    }
 }
 
 impl Message {
@@ -141,6 +184,10 @@ pub struct SessionBrief {
     /// too unless another was picked. Its title is the name the user gave it.
     #[serde(default)]
     pub home: bool,
+    /// The ids of its questions and permissions that wait, oldest first: the phone shows and
+    /// answers them from its Attention screen. An older Mac sends none (only `waiting`).
+    #[serde(default)]
+    pub asks: Vec<String>,
 }
 
 /// What a device says of itself.
@@ -167,6 +214,12 @@ pub struct DeviceState {
     /// It is finding a person to follow right now.
     #[serde(default)]
     pub following: bool,
+    /// What the device's app speaks (`PROTOCOL`), and the version of the core it was built
+    /// from. 0 and empty: an app from before they were told.
+    #[serde(default)]
+    pub protocol: u32,
+    #[serde(default)]
+    pub app: String,
 }
 
 /// The largest piece of a photo or of sound in one message: as hex it is twice that, well
@@ -178,13 +231,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_phone_and_a_mac_of_different_ages_say_which_one_to_update() {
+        assert_eq!(mismatch(PROTOCOL, PROTOCOL), Mismatch::Same);
+        assert_eq!(phone_banner(PROTOCOL), "");
+        assert_eq!(mac_note(PROTOCOL), "");
+        // An app from before the number was told: 0.
+        assert_eq!(mismatch(0, PROTOCOL), Mismatch::PhoneOlder);
+        assert!(mac_note(0).starts_with("Droid Eyes on this phone is older than Droid Ears — update it"));
+        assert!(phone_banner(0).starts_with("Droid Ears on the Mac is older than Droid Eyes"));
+        assert_eq!(mismatch(PROTOCOL + 1, PROTOCOL), Mismatch::MacOlder);
+        assert!(phone_banner(PROTOCOL + 1).starts_with("Droid Eyes is older than Droid Ears on the Mac — update it"));
+        assert!(mac_note(PROTOCOL + 1).contains("newer than Droid Ears — update Droid Ears"));
+    }
+
+    #[test]
     fn messages_read_back_as_they_were() {
         let all = vec![
             Message::Reply { id: "1-2".into(), reply: Reply::Allow },
             Message::Cancel { id: "1-2".into() },
             Message::Ping, Message::Pong,
             Message::Refused { reason: "switched off".into() },
-            Message::Device { state: DeviceState { model: "iPhone".into(), battery: 0.8, charging: true, front: true, camera: true, microphone: false, messages: true, following: false } },
+            Message::Device { state: DeviceState { model: "iPhone".into(), battery: 0.8, charging: true, front: true, camera: true, microphone: false, messages: true, following: false, protocol: PROTOCOL, app: APP.into() } },
             Message::Show { id: "a".into(), title: "Done".into(), text: "The tests pass.".into(), seconds: 20 },
             Message::Speak { id: "b".into(), text: "The tests pass.".into() },
             Message::Look { id: "c".into(), camera: "wide".into() },
@@ -201,7 +268,7 @@ mod tests {
             Message::Unwatch,
             Message::Dictate { id: "d".into() },
             Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
-            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true }] },
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }] },
             Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into() },
             Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new(), waits: true },
             Message::Choose { session: "s1".into() },
@@ -212,6 +279,7 @@ mod tests {
             Message::Start { id: "n".into(), folder: "/Users/me/shop".into(), text: "run the tests".into() },
             Message::Started { id: "n".into(), session: "s2".into(), title: "shop".into(), problem: String::new() },
             Message::PushToken { token: "ab".repeat(32), sandbox: true },
+            Message::Hello { protocol: PROTOCOL, app: APP.into() },
         ];
         for message in all { assert_eq!(Message::from_bytes(&message.to_bytes()).unwrap(), message) }
         assert!(Message::from_bytes(b"{\"kind\":\"format_disk\"}").is_err());
@@ -222,6 +290,11 @@ mod tests {
         assert_eq!(Message::from_bytes(b"{\"kind\":\"names\",\"names\":[\"claudito\"]}").unwrap(), Message::Names { names: vec!["claudito".into()], pause: 0.0 });
         // What computers say to each other is not a phone's message.
         assert!(Message::from_bytes(b"{\"kind\":\"watching\",\"on\":true}").is_err());
+        // A phone from before versions were told says none: it speaks 0.
+        let old: Message = Message::from_bytes(b"{\"kind\":\"device\",\"state\":{\"model\":\"iPhone\"}}").unwrap();
+        assert!(matches!(old, Message::Device { state } if state.protocol == 0 && state.app.is_empty()));
+        // A field a newer side adds one day is let pass, not refused.
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"cancel\",\"id\":\"q\",\"later\":1}").unwrap(), Message::Cancel { id: "q".into() });
         // The largest piece, as hex with everything around it, fits a frame with room to spare.
         let piece = Message::PhotoPart { id: "x".repeat(64), index: u32::MAX, last: false, data: "f".repeat(PIECE * 2) };
         assert!(piece.to_bytes().len() < pair_net::frame::MAX_FRAME - 1024);

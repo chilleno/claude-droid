@@ -308,6 +308,36 @@ RustBuffer uniffi_relay_kit_fn_func_asks_pending(RustBuffer dir, RustCallStatus 
 RustBuffer uniffi_relay_kit_fn_func_asks_sweep(RustBuffer dir, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_HEADING
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_HEADING
+RustBuffer uniffi_relay_kit_fn_func_attention_heading(RustBuffer state, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_NEEDS_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_NEEDS_COUNT
+uint32_t uniffi_relay_kit_fn_func_attention_needs_count(RustBuffer rows, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_ROWS
+RustBuffer uniffi_relay_kit_fn_func_attention_rows(RustBuffer sessions, RustBuffer asks, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_STATE
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_STATE
+RustBuffer uniffi_relay_kit_fn_func_attention_state(RustBuffer status, int8_t waiting, uint32_t agents, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_WHAT
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_WHAT
+RustBuffer uniffi_relay_kit_fn_func_attention_what(RustBuffer ask, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_WORDS
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_ATTENTION_WORDS
+RustBuffer uniffi_relay_kit_fn_func_attention_words(RustBuffer state, uint32_t agents, double since, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_MAC_EVENTS_AFTER
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_MAC_EVENTS_AFTER
 RustBuffer uniffi_relay_kit_fn_func_mac_events_after(RustBuffer setting, RustBuffer event, int8_t on, RustCallStatus *_Nonnull out_status
@@ -688,6 +718,42 @@ uint16_t uniffi_relay_kit_checksum_func_asks_pending(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ASKS_SWEEP
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ASKS_SWEEP
 uint16_t uniffi_relay_kit_checksum_func_asks_sweep(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_HEADING
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_HEADING
+uint16_t uniffi_relay_kit_checksum_func_attention_heading(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_NEEDS_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_NEEDS_COUNT
+uint16_t uniffi_relay_kit_checksum_func_attention_needs_count(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_ROWS
+uint16_t uniffi_relay_kit_checksum_func_attention_rows(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_STATE
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_STATE
+uint16_t uniffi_relay_kit_checksum_func_attention_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_WHAT
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_WHAT
+uint16_t uniffi_relay_kit_checksum_func_attention_what(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_WORDS
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_WORDS
+uint16_t uniffi_relay_kit_checksum_func_attention_words(void
     
 );
 #endif

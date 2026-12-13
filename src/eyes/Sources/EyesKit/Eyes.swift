@@ -72,7 +72,7 @@ public final class Eyes: NSObject {
         model.mac = link.mac()
         model.fingerprint = link.fingerprint()
         model.onPair = { [unowned self] in pair() }
-        model.onUnpair = { [unowned self] in _ = link.unpair(); model.mac = nil; model.there = false; model.asks = []; model.shown = nil }
+        model.onUnpair = { [unowned self] in _ = link.unpair(); model.mac = nil; model.there = false; model.asks = []; model.shown = nil; model.attentionOpen = false; model.macBanner = "" }
         model.onSwitches = { [unowned self] in keepSwitches() }
         model.onAnswer = { [unowned self] ask, reply in
             link.reply(id: ask.id, reply: reply)
@@ -80,6 +80,8 @@ public final class Eyes: NSObject {
             // the notch and the lists.
             model.asks.removeAll { $0.id == ask.id }
             if model.opened == ask.id { model.opened = nil }
+            // Answered on the Attention screen: back to its groups, where the others wait.
+            if model.attentionAsk == ask.id { model.attentionAsk = nil; model.asksAside = true }
         }
         // OK on what is shown also ends its being read aloud.
         model.onDismissShown = { [unowned self] in model.shown = nil; shownUntil = nil; voice.hush() }
@@ -95,7 +97,7 @@ public final class Eyes: NSObject {
             if on { onWantsNotifications() }
             if !on {
                 if model.talking { endTalk(wanted: false) }
-                model.asks = []; model.shown = nil; model.sessions = []; model.sessionsOpen = false; model.words = ""; voice.hush()
+                model.asks = []; model.shown = nil; model.sessions = []; model.sessionsOpen = false; model.attentionOpen = false; model.words = ""; voice.hush()
             }
             applyListening()
             tick()
@@ -268,6 +270,8 @@ public final class Eyes: NSObject {
         switch event {
         case .connected(let mac):
             model.mac = mac; model.there = true; model.note = ""
+            // The Mac says what it speaks next (or, an older one, nothing): told afresh.
+            model.macBanner = ""
             // The Mac sends every question that waits as the connection begins: what was
             // shown before is not kept (it may have been answered elsewhere meanwhile).
             model.asks = []; model.opened = nil
@@ -302,6 +306,7 @@ public final class Eyes: NSObject {
             // Answered somewhere (the notch, another phone, Pending, the terminal): gone here too.
             model.asks.removeAll { $0.id == id }
             if model.opened == id { model.opened = nil }
+            if model.attentionAsk == id { model.attentionAsk = nil; model.asksAside = true }
             if model.asks.isEmpty { model.asksAside = false }
         case .show(let id, let title, let text, let seconds):
             guard takesMessages else { link.done(id: id, problem: model.attending ? "Messages are switched off on the device." : "That device is not listening right now: someone has to press “Listen here” on it."); return }
@@ -373,6 +378,9 @@ public final class Eyes: NSObject {
                 model.firstMessage = ""; model.newFolder = nil; model.newOpen = false
                 if !session.isEmpty { model.awaitedSession = session }
             } else { model.startNote = problem }
+        case .mac(_, _, let banner):
+            // An older or newer Mac: said on the screen until the next connection.
+            model.macBanner = banner
         case .names(let names, let pause):
             model.names = names
             setNames(names)

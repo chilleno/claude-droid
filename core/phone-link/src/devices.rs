@@ -520,6 +520,7 @@ pub fn briefs(sessions: &[relay_core::sessions::Session], asks: &[asks::Ask], ch
             since: s.updated,
             agents: s.agents,
             home: is_home(s),
+            asks: asks.iter().filter(|a| asks::belongs_to(a, &s.id, pid)).map(|a| a.id.clone()).collect(),
         }
     }).collect()
 }
@@ -683,6 +684,9 @@ pub fn serve(mut channel: Channel<TcpStream>, home: &Path, peer: &Peer, name: &s
         for p in peers.list.iter_mut().filter(|p| p.key == key) { p.device = true; p.name = name.to_string(); }
         peers.save()?;
     }
+    // What this Mac speaks, first, to a device that knows the message; one that does not
+    // is told nothing new (it would not read it), and My devices says it is older.
+    if first.protocol >= 1 { channel.send(&Message::Hello { protocol: crate::wire::PROTOCOL, app: crate::wire::APP.to_string() })?; }
     let mut state = first;
     keep(home, &key, &state, now());
     let outcome = hold(&mut channel, home, &key, &mut state, stop);
@@ -1444,8 +1448,14 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
             Err(e) => return Err(e),
         }
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-        let message: Message = channel.recv()?;
+        let bytes = channel.recv_bytes()?;
         pinged = None;
+        // What this Mac cannot read (a message or a field of a newer phone) is let pass: the
+        // connection, and every question and session state it carries, stays.
+        let Ok(message) = Message::from_bytes(&bytes) else {
+            eprintln!("DEVICE: a message from {key:.8} could not be read and was let pass ({} bytes)", bytes.len());
+            continue
+        };
         match message {
             Message::Device { state: new } => {
                 // Following switched off on the phone itself (a touch, "stop", its camera
@@ -1701,11 +1711,14 @@ mod tests {
         assert!(!of("idle-2").waiting && of("idle-2").status == "idle" && of("idle-2").since == 40.0);
         assert!(of("asks-3").waiting && of("typed-4").waiting && of("far-5").waiting);
         assert_eq!(of("far-5").line, "Mac mini · far-5", "another computer's says which");
+        // Which of them each one waits on, for the phone's Attention screen to answer there.
+        assert_eq!((of("asks-3").asks, of("typed-4").asks, of("far-5").asks, of("idle-2").asks),
+                   (vec!["a-1".to_string()], vec!["typed-40-9".to_string()], vec!["r-1".to_string()], vec![]));
         // Its subagents that run are counted for the phone; a phone's older Mac sends none.
         let with_agents = vec![Session { agents: 2, ..session("agents-6", 60, "busy", 70.0, "") }];
         assert_eq!(briefs(&with_agents, &[], None, None)[0].agents, 2);
         let old: crate::wire::SessionBrief = serde_json::from_str(r#"{"id":"s","title":"t"}"#).unwrap();
-        assert_eq!((old.agents, old.home), (0, false));
+        assert_eq!((old.agents, old.home, old.asks.len()), (0, false, 0));
         // The home session comes first, under its name and marked; only this Mac's can be it.
         let told = briefs(&sessions, &[], None, Some(("idle-2", "Jarvis")));
         assert_eq!(told.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["idle-2", "far-5", "busy-1", "asks-3", "typed-4"]);

@@ -47,6 +47,7 @@ public struct EyesView: View {
                 Text(model.there ? (model.mac ?? "") : "Looking for \(model.mac ?? "the Mac")…").font(.headline)
                 if model.following { Text("Following").font(.headline).padding(.horizontal, 10).padding(.vertical, 3).background(Look.accent, in: Capsule()) }
                 Spacer()
+                if model.attending, !model.following { AttentionButton(model: model) }
                 Button { model.settingsOpen = true } label: { Image(systemName: "gearshape").font(.title3) }
                     .buttonStyle(.plain).foregroundStyle(Look.quiet).accessibilityLabel(Text("Settings"))
             }
@@ -54,9 +55,11 @@ public struct EyesView: View {
             if !model.there, !model.note.isEmpty {
                 Text(model.note).font(.callout).foregroundStyle(Look.quiet).padding(.horizontal, 20).frame(maxWidth: .infinity, alignment: .leading)
             }
+            if !model.macBanner.isEmpty { VersionBanner(text: model.macBanner).padding(.horizontal, 20).padding(.bottom, 4) }
             Spacer(minLength: 0)
             Group {
-                if let ask = model.current { AskCard(model: model, ask: ask, more: model.asks.count - 1, answer: model.onAnswer, draft: model.draft).id(ask.id) }
+                if model.attentionOpen { AttentionPage(model: model) }
+                else if let ask = model.current { AskCard(model: model, ask: ask, more: model.asks.count - 1, answer: model.onAnswer, draft: model.draft).id(ask.id) }
                 else if model.talking || model.understanding { TalkCard(model: model) }
                 else if model.listening || !model.words.isEmpty { heard }
                 else if let shown = model.shown { ShownCard(shown: shown, dismiss: model.onDismissShown) }
@@ -64,7 +67,7 @@ public struct EyesView: View {
             }
             .padding(20)
             Spacer(minLength: 0)
-            if !model.following, model.current == nil { bottom }
+            if !model.following, model.current == nil, !model.attentionOpen { bottom }
         }
     }
 
@@ -156,61 +159,150 @@ struct PendingList: View {
     }
 }
 
-/// What each session is doing: those that need the user stand out (a question waits, or
-/// its turn ended), working ones are quiet. A tap opens its conversation.
+/// What each session is doing, in the three states of the Attention screen and its words:
+/// those that need the user stand out, working ones are quiet. A tap opens what waits there,
+/// or its conversation.
 struct SessionStates: View {
     let model: EyesModel
     let now: Date
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Sessions").font(.headline)
-            ForEach(byNeed(model.sessions), id: \.id) { session in
-                Button { model.picked = session.id; model.toldNote = ""; model.sessionsOpen = true } label: { row(session) }
-                    .buttonStyle(.plain)
+            // The questions no listed session owns are in the Pending list above.
+            ForEach(model.rows(now).filter { !$0.session.isEmpty }, id: \.key) { row in
+                AttentionRowView(model: model, row: row)
             }
         }
     }
+}
 
-    @ViewBuilder private func row(_ session: DeviceSession) -> some View {
-        let state = session.state
-        let needs = state == .waiting || state == .finished
-        let colour = state == .waiting ? Look.accent : Look.good
-        HStack(spacing: 12) {
-            sign(state).frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                // The home session: with a house, under the name it was given on the Mac.
-                Label { Text(session.title) } icon: { if session.home { Image(systemName: "house.fill") } }
-                    .labelStyle(.titleAndIcon).font(needs ? .headline : .subheadline).lineLimit(1)
-                    .foregroundStyle(needs ? Color.white : Look.quiet)
-                Text(words(session, state)).font(.subheadline).lineLimit(1)
-                    .foregroundStyle(needs ? colour : Look.quiet)
+/// The way to the Attention screen, with how many need the user.
+struct AttentionButton: View {
+    let model: EyesModel
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { moment in
+            let count = model.needsCount(model.pretendTime ?? moment.date)
+            Button { model.attentionOpen = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: count > 0 ? "hand.raised.fill" : "list.bullet")
+                    Text("Attention")
+                    if count > 0 {
+                        Text("\(count)").font(.subheadline.weight(.bold)).foregroundStyle(.black)
+                            .padding(.horizontal, 7).padding(.vertical, 1).background(Color.white, in: Capsule())
+                    }
+                }
+                .font(.subheadline.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6)
+                .background(count > 0 ? Look.accent : Look.card, in: Capsule())
             }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right").foregroundStyle(Look.quiet).font(.footnote)
+            .buttonStyle(.plain).padding(.trailing, 8)
+            .accessibilityLabel(Text(count > 0 ? "Attention, \(count) need you" : "Attention"))
         }
-        .padding(.horizontal, 14).padding(.vertical, needs ? 12 : 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(needs ? colour.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(needs ? colour.opacity(0.55) : Look.card))
+    }
+}
+
+/// The Mac and this app speak different versions: which one to update.
+struct VersionBanner: View {
+    let text: String
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill").font(.callout.weight(.semibold))
+            .foregroundStyle(.black).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(red: 0.98, green: 0.78, blue: 0.30), in: RoundedRectangle(cornerRadius: 12))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One session (or a question of none listed) in its state. Needs you stands out, with
+/// what waits; a tap opens that, or the conversation.
+struct AttentionRowView: View {
+    let model: EyesModel
+    let row: AttentionRow
+    var body: some View {
+        let needs = row.state == .needsYou
+        let colour = needs ? Look.accent : row.state == .done ? Look.good : Look.quiet
+        Button { model.openRow(row) } label: {
+            HStack(spacing: 12) {
+                sign.frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    // The home session: with a house, under the name it was given on the Mac.
+                    Label { Text(row.title) } icon: { if row.home { Image(systemName: "house.fill") } }
+                        .labelStyle(.titleAndIcon).font(row.state == .working ? .subheadline : .headline).lineLimit(1)
+                        .foregroundStyle(row.state == .working ? Look.quiet : Color.white)
+                    if needs, !row.what.isEmpty {
+                        Text(row.what).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
+                    }
+                    Text(row.words).font(.subheadline).lineLimit(1).foregroundStyle(colour)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").foregroundStyle(Look.quiet).font(.footnote)
+            }
+            .padding(.horizontal, 14).padding(.vertical, needs ? 12 : 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(needs ? Look.accent.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(needs ? Look.accent.opacity(0.6) : Look.card))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private func sign(_ state: SessionState) -> some View {
-        switch state {
-        case .waiting: Image(systemName: "hand.raised.fill").font(.title3).foregroundStyle(Look.accent)
-        case .finished: Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Look.good)
+    @ViewBuilder private var sign: some View {
+        switch row.state {
+        case .needsYou: Image(systemName: "hand.raised.fill").font(.title3).foregroundStyle(Look.accent)
+        case .done: Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Look.good)
         case .working: Image(systemName: "ellipsis").font(.body).foregroundStyle(Look.quiet)
             // Still in a picture: a moving sign is drawn differently each time.
             .symbolEffect(.variableColor.iterative, isActive: model.pretendTime == nil)
-        case .other: Image(systemName: "circle").font(.footnote).foregroundStyle(Look.quiet)
         }
     }
+}
 
-    private func words(_ session: DeviceSession, _ state: SessionState) -> String {
-        switch state {
-        case .finished: return [session.doing, session.ago(now)].filter { !$0.isEmpty }.joined(separator: " · ")
-        default: return session.doing
+/// The Attention screen: every session of the Mac and of the computers paired with it, in
+/// three groups — needs you, working, done — and what waits answered right there.
+struct AttentionPage: View {
+    let model: EyesModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                if model.attentionAsk != nil, model.current?.id == model.attentionAsk {
+                    Button { model.attentionAsk = nil; model.asksAside = true; model.opened = nil } label: { Label("Attention", systemImage: "chevron.left") }
+                        .buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline)
+                } else { Text("Attention").font(.title2.weight(.bold)) }
+                Spacer()
+                Button("Done") { model.attentionOpen = false }.buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline)
+            }
+            if let ask = model.current, ask.id == model.attentionAsk {
+                AskCard(model: model, ask: ask, more: 0, answer: model.onAnswer, draft: model.draft).id(ask.id)
+            } else {
+                TimelineView(.periodic(from: .now, by: 30)) { moment in
+                    let now = model.pretendTime ?? moment.date
+                    let rows = model.rows(now)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if rows.isEmpty {
+                                Text(model.there ? "No Claude session runs on \(model.mac ?? "the Mac") or the computers paired with it." : "Not connected to \(model.mac ?? "the Mac").")
+                                    .foregroundStyle(Look.quiet).padding(.top, 30).frame(maxWidth: .infinity)
+                            }
+                            ForEach([AttentionState.needsYou, .working, .done], id: \.self) { state in
+                                let group = rows.filter { $0.state == state }
+                                if !group.isEmpty {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        HStack(spacing: 8) {
+                                            Text(attentionHeading(state: state)).font(.headline).foregroundStyle(state == .needsYou ? Look.accent : .white)
+                                            Text("\(group.count)").font(.subheadline.weight(.bold)).foregroundStyle(state == .needsYou ? .black : Look.quiet)
+                                                .padding(.horizontal, 8).padding(.vertical, 1)
+                                                .background(state == .needsYou ? Look.accent : Look.card, in: Capsule())
+                                        }
+                                        ForEach(group, id: \.key) { row in AttentionRowView(model: model, row: row) }
+                                    }
+                                }
+                            }
+                        }
+                        .frame(maxWidth: 640)
+                    }
+                }
+            }
         }
+        .frame(maxWidth: 640, maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -613,7 +705,10 @@ public struct SessionsSheet: View {
         .frame(minWidth: 380, minHeight: 520)
     }
 
-    private func colour(_ session: DeviceSession) -> Color { session.status == "idle" ? Look.good : Look.accent }
+    private func colour(_ session: DeviceSession) -> Color {
+        switch session.state { case .needsYou: Look.accent; case .working: Look.quiet; case .done: Look.good }
+    }
+    private var now: Date { model.pretendTime ?? Date() }
 
     private var list: some View {
         ScrollView {
@@ -632,7 +727,7 @@ public struct SessionsSheet: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Label { Text(session.title) } icon: { if session.home { Image(systemName: "house.fill") } }
                                     .labelStyle(.titleAndIcon).font(.title3.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                                Text(session.statusLine).font(.subheadline).foregroundStyle(Look.quiet).lineLimit(1)
+                                Text(session.statusLine(now)).font(.subheadline).foregroundStyle(Look.quiet).lineLimit(1)
                             }
                             Spacer(minLength: 4)
                             if session.chosen { Image(systemName: "mic.fill").foregroundStyle(Look.accent).accessibilityLabel(Text("what is said aloud goes here")) }
@@ -695,7 +790,7 @@ public struct SessionsSheet: View {
             Circle().fill(colour(session)).frame(width: 12, height: 12)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.title).font(.title3.weight(.bold)).lineLimit(1)
-                Text(session.statusLine).font(.footnote).foregroundStyle(Look.quiet).lineLimit(1)
+                Text(session.statusLine(now)).font(.footnote).foregroundStyle(Look.quiet).lineLimit(1)
             }
             Spacer(minLength: 4)
             Button { model.onChoose(session.chosen ? "" : session.id) } label: { Image(systemName: session.chosen ? "mic.fill" : "mic").font(.title3) }

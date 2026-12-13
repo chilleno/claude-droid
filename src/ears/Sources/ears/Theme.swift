@@ -48,6 +48,10 @@ enum Theme {
     static let onAccent = Color.black
     static let connected = Color.green
     static let danger = Color.red
+    /// The three states of a Claude session, as the Attention and Sessions windows show them.
+    static let needsYou = Color.orange
+    static let working = Color.secondary
+    static let done = Color.green
     /// The dark panel Droid Controls is drawn on.
     static let panel = Color(red: 0.09, green: 0.10, blue: 0.12)
     static let panelNS = NSColor(red: 0.09, green: 0.10, blue: 0.12, alpha: 1)
