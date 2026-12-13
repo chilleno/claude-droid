@@ -107,6 +107,8 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
     if droid.is_none() { switches.droid = false }
     match argument(0) {
         // claude-relay / droid-server hook EVENT   (Claude Code's JSON on standard input, when there is one)
+        // claude-relay hook guide   (SessionStart, not async): what every session is told
+        "hook" if argument(1) == "guide" => println!("{}", guide()),
         "hook" => {
             let name = argument(1);
             let mut text = String::new();
@@ -154,6 +156,19 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
         _ => return false,
     }
     true
+}
+
+/// What every session is told when it starts (and again after a compaction): questions
+/// reach the user at the notch and on their phones only through the AskUserQuestion tool. A
+/// question written as text does not, and the session then waits for an answer nobody saw.
+pub const GUIDE: &str = "The user often answers Claude Code away from this window: at their Mac's notch or on a phone (Droid Ears). \
+Only questions asked with the AskUserQuestion tool reach them there; a question written as plain text, or left in a summary, is not seen \
+and the session waits for nothing. So whenever you need the user to decide, approve or choose something before you can go on \
+(including a go-ahead to commit, push, delete or run something), ask it with AskUserQuestion, with the choices as options, \
+and keep any question in your text to ones that need no answer.";
+
+pub fn guide() -> String {
+    serde_json::json!({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": GUIDE}}).to_string()
 }
 
 /// After a hook: an ask shown in the terminal too (relayed or typed) that the terminal
