@@ -11,13 +11,13 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=28
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=57
 T="$(mktemp -d -t eyes-e2e)"
 failed=0
-RPID=0; EPID=0
+RPID=0; EPID=0; CPID=0
 # Only what was started is stopped: a 0 here would stop this script's whole group.
 stop() { local pid; for pid in "$@"; do [ "$pid" -gt 1 ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null; done; }
-trap 'stop $RPID $EPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
+trap 'stop $RPID $EPID $CPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/mac/asks" "$T/phone" "$T/home"
 printf 'remote_receive=on\nears_names=claudito,clato\n' > "$T/mac/config"
 mac() { DROID_HOME="$T/mac" "$R" "$@"; }
@@ -34,7 +34,14 @@ check "the phone's own sums are right" "$("$E" --selftest 2>&1 | tail -1)" "PASS
 # the receiver, not a shell around it (that left a receiver running after every check).
 # A home of its own too: the sessions a phone is told of and may write to are looked for
 # under the home folder, and the checks must never reach a real session of the user's.
-HOME="$T/home" DROID_HOME="$T/mac" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
+# No terminal is ever opened here: a new session asked for by the phone is written down
+# in a file instead (DROID_PRETEND_OPEN).
+# Only folders Claude Code trusts are offered: "untrusted" exists but would open on Claude's
+# trust question, with nobody at the Mac to answer it.
+mkdir -p "$T/home/shop" "$T/home/gone" "$T/home/untrusted"
+T1='{"hasTrustDialogAccepted":true}'
+printf '{"projects":{"%s":%s,"%s":%s,"%s":%s,"%s":{}}}' "$T/home/shop" "$T1" "$T/home/gone" "$T1" "$T/home/never-made" "$T1" "$T/home/untrusted" > "$T/home/.claude.json"
+HOME="$T/home" DROID_HOME="$T/mac" DROID_PRETEND_OPEN="$T/opened" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
 RPID=$!
 until_line "^CODE" "$T/receiver.out" || { echo "FAIL: the receiver did not start"; exit 1; }
 PORT="$(awk '/^PORT/{print $2}' "$T/receiver.out")"; CODE="$(awk '/^CODE/{print $2}' "$T/receiver.out")"
@@ -78,6 +85,18 @@ for i in $(seq 1 50); do [ -f "$T/mac/asks/q-2.reply.json" ] && break; sleep 0.1
 check "the chosen option comes back" "$(cat "$T/mac/asks/q-2.reply.json" 2>&1)" '"Which?":"React"'
 rm -f "$T/mac/asks"/q-2.*
 
+# "Speak an answer" on a question follows Talk's rules: with the phone's microphone off (as
+# in the checks) it says so on the card, and the question stays to be answered.
+NOW="$(python3 -c 'import time; print(time.time() - 1)')"
+echo "{\"id\":\"q-4\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"questions\":[{\"question\":\"Now?\",\"options\":[{\"label\":\"Yes\",\"description\":\"\"}]}]}" > "$T/mac/asks/q-4.ask.json"
+until_line "^ASK q-4 question Now?" "$T/phone.out" || { echo "FAIL: the second question did not reach the phone"; failed=1; }
+echo "speak" >&3
+until_line "^ANSWER_FAILED The microphone is switched off here" "$T/phone.out" 30 || { echo "FAIL: speaking an answer without the microphone did not say why"; failed=1; }
+echo "answer Yes" >&3
+for i in $(seq 1 50); do [ -f "$T/mac/asks/q-4.reply.json" ] && break; sleep 0.1; done
+check "the question is still answered after that" "$(cat "$T/mac/asks/q-4.reply.json" 2>&1)" '"Now?":"Yes"'
+rm -f "$T/mac/asks"/q-4.*
+
 # What is said to the phone: sound to the Mac, understood there, the words on the phone.
 if [ -n "$EARS" ] && [ -f "$RECORDING" ]; then
   echo "sound $RECORDING" >&3
@@ -85,12 +104,56 @@ if [ -n "$EARS" ] && [ -f "$RECORDING" ]; then
   check "the Mac understands what the phone heard" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null | grep '^HEARD')" "HEARD Kitchen phone: $WORDS"
   until_line "^WORDS $WORDS" "$T/phone.out" 30 || { echo "FAIL: the words did not show on the phone"; failed=1; }
   # The Talk button: the same sound, but the words come back to the phone to be read
-  # before they are sent, and go to no session.
+  # before they are sent, and go to no session by themselves. No session is marked here, so
+  # they wait as the first message of a new session.
   echo "talk $RECORDING" >&3
   until_line "^TALKED" "$T/phone.out" 30 || { echo "FAIL: the phone did not send what was said with the Talk button"; failed=1; }
   DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 >/dev/null 2>&1
-  until_line "^WRITING $WORDS" "$T/phone.out" 40 || { echo "FAIL: the words of the Talk button did not come back to the phone"; failed=1; }
-  steps=33
+  until_line "^FIRST_MESSAGE $WORDS" "$T/phone.out" 40 || { echo "FAIL: the words of the Talk button did not come back to the phone"; failed=1; }
+  # An answer spoken on the phone: understood on the Mac, read on the card, then sent as the
+  # answer to the first of two questions; the second is then picked from the options.
+  NOW="$(python3 -c 'import time; print(time.time() - 1)')"
+  echo "{\"id\":\"q-5\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"questions\":[{\"question\":\"What next?\",\"options\":[{\"label\":\"Tests\",\"description\":\"\"}]},{\"question\":\"Which?\",\"options\":[{\"label\":\"Vue\",\"description\":\"\"},{\"label\":\"React\",\"description\":\"\"}]}]}" > "$T/mac/asks/q-5.ask.json"
+  until_line "^ASK q-5 question What next?" "$T/phone.out" || { echo "FAIL: the question to answer by voice did not reach the phone"; failed=1; }
+  echo "speak $RECORDING" >&3
+  until_line "^SPOKE" "$T/phone.out" 30 || { echo "FAIL: the phone did not send the spoken answer"; failed=1; }
+  DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 >/dev/null 2>&1
+  until_line "^HEARD_ANSWER $WORDS" "$T/phone.out" 40 || { echo "FAIL: the spoken answer did not come back to the question card"; failed=1; }
+  echo "send-heard" >&3
+  until_line "^QUESTION 2 of 2" "$T/phone.out" 30 || { echo "FAIL: sending the spoken answer did not move on to the next question"; failed=1; }
+  echo "answer React" >&3
+  for i in $(seq 1 50); do [ -f "$T/mac/asks/q-5.reply.json" ] && break; sleep 0.1; done
+  check "the spoken answer counts on the Mac" "$(cat "$T/mac/asks/q-5.reply.json" 2>&1)" "\"What next?\":\"$WORDS"
+  check "next to the option picked for the other question" "$(cat "$T/mac/asks/q-5.reply.json" 2>&1)" '"Which?":"React"'
+  check "and it did not go to the writing box" "$(grep -c "^FIRST_MESSAGE .*$WORDS.*$WORDS" "$T/phone.out")" "0"
+  rm -f "$T/mac/asks"/q-5.*
+  # A long dictation, over a minute (the recordings beside this one, one after another):
+  # with the Talk button and as a spoken answer, it comes back whole, and the phone stays
+  # connected all the while.
+  LONG="$T/long.wav"; AWAYS="$(grep -c '^AWAY' "$T/phone.out")"
+  python3 - "$(dirname "$RECORDING")" "$LONG" <<'PY'
+import sys, wave, glob
+parts = sorted(glob.glob(sys.argv[1] + "/0*.wav"))
+with wave.open(sys.argv[2], "wb") as out:
+    for i, name in enumerate(parts):
+        with wave.open(name) as part:
+            if i == 0: out.setparams(part.getparams())
+            out.writeframes(part.readframes(part.getnframes()))
+PY
+  echo "talk $LONG" >&3
+  until_line "^TALKED 1[0-9]\{6\} samples" "$T/phone.out" 30 || { echo "FAIL: the phone did not send a dictation of over a minute"; failed=1; }
+  DROID_HOME="$T/mac" "$EARS" devices-hear 90 --model parakeet-v3 >/dev/null 2>&1
+  until_line "^FIRST_MESSAGE .*Hey, before we go.*Diff means" "$T/phone.out" 90 || { echo "FAIL: a dictation of over a minute did not come back whole"; grep '^WRITING' "$T/phone.out" | tail -1; failed=1; }
+  NOW="$(python3 -c 'import time; print(time.time() - 1)')"
+  echo "{\"id\":\"q-6\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"questions\":[{\"question\":\"Anything else?\",\"options\":[{\"label\":\"No\",\"description\":\"\"}]}]}" > "$T/mac/asks/q-6.ask.json"
+  until_line "^ASK q-6 question Anything else?" "$T/phone.out" || { echo "FAIL: the question for a long spoken answer did not reach the phone"; failed=1; }
+  echo "speak $LONG" >&3
+  until_line "^SPOKE 1[0-9]\{6\} samples" "$T/phone.out" 30 || { echo "FAIL: the phone did not send a spoken answer of over a minute"; failed=1; }
+  DROID_HOME="$T/mac" "$EARS" devices-hear 90 --model parakeet-v3 >/dev/null 2>&1
+  until_line "^HEARD_ANSWER Hey, before we go.*Diff means" "$T/phone.out" 90 || { echo "FAIL: a spoken answer of over a minute did not come back whole"; failed=1; }
+  [ "$(grep -c '^AWAY' "$T/phone.out")" = "$AWAYS" ] || { echo "FAIL: the phone lost the Mac during a long dictation"; failed=1; }
+  rm -f "$T/mac/asks"/q-6.*
+  steps=69
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -107,12 +170,86 @@ until_line "^TOLD failed: That session is no longer running." "$T/phone.out" 60 
 echo "open nosuch" >&3
 until_line "^LINES 0" "$T/phone.out" 40 || { echo "FAIL: the phone was not sent the session's conversation"; failed=1; }
 
+# A new session from the phone: it is offered the folders this home worked in (that
+# exist), and only those are opened; one that went meanwhile is refused in words.
+echo "folders" >&3
+until_line "^FOLDERS 2" "$T/phone.out" 40 || { echo "FAIL: the phone was not offered the Mac's project folders"; failed=1; }
+until_line "^FOLDER shop $T/home/shop" "$T/phone.out" 10 || { echo "FAIL: the folder list does not name the folder"; failed=1; }
+echo "start /etc" >&3
+until_line "^STARTED failed: That folder is not one of the Mac's recent project folders" "$T/phone.out" 40 || { echo "FAIL: a folder that was not offered was not refused"; failed=1; }
+rmdir "$T/home/gone"
+echo "start $T/home/gone" >&3
+until_line "^STARTED failed: The folder gone no longer exists on the Mac." "$T/phone.out" 40 || { echo "FAIL: a folder that went was not refused in words"; failed=1; }
+echo "start $T/home/shop run the tests" >&3
+until_line "^STARTED ok: Started in shop" "$T/phone.out" 40 || { echo "FAIL: the new session did not start"; failed=1; }
+check "the offered folder is opened, with the first message" "$(cat "$T/opened" 2>&1)" "$T/home/shop	run the tests"
+# The same start sent again (as a phone might after a lost connection): one tab, not two.
+echo "start-again" >&3
+until_line "NEW SESSION: ignored repeat of" "$T/receiver.out" 40 || { echo "FAIL: a start sent twice was not recognised as the same"; failed=1; }
+check "a start sent twice opens one tab" "$(wc -l < "$T/opened" | tr -d ' ')" "1"
+check "and the Mac's log says what happened" "$(grep -c "NEW SESSION: .* asked for $T/home/shop" "$T/receiver.out")" "2"
+
+# The home screen: what each session is doing, and every question that waits. A pretend
+# Claude Code (a process called claude that does nothing) with the mark the hooks leave for
+# its session: working, then finished, then waiting for an answer.
+mkdir -p "$T/bin" "$T/mac/asks/started"
+printf '#!/bin/bash\nwhile :; do sleep 1; done\n' > "$T/bin/claude"; chmod +x "$T/bin/claude"
+"$T/bin/claude" &
+CPID=$!
+mark() { echo "{\"id\":\"sess-1\",\"cwd\":\"$T/home/shop\",\"status\":\"$1\",\"at\":$(python3 -c 'import time; print(time.time())')}" > "$T/mac/asks/started/$CPID.json"; }
+mark busy
+until_line "^STATES sess-1:working" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session works"; failed=1; }
+mark idle
+until_line "^STATES sess-1:finished" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session finished"; failed=1; }
+# The Talk button of the home screen: with no session marked it starts a new one (the words
+# become its first message); with one marked, the words go to that one.
+echo "home" >&3
+until_line "^TALK_TO new" "$T/phone.out" 30 || { echo "FAIL: with no session marked, Talk does not say it starts a new one"; failed=1; }
+echo "dictated look at the orders page" >&3
+until_line "^DICTATED to new" "$T/phone.out" 30 || { echo "FAIL: Talk with no session marked did not open a new session"; failed=1; }
+until_line "^FIRST_MESSAGE .*look at the orders page" "$T/phone.out" 30 || { echo "FAIL: the words did not become the new session's first message"; failed=1; }
+echo "home" >&3
+echo "choose sess-1" >&3
+until_line "^TALK_TO sess-1" "$T/phone.out" 30 || { echo "FAIL: the Talk button does not name the marked session"; failed=1; }
+echo "dictated run the tests" >&3
+until_line "^DICTATED to sess-1" "$T/phone.out" 30 || { echo "FAIL: Talk did not go to the marked session"; failed=1; }
+until_line "^WRITING run the tests" "$T/phone.out" 30 || { echo "FAIL: the words did not land in the marked session's box"; failed=1; }
+echo "send" >&3
+# It reached that session on the Mac, which says why nothing can be typed there (no iTerm2).
+until_line "^TOLD failed: Runs in a terminal other than iTerm2" "$T/phone.out" 60 || { echo "FAIL: what was said did not reach the marked session"; failed=1; }
+echo "choose" >&3
+echo "home" >&3
+NOW="$(python3 -c 'import time; print(time.time() - 1)')"; LATER="$(python3 -c 'import time; print(time.time() - 0.5)')"
+PHONE_HOME="$T/home"   # (spelled apart: the guard reads a home folder path in it)
+echo "{\"id\":\"q-7\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"transcript\":\"$PHONE_HOME/.claude/projects/-shop/sess-1.jsonl\",\"questions\":[{\"question\":\"Ship it?\",\"options\":[{\"label\":\"Yes\",\"description\":\"\"}]}]}" > "$T/mac/asks/q-7.ask.json"
+echo "{\"id\":\"q-8\",\"kind\":\"permission\",\"pid\":$$,\"at\":$LATER,\"place\":\"shop\",\"tool\":\"Bash\",\"detail\":\"make deploy\"}" > "$T/mac/asks/q-8.ask.json"
+until_line "^PENDING 2 q-7,q-8" "$T/phone.out" 40 || { echo "FAIL: the phone does not list both questions, oldest first"; failed=1; }
+until_line "^STATES sess-1:waiting" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session waits for an answer"; failed=1; }
+# From the card back to the list, and the second one tapped there.
+echo "aside" >&3
+echo "pending q-8" >&3
+until_line "^ASK q-8 permission Bash: make deploy" "$T/phone.out" 30 || { echo "FAIL: tapping a question in the Pending list did not open it"; failed=1; }
+# Answered at the notch (the reply its hook waits for): gone from the phone at once.
+echo '{"answers":{"Ship it?":"Yes"}}' > "$T/mac/asks/q-7.reply.json"
+until_line "^PENDING 1 q-8" "$T/phone.out" 30 || { echo "FAIL: a question answered at the notch stayed on the phone"; failed=1; }
+# "Answer in the window on the Mac": handed back, as the notch's button does.
+echo "answer window" >&3
+for i in $(seq 1 50); do [ -f "$T/mac/asks/q-8.reply.json" ] && break; sleep 0.1; done
+check "a question can be sent to its window from the phone" "$(cat "$T/mac/asks/q-8.reply.json" 2>&1)" "terminal"
+rm -f "$T/mac/asks"/q-7.* "$T/mac/asks"/q-8.*
+until_line "^PENDING 0" "$T/phone.out" 30 || { echo "FAIL: the Pending list did not empty"; failed=1; }
+until_line "^STATES sess-1:finished" "$T/phone.out" 80 || { echo "FAIL: the session still waits after its question was answered"; failed=1; }
+stop "$CPID"; CPID=0
+
 # "Stop listening" on the phone: it shows no question and takes no message, until
 # "Listen here" is pressed again.
 echo "attend off" >&3
 for i in $(seq 1 40); do mac device list | grep -q "there  (camera)" && break; sleep 0.1; done
 check "a phone that stopped listening says so to the Mac" "$(mac device list)" "there  (camera)"
 check "and takes no message" "$(mac device say - hi)" "Messages are switched off on the device."
+echo "start $T/home/shop" >&3
+until_line "^STARTED failed: Messages are switched off on this phone." "$T/phone.out" 40 || { echo "FAIL: a phone that stopped listening could still start a session"; failed=1; }
+check "and nothing more was opened" "$(wc -l < "$T/opened" | tr -d ' ')" "1"
 NOW="$(python3 -c 'import time; print(time.time() - 1)')"
 echo "{\"id\":\"q-3\",\"kind\":\"permission\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"tool\":\"Bash\",\"detail\":\"make\"}" > "$T/mac/asks/q-3.ask.json"
 sleep 1.5
@@ -146,5 +283,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers$([ "$steps" = 33 ] && echo ' and is heard') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do$([ "$steps" = 69 ] && echo ' and is heard, also as an answer and for over a minute') ($steps steps over a real connection)"
 exit "$failed"

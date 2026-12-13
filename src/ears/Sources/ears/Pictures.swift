@@ -190,6 +190,21 @@ private let exampleSession = SessionLabel(title: "Checkout page", cwd: "/Users/m
     return model
 }
 
+/// The Pending window: a question, a permission of another computer's session, and a
+/// question of several choices with one ticked; or nothing waiting.
+@MainActor private func pending(empty: Bool) -> NSBitmapImageRep? {
+    let model = PendingModel()
+    if !empty {
+        let question = exampleAsk().item!
+        let permission = exampleAsk(permission: true).item!
+        let far = AskItem(id: "r", kind: .permission, pid: 0, place: "render", questions: [], tool: "Edit", detail: "/Users/me/render/farm.py",
+                          session: SessionLabel(title: "Render farm scripts", cwd: "/Users/me/render", line: "Mac mini · render · main · Sonnet 5.5", branch: "main"), remote: true)
+        model.items = [question, far, permission]
+        model.drafts["q"] = PendingDraft(at: 1, answers: ["Which framework should the new checkout page use?": "Vue"], picked: ["Tests"], own: "")
+    }
+    return draw(PendingView(model: model), width: 560, height: empty ? 300 : 660, dark: false)
+}
+
 @MainActor private func ask(_ model: AskModel, height: Int) -> NSBitmapImageRep? {
     draw(AskView(model: model).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color(white: 0.5)),
          width: 560, height: height, dark: true)
@@ -389,6 +404,8 @@ private struct NotchOnScreen: View {
         // Near the hand-over to Claude's own window, and the note once it went there.
         ("ask-handover", { ask(exampleAsk { $0.left = 9 }, height: 360) }),
         ("ask-gone", { ask(exampleAsk { $0.item = nil; $0.goneNote = "That question went to Claude's own window — answer it there." }, height: 110) }),
+        ("pending", { pending(empty: false) }),
+        ("pending-empty", { pending(empty: true) }),
         ("setup-1-welcome", { setup(exampleSetup {
             $0.counter = "STEP 1 OF 7"; $0.heading = "Welcome to Droid Ears"; $0.showBack = false
             $0.body = "Speak instead of typing: hold a key (or say a name), talk, and your words are pasted where the cursor is.\n\n• Everything is understood on this Mac. No sound and no text is sent anywhere.\n• The words are only pasted. Return is never pressed for you, so nothing is sent by mistake."

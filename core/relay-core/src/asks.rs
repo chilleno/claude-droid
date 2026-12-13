@@ -266,6 +266,29 @@ pub fn reply(dir: &Path, id: &str) -> Option<Reply> {
     serde_json::from_str(&std::fs::read_to_string(file(dir, id, "reply.json")).ok()?).ok()
 }
 
+/// How long a held ask waits for an answer before it goes back to its session's own window,
+/// from the `ask_handover` setting. None, the default: it waits until it is answered
+/// somewhere (the notch, a phone, the Pending window, the terminal) — the user asked that
+/// nothing goes away by itself. Only a number of seconds that someone set gives a limit.
+pub fn handover_after(setting: Option<&str>) -> Option<u64> {
+    setting.map(str::trim).and_then(|s| s.parse::<u64>().ok()).filter(|s| *s > 0)
+}
+
+/// The Claude Code session an ask belongs to, by Claude Code's own id: the name of the
+/// session's record (`…/ID.jsonl`). Empty when the hook was not told the record.
+pub fn session_id(ask: &Ask) -> String {
+    let path = Path::new(&ask.transcript);
+    if path.extension().is_none_or(|e| e != "jsonl") { return String::new() }
+    path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Does this ask wait in the session with this id (and, on this computer, this process)?
+/// By the session's record; an ask shown in a terminal too also by its Claude Code process.
+pub fn belongs_to(ask: &Ask, session: &str, pid: u32) -> bool {
+    if !session.is_empty() && session_id(ask) == session { return true }
+    !ask.remote && pid > 0 && [format!("typed-{pid}-"), format!("relay-{pid}-")].iter().any(|p| ask.id.starts_with(p))
+}
+
 /// True while the ask is there at all (its file not yet removed).
 pub fn exists(dir: &Path, id: &str) -> bool { safe(id) && file(dir, id, "ask.json").exists() }
 
@@ -371,6 +394,35 @@ mod tests {
         assert!(deny["hookSpecificOutput"]["decision"]["message"].as_str().is_some_and(|m| !m.is_empty()));
         assert_eq!(hook_output(Kind::Permission, &input, &Reply::Terminal), None);
         assert_eq!(hook_output(Kind::Permission, &input, &Reply::Answers([("a".to_string(), "b".to_string())].into())), None);
+    }
+
+    #[test]
+    fn nothing_goes_back_to_the_window_by_time_unless_a_time_was_set() {
+        // Not set, or set to never: a held ask waits until it is answered somewhere.
+        assert_eq!(handover_after(None), None);
+        assert_eq!(handover_after(Some("")), None);
+        assert_eq!(handover_after(Some("never")), None);
+        assert_eq!(handover_after(Some("0")), None);
+        assert_eq!(handover_after(Some("soon")), None);
+        // Those who set a number keep it.
+        assert_eq!(handover_after(Some("60")), Some(60));
+        assert_eq!(handover_after(Some(" 300 ")), Some(300));
+    }
+
+    #[test]
+    fn an_ask_knows_its_session() {
+        let mut ask = from_hook(Kind::Question, &json!({"tool_name": "AskUserQuestion", "transcript_path": "/Users/me/.claude/projects/-shop/5f2a-77.jsonl",
+            "tool_input": {"questions": [{"question": "Q?", "options": [{"label": "a"}]}]}}), "a1", 1, 0.0).unwrap();
+        assert_eq!(session_id(&ask), "5f2a-77");
+        assert!(belongs_to(&ask, "5f2a-77", 0) && !belongs_to(&ask, "other", 0) && !belongs_to(&ask, "", 0));
+        // Shown in a terminal too: also by its Claude Code process.
+        ask.transcript.clear();
+        ask.id = "typed-4242-17".into();
+        assert_eq!(session_id(&ask), "");
+        assert!(belongs_to(&ask, "s", 4242) && !belongs_to(&ask, "s", 42));
+        // Another computer's process numbers mean nothing here.
+        ask.remote = true;
+        assert!(!belongs_to(&ask, "s", 4242));
     }
 
     #[test]

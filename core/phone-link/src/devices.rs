@@ -337,17 +337,25 @@ pub fn choose_session(home: &Path, key: &str, session: &str) {
     if session.is_empty() || !safe(session) { let _ = std::fs::remove_file(file); } else { let _ = std::fs::write(file, session); }
 }
 
-/// The sessions as a phone is shown them: the one heard from last first.
+/// The sessions as a phone is shown them: the one heard from last first. Those of other
+/// computers (`info.computer` set) are among them; whether one waits for the user is told
+/// by the asks waiting on this Mac, which hold the other computers' too.
 pub fn briefs(sessions: &[relay_core::sessions::Session], asks: &[asks::Ask], chosen: Option<&str>) -> Vec<crate::wire::SessionBrief> {
     let mut sorted: Vec<&relay_core::sessions::Session> = sessions.iter().collect();
     sorted.sort_by(|a, b| b.updated.total_cmp(&a.updated));
-    sorted.into_iter().map(|s| crate::wire::SessionBrief {
-        id: s.id.clone(),
-        title: if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() },
-        line: s.info.line(),
-        status: s.status.clone(),
-        why_not: relay_core::sessions::why_not(s, asks).unwrap_or_default(),
-        chosen: chosen == Some(s.id.as_str()),
+    sorted.into_iter().map(|s| {
+        // Process numbers of another computer mean nothing here.
+        let pid = if s.info.computer.is_empty() { s.pid } else { 0 };
+        crate::wire::SessionBrief {
+            id: s.id.clone(),
+            title: if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() },
+            line: s.info.line(),
+            status: s.status.clone(),
+            why_not: relay_core::sessions::why_not(s, asks).unwrap_or_default(),
+            chosen: chosen == Some(s.id.as_str()),
+            waiting: asks.iter().any(|a| asks::belongs_to(a, &s.id, pid)),
+            since: s.updated,
+        }
     }).collect()
 }
 
@@ -583,6 +591,10 @@ struct Talk {
     /// The session whose conversation the device shows, what of it was last sent, and when
     /// it was last looked at.
     open: Option<String>, lines: Vec<relay_core::sessions::Line>, read: Option<Instant>,
+    /// What became of messages written for another computer's sessions: that computer takes
+    /// them only when it next reports, so the answer is waited for beside the connection and
+    /// sent from here once it is known.
+    due: std::sync::Arc<Mutex<Vec<Message>>>,
 }
 
 /// As much of a conversation as a phone is sent: the last things said, cut so that all of
@@ -592,10 +604,20 @@ pub fn lines_for_phone(lines: &[relay_core::sessions::Line]) -> Vec<relay_core::
 }
 
 impl Talk {
+    /// This Mac's sessions; and those that paired computers last told of, each with that
+    /// computer's key (empty for this Mac's).
     fn sessions(with: &With) -> (Vec<relay_core::sessions::Session>, std::path::PathBuf) {
         let asks_dir = with.home.join("asks");
         let user = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default());
         (relay_core::sessions::local(&user, &asks_dir, relay_core::sessions::ps_procs), asks_dir)
+    }
+    fn others(with: &With) -> Vec<(String, relay_core::sessions::Session)> {
+        relay_core::sessions::remote(with.home, now()).into_iter()
+            .flat_map(|(key, report)| report.sessions.into_iter().map(move |s| (key.clone(), s))).collect()
+    }
+    /// The key of the computer a session of another computer runs on; None for this Mac's.
+    fn computer_of(with: &With, session: &str) -> Option<String> {
+        Talk::others(with).into_iter().find(|(_, s)| s.id == session).map(|(key, _)| key)
     }
 }
 
@@ -607,17 +629,28 @@ impl Part for Talk {
             else if !self.read.is_some_and(|at| at.elapsed() < Duration::from_millis(1500)) {
                 self.read = Some(Instant::now());
                 let (sessions, _) = Talk::sessions(with);
-                let lines = sessions.iter().find(|s| s.id == open).map(|s| lines_for_phone(&relay_core::sessions::recent(&s.transcript, 30))).unwrap_or_default();
+                let lines = match sessions.iter().find(|s| s.id == open) {
+                    Some(s) => lines_for_phone(&relay_core::sessions::recent(&s.transcript, 30)),
+                    // Another computer's: what it last told; while it is open here, that
+                    // computer is asked to keep telling.
+                    None => Talk::computer_of(with, &open).map(|key| {
+                        relay_core::sessions::watch(with.home);
+                        lines_for_phone(&relay_core::sessions::remote_lines(with.home, &key, &open))
+                    }).unwrap_or_default(),
+                };
                 if lines != self.lines {
                     with.channel.send(&Message::Lines { session: open, lines: lines.clone() })?;
                     self.lines = lines;
                 }
             }
         }
+        let due: Vec<Message> = std::mem::take(&mut *self.due.lock().unwrap());
+        for message in due { with.channel.send(&message)?; self.looked = None; }
         if self.looked.is_some_and(|at| at.elapsed() < Duration::from_secs(3)) { return Ok(()) }
         self.looked = Some(Instant::now());
         let list = if with.peer.listen && with.state.messages {
-            let (sessions, asks_dir) = Talk::sessions(with);
+            let (mut sessions, asks_dir) = Talk::sessions(with);
+            sessions.extend(Talk::others(with).into_iter().map(|(_, s)| s));
             briefs(&sessions, &asks::pending(&asks_dir), chosen_session(with.home, with.key).as_deref())
         } else { vec![] };
         if self.told.as_ref() != Some(&list) {
@@ -638,6 +671,22 @@ impl Part for Talk {
                 self.read = None;
                 if self.open.is_some() { with.channel.send(&Message::Lines { session: session.clone(), lines: vec![] })?; }
             }
+            Message::Tell { id, session, text } if with.peer.listen && Talk::computer_of(with, session).is_some() => {
+                // Another computer's session: handed over when that computer next reports,
+                // which may take a few seconds; the connection does not wait for it.
+                let key = Talk::computer_of(with, session).unwrap_or_default();
+                let title = Talk::others(with).into_iter().find(|(_, s)| &s.id == session)
+                    .map(|(_, s)| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() }).unwrap_or_default();
+                let (home, due, id, session) = (with.home.to_path_buf(), self.due.clone(), id.clone(), session.clone());
+                let message = written_message(text, &with.peer.name, &with.peer.place);
+                std::thread::spawn(move || {
+                    let told = match relay_core::sessions::send_remote(&home, &key, &session, &message, now(), 15.0) {
+                        Ok(()) => Message::Told { id, session: title, problem: String::new() },
+                        Err(problem) => Message::Told { id, session: String::new(), problem },
+                    };
+                    due.lock().unwrap().push(told);
+                });
+            }
             Message::Tell { id, session, text } => {
                 let outcome = if !with.peer.listen { Err("Talking to Claude from this phone is switched off on the Mac (My devices › Listening).".to_string()) } else {
                     let (sessions, asks_dir) = Talk::sessions(with);
@@ -650,6 +699,229 @@ impl Part for Talk {
                 let (session, problem) = match outcome { Ok(title) => (title, String::new()), Err(why) => (String::new(), why) };
                 with.channel.send(&Message::Told { id: id.clone(), session, problem })?;
                 self.looked = None;
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+}
+
+/// Starting a new session from the device: it is offered this Mac's recent project folders
+/// and picks one; a new iTerm2 tab runs Claude there, and the first message, when there is
+/// one, goes to it once it is ready. Allowed as writing to a session is: while "listening"
+/// is on for the device on this Mac and messages are on there. Only a folder from the list
+/// this device was offered is opened, and nothing it sends is ever run.
+///
+/// What it was offered, the start under way and what that came to are kept per device,
+/// not per connection: a phone that lost its connection while Claude was starting (a
+/// minute, at worst) and came back is still told the outcome, may not start a second one
+/// meanwhile, and a start it asked for twice opens one tab, not two.
+#[derive(Default)]
+struct NewSessions;
+
+/// One device's starts, kept while this program runs.
+#[derive(Default)]
+struct Starts {
+    /// The folders last offered to the device.
+    offered: Vec<relay_core::starting::Project>,
+    /// The id of the start under way (one at a time).
+    under_way: Option<String>,
+    /// Outcomes not yet sent to the device, the oldest first.
+    due: Vec<Message>,
+    /// The last few outcomes, by id: said again when a start is asked for again.
+    told: Vec<(String, Message)>,
+}
+
+fn starts() -> &'static Mutex<HashMap<String, Starts>> {
+    static STARTS: OnceLock<Mutex<HashMap<String, Starts>>> = OnceLock::new();
+    STARTS.get_or_init(Default::default)
+}
+
+/// The device's starts, under the lock. By home too: the tests hold several Macs at once.
+fn with_starts<T>(home: &Path, key: &str, act: impl FnOnce(&mut Starts) -> T) -> T {
+    act(starts().lock().unwrap().entry(format!("{}|{key}", home.display())).or_default())
+}
+
+/// The ids of the starts a device asked for, in its folder: kept in a file so that even
+/// after Droid Ears started again, a start asked for again does not open another tab.
+fn started_ids(home: &Path, key: &str) -> PathBuf { folder(home, key).join("started-ids") }
+const MOST_IDS: usize = 200;
+
+fn start_seen(home: &Path, key: &str, id: &str) -> bool {
+    std::fs::read_to_string(started_ids(home, key)).unwrap_or_default().lines().any(|l| l == id)
+}
+
+fn start_remember(home: &Path, key: &str, id: &str) {
+    let file = started_ids(home, key);
+    let kept = std::fs::read_to_string(&file).unwrap_or_default();
+    let mut ids: Vec<&str> = kept.lines().filter(|l| !l.is_empty()).collect();
+    ids.push(id);
+    let from = ids.len().saturating_sub(MOST_IDS);
+    let _ = std::fs::create_dir_all(folder(home, key));
+    let _ = std::fs::write(&file, ids[from..].join("\n") + "\n");
+}
+
+/// What a device asked to start, decided: a start to begin (in this folder), or the outcome
+/// to send at once, or nothing to send (it was asked for before and is under way).
+#[derive(Debug, PartialEq)]
+enum StartDecision { Begin(relay_core::starting::Project), Answer(Message), Nothing }
+
+/// Decide a `Start` of one device. `refused`: why it may not start sessions now, if so.
+/// A start that begins is remembered (its id, and that it is under way) before anything is
+/// opened.
+fn decide_start(home: &Path, key: &str, id: &str, folder: &str, refused: Option<String>) -> StartDecision {
+    let not = |problem: String| StartDecision::Answer(Message::Started { id: id.to_string(), session: String::new(), title: String::new(), problem });
+    if !safe(id) { return not("The phone sent a start without a proper id. Update Droid Eyes.".into()) }
+    with_starts(home, key, |starts| {
+        if starts.under_way.as_deref() == Some(id) || start_seen(home, key, id) {
+            eprintln!("NEW SESSION: ignored repeat of {id}");
+            // Asked again: what it came to, when that is known; otherwise it comes when it is.
+            return match starts.told.iter().find(|(was, _)| was == id) {
+                Some((_, outcome)) if !starts.due.contains(outcome) => StartDecision::Answer(outcome.clone()),
+                _ => StartDecision::Nothing,
+            };
+        }
+        if let Some(why) = refused { return not(why) }
+        if starts.under_way.is_some() { return not("A session is being started already. Wait for it to be ready.".into()) }
+        match relay_core::starting::pick(&starts.offered, folder) {
+            Err(problem) => not(problem),
+            Ok(project) => {
+                let project = project.clone();
+                start_remember(home, key, id);
+                starts.under_way = Some(id.to_string());
+                StartDecision::Begin(project)
+            }
+        }
+    })
+}
+
+/// A start came to this: it is no longer under way, and the outcome waits for the device.
+pub(crate) fn start_finished(home: &Path, key: &str, outcome: Message) {
+    with_starts(home, key, |starts| {
+        starts.under_way = None;
+        starts.due.push(outcome.clone());
+        if let Message::Started { id, .. } = &outcome { starts.told.push((id.clone(), outcome.clone())); }
+        let from = starts.told.len().saturating_sub(20);
+        starts.told.drain(..from);
+    });
+}
+
+/// Set in the checks: no terminal is opened. The folder (and the first message, after a
+/// tab) is written to this file instead, and the start counts as done.
+pub const PRETEND_OPEN: &str = "DROID_PRETEND_OPEN";
+
+impl NewSessions {
+    fn refused(with: &With) -> Option<String> {
+        if !with.peer.listen { return Some("Starting sessions from this phone is switched off on the Mac (My devices › Listening).".into()) }
+        if !with.state.messages { return Some("Messages are switched off on this phone.".into()) }
+        None
+    }
+}
+
+/// How long a new session must sit idle at its prompt before it counts as ready: it is said
+/// to be idle as it starts (by the hook of its start, or by Claude Code), a moment before
+/// its prompt takes keys; typed earlier, the first message would land in its start-up.
+const SETTLED: Duration = Duration::from_millis(2500);
+
+/// Waiting for the session in a new tab to be ready: Claude Code runs on the tab's terminal
+/// device, in iTerm2, and has been idle there, the same session all along, for `SETTLED`.
+/// A brand-new session is found by the hooks' mark until Claude Code keeps a record of it
+/// (`relay_core::sessions`).
+#[derive(Default)]
+struct Readiness { idle_since: Option<(String, Instant)> }
+
+impl Readiness {
+    /// Look at the sessions running now. Answers the session's id once it is ready.
+    fn look(&mut self, sessions: &[relay_core::sessions::Session], tty: &str, now: Instant) -> Option<String> {
+        let found = sessions.iter().find(|s| s.tty == tty && s.place == "iterm");
+        match (found, &self.idle_since) {
+            (Some(s), Some((id, since))) if s.status == "idle" && s.id == *id => {
+                if now.duration_since(*since) >= SETTLED { return Some(id.clone()) }
+            }
+            (Some(s), _) if s.status == "idle" => self.idle_since = Some((s.id.clone(), now)),
+            _ => self.idle_since = None,
+        }
+        None
+    }
+}
+
+/// Start Claude in a new iTerm2 tab in the folder, wait until it is ready (a minute at
+/// most), and give it the first message. Answers the new session's id, or why it failed.
+/// Takes its time: for a thread of its own. Each step goes to the log (ears.log).
+fn start_session(home: &Path, key: &str, project: &relay_core::starting::Project, first: &str, name: &str, place: &str) -> Result<String, String> {
+    if let Ok(file) = std::env::var(PRETEND_OPEN) {
+        let line = format!("{}\t{}\n", project.path, relay_core::sessions::typed_text(first));
+        let mut kept = std::fs::read_to_string(&file).unwrap_or_default();
+        kept.push_str(&line);
+        std::fs::write(&file, kept).map_err(|e| format!("The pretend opening could not be written ({e})."))?;
+        eprintln!("NEW SESSION: pretended to open a tab in {}", project.path);
+        return Ok(String::new());
+    }
+    let tty = relay_core::starting::open_in_iterm(project)?;
+    eprintln!("NEW SESSION: opened tab {tty} in {}", project.path);
+    let asks_dir = home.join("asks");
+    let user = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let began = Instant::now();
+    let mut ready = Readiness::default();
+    loop {
+        let sessions = relay_core::sessions::local(&user, &asks_dir, relay_core::sessions::ps_procs);
+        if let Some(id) = ready.look(&sessions, &tty, Instant::now()) {
+            eprintln!("NEW SESSION: ready: session {id} on {tty}");
+            if first.trim().is_empty() { return Ok(id) }
+            relay_core::sessions::send(&sessions, &asks_dir, &id, &written_message(first, name, place))
+                .map_err(|why| format!("Claude started in {}, but the first message did not go: {why}", project.name))?;
+            expect_answer(home, key, &id, first);
+            eprintln!("NEW SESSION: first message sent to {id}");
+            return Ok(id);
+        }
+        if began.elapsed() > Duration::from_secs(60) {
+            return Err(format!("iTerm2 opened a tab in {}, but Claude was not ready there within a minute. Look at that tab on the Mac: Claude may be asking something there.", project.name));
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+impl Part for NewSessions {
+    fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        // The oldest outcome not sent yet; taken off only once it went (a connection that
+        // fails leaves it for the next one).
+        let Some(message) = with_starts(with.home, with.key, |s| s.due.first().cloned()) else { return Ok(()) };
+        with.channel.send(&message)?;
+        with_starts(with.home, with.key, |s| if s.due.first() == Some(&message) { s.due.remove(0); });
+        Ok(())
+    }
+    fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        match message {
+            Message::WantFolders => {
+                let problem = NewSessions::refused(with);
+                let offered = if problem.is_some() { vec![] } else {
+                    let (sessions, _) = Talk::sessions(with);
+                    relay_core::starting::recent(&PathBuf::from(std::env::var("HOME").unwrap_or_default()), &sessions)
+                };
+                with_starts(with.home, with.key, |s| s.offered = offered.clone());
+                let problem = problem.unwrap_or_else(|| if offered.is_empty() { "No recent project folder that Claude Code trusts was found on the Mac.".into() } else { String::new() });
+                with.channel.send(&Message::Folders { folders: offered, problem })?;
+            }
+            Message::Start { id, folder, text } => {
+                let device = with.peer.name.clone();
+                eprintln!("NEW SESSION: {device} asked for {folder} ({id})");
+                match decide_start(with.home, with.key, id, folder, NewSessions::refused(with)) {
+                    StartDecision::Nothing => {}
+                    StartDecision::Answer(answer) => {
+                        if let Message::Started { problem, .. } = &answer { if !problem.is_empty() { eprintln!("NEW SESSION: failed: {problem}"); } }
+                        with.channel.send(&answer)?;
+                    }
+                    StartDecision::Begin(project) => {
+                        let (home, key) = (with.home.to_path_buf(), with.key.to_string());
+                        let (id, text, name, place) = (id.clone(), text.clone(), with.peer.name.clone(), with.peer.place.clone());
+                        std::thread::spawn(move || {
+                            let outcome = start_session(&home, &key, &project, &text, &name, &place);
+                            let (session, problem) = match outcome { Ok(session) => (session, String::new()), Err(why) => (String::new(), why) };
+                            if problem.is_empty() { eprintln!("NEW SESSION: done for {device} ({id})") } else { eprintln!("NEW SESSION: failed: {problem}") }
+                            start_finished(&home, &key, Message::Started { id, session, title: project.name, problem });
+                        });
+                    }
+                }
             }
             _ => return Ok(false),
         }
@@ -852,12 +1124,12 @@ impl Part for Position {
 fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut DeviceState, stop: &AtomicBool) -> io::Result<()> {
     let mine = folder(home, key);
     let mut parts: Vec<Box<dyn Part>> = vec![
-        Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Talk::default()), Box::new(Answers::default()), Box::new(Outbox),
+        Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Talk::default()), Box::new(NewSessions::default()), Box::new(Answers::default()), Box::new(Outbox),
         Box::new(Results::default()), Box::new(Heard::default()), Box::new(Position),
     ];
     let mut touched = Instant::now();
-    let mut heard_from = Instant::now();
     let mut pinged: Option<Instant> = None;
+    let mut last_ping = Instant::now();
     let mut peer_read = Instant::now() - Duration::from_secs(60);
     let mut peer = Peer::computer("", &[]);
     while !stop.load(Ordering::SeqCst) {
@@ -873,7 +1145,12 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
         if touched.elapsed() >= Duration::from_secs(2) { touched = Instant::now(); keep(home, key, state, now()); }
         // Still there?
         if pinged.is_some_and(|at| at.elapsed() > Duration::from_secs(8)) { return Ok(()) }
-        if pinged.is_none() && heard_from.elapsed() >= Duration::from_secs(5) { channel.send(&Message::Ping)?; pinged = Some(Instant::now()); }
+        // Asked every few seconds, also while the device talks without a pause (a long
+        // recording): the device gives up on a Mac it has not heard from.
+        if pinged.is_none() && last_ping.elapsed() >= Duration::from_secs(5) {
+            channel.send(&Message::Ping)?;
+            pinged = Some(Instant::now()); last_ping = Instant::now();
+        }
         // What it says.
         let stream = channel.stream();
         stream.set_read_timeout(Some(Duration::from_millis(50)))?;
@@ -886,7 +1163,6 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
         }
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
         let message: Message = channel.recv()?;
-        heard_from = Instant::now();
         pinged = None;
         match message {
             Message::Device { state: new } => {
@@ -909,6 +1185,78 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The real case: Claude Code at its first prompt in the new tab, with no record of its
+    /// own in `sessions/`, only the hooks' mark of its start.
+    #[test]
+    fn a_brand_new_session_at_its_prompt_is_ready_once_it_stayed_idle() {
+        use relay_core::sessions::{local, mark_started, Proc, Started};
+        let home = std::env::temp_dir().join(format!("phone-link-ready-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".claude/sessions")).unwrap();
+        let asks = home.join("asks");
+        let procs = |_: &[u32]| HashMap::from([(31, Proc { tty: "/dev/ttys001".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
+                                                           term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()) })]);
+        let mut ready = Readiness::default();
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        // Claude runs on the tab, but has not started yet as far as anyone knows.
+        assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(0)), None);
+        let id = "7706b3b0-3f16-4f6b-963c-12c364d903f9";
+        let mark = |status: &str| mark_started(&asks, 31, &Started { id: id.into(), cwd: "/work".into(), status: status.into(), ..Default::default() }).unwrap();
+        mark("idle");
+        assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(500)), None, "idle only just now");
+        assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys999", at(3500)), None, "another tab's device");
+        assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(3600)), None, "seen anew after it was not seen");
+        assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(6100)), Some(id.to_string()));
+        // Busy in between starts the wait again.
+        let mut ready = Readiness::default();
+        assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(0)), None);
+        mark("busy");
+        assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(3000)), None);
+        mark("idle");
+        assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(4000)), None);
+        assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(6500)), Some(id.to_string()));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_start_asked_for_twice_opens_one_tab_and_its_outcome_waits_for_the_device() {
+        let home = std::env::temp_dir().join(format!("phone-link-starts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("shop")).unwrap();
+        let shop = relay_core::starting::Project { path: home.join("shop").to_string_lossy().into_owned(), name: "shop".into() };
+        let key = "abc";
+        with_starts(&home, key, |s| s.offered = vec![shop.clone()]);
+        let problem = |d: StartDecision| match d { StartDecision::Answer(Message::Started { problem, .. }) => problem, other => panic!("{other:?}") };
+
+        assert_eq!(decide_start(&home, key, "n-1", &shop.path, None), StartDecision::Begin(shop.clone()));
+        // The same start again (a phone that sent it twice, or after a new connection): nothing.
+        assert_eq!(decide_start(&home, key, "n-1", &shop.path, None), StartDecision::Nothing);
+        // Another while it is under way: refused in words, whatever connection it comes on.
+        assert!(problem(decide_start(&home, key, "n-2", &shop.path, None)).contains("being started already"));
+
+        // It finished: the outcome waits for the device (for the next connection, if this
+        // one is gone), and is not said twice while it waits.
+        let outcome = Message::Started { id: "n-1".into(), session: "s-9".into(), title: "shop".into(), problem: String::new() };
+        start_finished(&home, key, outcome.clone());
+        assert_eq!(with_starts(&home, key, |s| s.due.clone()), vec![outcome.clone()]);
+        assert_eq!(decide_start(&home, key, "n-1", &shop.path, None), StartDecision::Nothing);
+        with_starts(&home, key, |s| s.due.clear());
+        // Sent already, and asked again: said again, still nothing opened.
+        assert_eq!(decide_start(&home, key, "n-1", &shop.path, None), StartDecision::Answer(outcome));
+
+        // Droid Ears started again: what was asked for is still known, from the device's folder.
+        starts().lock().unwrap().clear();
+        with_starts(&home, key, |s| s.offered = vec![shop.clone()]);
+        assert_eq!(decide_start(&home, key, "n-1", &shop.path, None), StartDecision::Nothing);
+        // A refused start is not remembered: allowed again, it begins.
+        assert!(problem(decide_start(&home, key, "n-3", &shop.path, Some("off".into()))).contains("off"));
+        assert_eq!(decide_start(&home, key, "n-3", &shop.path, None), StartDecision::Begin(shop.clone()));
+        // An id that is not one is refused, and never written down.
+        assert!(problem(decide_start(&home, "other", "a\nb", &shop.path, None)).contains("proper id"));
+        let _ = std::fs::remove_dir_all(home);
+    }
 
     #[test]
     fn a_notice_is_worth_the_screen_or_it_is_not() {
@@ -979,5 +1327,34 @@ mod tests {
         assert_eq!(talks_to(&sessions, None), Some("c"));
         assert_eq!(talks_to(&sessions[1..2], None), None, "none can take a message");
         assert_eq!(talks_to(&[], Some("a")), None);
+    }
+
+    #[test]
+    fn a_phone_is_told_which_sessions_work_which_wait_for_the_user_and_since_when() {
+        use relay_core::sessions::Session;
+        use relay_core::session::SessionInfo;
+        let session = |id: &str, pid: u32, status: &str, updated: f64, computer: &str| Session {
+            id: id.into(), pid, status: status.into(), updated, place: "iterm".into(), tty: "/dev/ttys001".into(),
+            info: SessionInfo { cwd: format!("/Users/me/{id}"), computer: computer.into(), ..Default::default() }, ..Default::default() };
+        let sessions = vec![session("busy-1", 10, "busy", 50.0, ""), session("idle-2", 20, "idle", 40.0, ""),
+                            session("asks-3", 30, "busy", 30.0, ""), session("typed-4", 40, "busy", 20.0, ""),
+                            session("far-5", 50, "idle", 60.0, "Mac mini")];
+        let ask = |id: &str, transcript: &str, remote: bool| asks::Ask { id: id.into(), kind: asks::Kind::Permission, pid: 1, at: 0.0, place: String::new(),
+            questions: vec![], session: Default::default(), remote, tool: "Bash".into(), detail: "ls".into(), terminal: String::new(), tty: String::new(),
+            transcript: transcript.into(), call: String::new() };
+        let waiting = vec![ask("a-1", "/Users/me/.claude/projects/-x/asks-3.jsonl", false),
+                           // Shown in a terminal too: known by its Claude Code process.
+                           ask("typed-40-9", "", false),
+                           // Another computer's, by its session's record over there.
+                           ask("r-1", "/Users/you/.claude/projects/-y/far-5.jsonl", true),
+                           // Process 20 of another computer is not this Mac's session 20.
+                           ask("typed-20-1", "", true)];
+        let told = briefs(&sessions, &waiting, None);
+        let of = |id: &str| told.iter().find(|b| b.id == id).unwrap().clone();
+        assert_eq!(told.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["far-5", "busy-1", "idle-2", "asks-3", "typed-4"], "the one heard from last first");
+        assert!(!of("busy-1").waiting && of("busy-1").status == "busy");
+        assert!(!of("idle-2").waiting && of("idle-2").status == "idle" && of("idle-2").since == 40.0);
+        assert!(of("asks-3").waiting && of("typed-4").waiting && of("far-5").waiting);
+        assert_eq!(of("far-5").line, "Mac mini · far-5", "another computer's says which");
     }
 }

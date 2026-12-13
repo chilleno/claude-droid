@@ -338,6 +338,11 @@ void uniffi_phone_kit_fn_method_devicelink_set_status(uint64_t ptr, RustBuffer s
 void uniffi_phone_kit_fn_method_devicelink_sound(uint64_t ptr, RustBuffer id, RustBuffer samples, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_START_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_START_SESSION
+void uniffi_phone_kit_fn_method_devicelink_start_session(uint64_t ptr, RustBuffer id, RustBuffer folder, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_STOP
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_STOP
 void uniffi_phone_kit_fn_method_devicelink_stop(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -371,6 +376,11 @@ void uniffi_phone_kit_fn_method_devicelink_unwatch(uint64_t ptr, RustCallStatus 
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_VIEW
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_VIEW
 void uniffi_phone_kit_fn_method_devicelink_view(uint64_t ptr, RustBuffer picture, RustBuffer person, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_WANT_FOLDERS
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_WANT_FOLDERS
+void uniffi_phone_kit_fn_method_devicelink_want_folders(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_DICTATED
@@ -884,6 +894,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_sound(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_START_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_START_SESSION
+uint16_t uniffi_phone_kit_checksum_method_devicelink_start_session(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_STOP
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_STOP
 uint16_t uniffi_phone_kit_checksum_method_devicelink_stop(void
@@ -923,6 +939,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_unwatch(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_VIEW
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_VIEW
 uint16_t uniffi_phone_kit_checksum_method_devicelink_view(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_WANT_FOLDERS
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_WANT_FOLDERS
+uint16_t uniffi_phone_kit_checksum_method_devicelink_want_folders(void
     
 );
 #endif

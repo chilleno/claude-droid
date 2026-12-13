@@ -82,6 +82,17 @@ pub enum Message {
     /// To the device: the names it answers to (the same as the Mac's), at the start and
     /// whenever they change.
     Names { names: Vec<String> },
+    /// From the device: the folders a new session can be started in are wanted.
+    WantFolders,
+    /// To the device: the Mac's recent project folders, newest first; or none, and why.
+    Folders { folders: Vec<relay_core::starting::Project>, #[serde(default)] problem: String },
+    /// From the device: start a new session in this folder (one of `Folders`, by its path;
+    /// nothing else is opened), and give it `text` first when there is any (`id` is new
+    /// each time).
+    Start { id: String, folder: String, #[serde(default)] text: String },
+    /// To the device: what became of a `Start`: the new session (its id, once Claude runs,
+    /// and its folder's name), or why there is none.
+    Started { id: String, #[serde(default)] session: String, #[serde(default)] title: String, #[serde(default)] problem: String },
 }
 
 impl Message {
@@ -109,6 +120,13 @@ pub struct SessionBrief {
     /// What is said aloud to this device goes to this one.
     #[serde(default)]
     pub chosen: bool,
+    /// A question or a permission of it waits for the user.
+    #[serde(default)]
+    pub waiting: bool,
+    /// Seconds since 1970 of its last change (a turn began or ended), by the Mac's clock:
+    /// how long it has been idle, on the phone. 0: not known.
+    #[serde(default)]
+    pub since: f64,
 }
 
 /// What a device says of itself.
@@ -169,12 +187,16 @@ mod tests {
             Message::Unwatch,
             Message::Dictate { id: "d".into() },
             Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
-            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true }] },
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5 }] },
             Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into() },
             Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new() },
             Message::Choose { session: "s1".into() },
             Message::Open { session: "s1".into() },
             Message::Lines { session: "s1".into(), lines: vec![relay_core::sessions::Line { user: true, text: "run the tests".into(), at: String::new() }] },
+            Message::WantFolders,
+            Message::Folders { folders: vec![relay_core::starting::Project { path: "/Users/me/shop".into(), name: "shop".into() }], problem: String::new() },
+            Message::Start { id: "n".into(), folder: "/Users/me/shop".into(), text: "run the tests".into() },
+            Message::Started { id: "n".into(), session: "s2".into(), title: "shop".into(), problem: String::new() },
         ];
         for message in all { assert_eq!(Message::from_bytes(&message.to_bytes()).unwrap(), message) }
         assert!(Message::from_bytes(b"{\"kind\":\"format_disk\"}").is_err());

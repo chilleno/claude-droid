@@ -127,8 +127,12 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
             let actions = decide(&hook, &switches);
             let session = if actions.iter().any(|a| matches!(a, Action::Notify(_))) { session_of(input.as_ref()) } else { SessionInfo::default() };
             send(actions, &session, droid);
-            // Clearing questions the terminal settled is the relay's work, not the droid's.
-            if !droid.is_some_and(|d| d.alone) { settle_relayed(name, input.as_ref()); }
+            // Clearing questions the terminal settled, and keeping the mark of the session,
+            // are the relay's work, not the droid's.
+            if !droid.is_some_and(|d| d.alone) {
+                note_session(name, input.as_ref());
+                settle_relayed(name, input.as_ref());
+            }
         }
         // claude-relay / droid-server event NAME          play a reaction, unless reactions are off or it is muted
         "event" => send(switches.event(argument(1)), &SessionInfo::default(), droid),
@@ -169,6 +173,33 @@ and keep any question in your text to ones that need no answer.";
 
 pub fn guide() -> String {
     serde_json::json!({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": GUIDE}}).to_string()
+}
+
+/// The status a hook gives the session: at its prompt when it starts or a turn ended, busy
+/// once a prompt went in. Empty: the session ends. None: this hook says nothing of it.
+pub fn status_after(hook: &str) -> Option<&'static str> {
+    match hook {
+        "session-start" | "done" => Some("idle"),
+        "prompt" => Some("busy"),
+        "session-end" => Some(""),
+        _ => None,
+    }
+}
+
+/// After a hook: the session's mark, by which the app finds a session Claude Code keeps no
+/// record of yet (a new one in a terminal, before its first prompt). Each of these hooks
+/// writes all of it again, so a mark lost is back at the next prompt.
+fn note_session(name: &str, input: Option<&serde_json::Value>) {
+    use relay_core::sessions;
+    let Some(status) = status_after(name) else { return };
+    let Some((claude, _)) = relay_core::relay::claude_above(std::process::id(), relay_core::relay::ps_lookup) else { return };
+    let dir = home().join("asks");
+    if status.is_empty() { sessions::forget_started(&dir, claude); return }
+    let text = |key: &str| input.and_then(|i| i.get(key)).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let id = text("session_id");
+    if id.is_empty() { return }
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let _ = sessions::mark_started(&dir, claude, &sessions::Started { id, cwd: text("cwd"), transcript: text("transcript_path"), status: status.into(), at });
 }
 
 /// After a hook: an ask shown in the terminal too (relayed or typed) that the terminal
@@ -362,10 +393,10 @@ fn ask(kind: &str) {
         std::thread::sleep(pause);
         waited += 1;
     }
-    // From here on it stays until the user answers it, sends it to the terminal, the app
-    // goes away, or — when a hand-over time is set — that long went by with nothing done at
-    // the notch: then the terminal asks.
-    let handover = settings().get_or("ask_handover", "60").parse::<u64>().ok().filter(|s| *s > 0);
+    // From here on it stays until the user answers it somewhere (the notch, a phone, the
+    // Pending window), sends it to the window, or the app goes away. Only when someone set a
+    // hand-over time does it go to the terminal after that long with nothing done.
+    let handover = asks::handover_after(settings().get("ask_handover").as_deref());
     let posted = std::time::SystemTime::now();
     let mut turns = 0u32;
     let reply = loop {
@@ -405,7 +436,7 @@ fn config(args: &[String]) {
         on_off("mac_sounds");
         on_off("mac_notch");
         on_off("mac_ask");
-        println!("ask_handover={}   (seconds a question waits at the notch before the terminal asks; never: no limit)", settings.get_or("ask_handover", "60"));
+        println!("ask_handover={}   (seconds a question waits before Claude's own window asks; never, the default: until it is answered somewhere)", settings.get_or("ask_handover", "never"));
         println!();
         on_off("remote_receive");
         println!("remote_name={}   (this computer's name for the others; none: the Mac's own name)", settings.get_or("remote_name", "none"));
@@ -472,4 +503,15 @@ fn config(args: &[String]) {
     // Asking for autostart again clears the note that starting from here does not work.
     if key == "autostart" && argument(1) == "on" { let _ = std::fs::remove_file(home().join("bluetooth-blocked")); }
     println!("{key}={}", argument(1));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::status_after;
+
+    #[test]
+    fn a_session_is_idle_at_its_start_and_after_each_turn() {
+        assert_eq!(["session-start", "prompt", "tool-start", "done", "session-end"].map(status_after),
+                   [Some("idle"), Some("busy"), None, Some("idle"), Some("")]);
+    }
 }

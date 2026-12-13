@@ -9,6 +9,12 @@
 //! instead, with nothing typed — also on another computer, where that is the only way.
 //! Everything else — another terminal, the Claude app — can be looked at, not written to.
 //!
+//! Claude Code does not always keep that record: a session started in a terminal may run
+//! for a long while (at least until its first prompt) with no `sessions/PID.json` at all. So
+//! this plugin's hooks keep a mark of their own for every session they hear start (`started/`
+//! of the asks folder, by the Claude Code process: its id, folder, record and whether it is
+//! idle or busy); a session Claude Code keeps no record of is found by that mark.
+//!
 //! Sessions of other computers arrive through Droid Link (`remote`), as reports kept in
 //! `sessions-remote/` of the data folder; a report that is not renewed goes stale.
 
@@ -160,6 +166,62 @@ fn model_and_branch(text: &str) -> (String, String) {
 
 fn safe(id: &str) -> bool { !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') }
 
+// ---- the hooks' own mark of a session ----
+
+/// What the hooks know of a session: left when it starts, its status changed as prompts
+/// begin and turns end, removed when it ends.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Started {
+    pub id: String,
+    #[serde(default)]
+    pub cwd: String,
+    /// The session's record, as Claude Code named it to the hook (it may not exist yet).
+    #[serde(default)]
+    pub transcript: String,
+    /// "idle" (at its prompt) or "busy" (a prompt went in, the turn has not ended).
+    #[serde(default)]
+    pub status: String,
+    /// Seconds since 1970 of the last change.
+    #[serde(default)]
+    pub at: f64,
+}
+
+fn started_dir(asks_dir: &Path) -> PathBuf { asks_dir.join("started") }
+fn started_file(asks_dir: &Path, claude: u32) -> PathBuf { started_dir(asks_dir).join(format!("{claude}.json")) }
+
+/// A hook: the session of the Claude Code process `claude` is this, now.
+pub fn mark_started(asks_dir: &Path, claude: u32, started: &Started) -> std::io::Result<()> {
+    std::fs::create_dir_all(started_dir(asks_dir))?;
+    write_whole(&started_file(asks_dir, claude), &serde_json::to_string(started).unwrap_or_default())
+}
+
+/// The mark of the session of `claude`, when there is one.
+pub fn started_of(asks_dir: &Path, claude: u32) -> Option<Started> {
+    serde_json::from_str(&std::fs::read_to_string(started_file(asks_dir, claude)).ok()?).ok()
+}
+
+/// A hook, as a session ends: its mark goes.
+pub fn forget_started(asks_dir: &Path, claude: u32) { let _ = std::fs::remove_file(started_file(asks_dir, claude)); }
+
+/// Every mark, by the pid of its Claude Code process.
+fn all_started(asks_dir: &Path) -> Vec<(u32, Started)> {
+    let mut found = vec![];
+    for entry in std::fs::read_dir(started_dir(asks_dir)).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(pid) = name.strip_suffix(".json").and_then(|n| n.parse::<u32>().ok()) else { continue };
+        let Ok(text) = std::fs::read_to_string(entry.path()) else { continue };
+        if let Ok(started) = serde_json::from_str::<Started>(&text) { found.push((pid, started)) }
+    }
+    found
+}
+
+/// Where a session runs, from its process: "app", "iterm" or "terminal".
+fn place_of(process: &Proc, entrypoint: Option<&str>) -> &'static str {
+    let by_an_app = entrypoint.is_some_and(|e| e != "cli") || crate::relay::driven_by_an_app(process.term_program.as_deref(), &process.args);
+    let iterm = crate::typing::terminal(process.term_program.as_deref(), process.lc_terminal.as_deref()).is_some();
+    if by_an_app { "app" } else if iterm && !process.tty.is_empty() { "iterm" } else { "terminal" }
+}
+
 /// Every Claude Code session running on this computer, the one heard from last first.
 /// `procs` answers what runs under the given pids (`ps_procs`).
 /// `asks_dir`: where the channels of this computer leave their marks.
@@ -173,7 +235,9 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
             if let Ok(record) = serde_json::from_str::<Value>(&text) { records.push((config.clone(), record)) }
         }
     }
-    let pids: Vec<u32> = records.iter().filter_map(|(_, r)| r["pid"].as_u64().map(|p| p as u32)).collect();
+    let marks = all_started(asks_dir);
+    let mut pids: Vec<u32> = records.iter().filter_map(|(_, r)| r["pid"].as_u64().map(|p| p as u32)).collect();
+    pids.extend(marks.iter().map(|(pid, _)| *pid).filter(|pid| !pids.contains(pid)).collect::<Vec<_>>());
     let running = procs(&pids);
     let mut sessions = vec![];
     for (config, record) in records {
@@ -183,19 +247,43 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
         let Some(process) = running.get(&pid).filter(|p| crate::relay::is_claude(&p.args)) else { continue };
         if !safe(id) || sessions.iter().any(|s: &Session| s.id == id) { continue }
         let cwd = record["cwd"].as_str().unwrap_or("").to_string();
-        let by_an_app = record["entrypoint"].as_str().is_some_and(|e| e != "cli")
-            || crate::relay::driven_by_an_app(process.term_program.as_deref(), &process.args);
-        let iterm = crate::typing::terminal(process.term_program.as_deref(), process.lc_terminal.as_deref()).is_some();
-        let place = if by_an_app { "app" } else if iterm && !process.tty.is_empty() { "iterm" } else { "terminal" };
+        let place = place_of(process, record["entrypoint"].as_str());
         let transcript = transcript_of(&config, &cwd, id);
+        // A record Claude Code has not yet given a status to: the hooks may know it.
+        let status = record["status"].as_str().filter(|s| !s.is_empty()).map(String::from)
+            .or_else(|| marks.iter().find(|(p, m)| *p == pid && m.id == id).map(|(_, m)| m.status.clone()))
+            .unwrap_or_default();
         let (model, branch) = if transcript.is_empty() { Default::default() } else { model_and_branch(&tail(&transcript, 64 * 1024)) };
         sessions.push(Session {
             id: id.to_string(), pid,
             info: SessionInfo { title: record["name"].as_str().unwrap_or("").to_string(), cwd, branch, model,
                                 profile: profile_name(Some(&config.to_string_lossy()), &home_text), computer: String::new() },
-            status: record["status"].as_str().unwrap_or("").to_string(),
+            status,
             place: place.to_string(), tty: process.tty.clone(), transcript,
             updated: record["updatedAt"].as_f64().or(record["startedAt"].as_f64()).unwrap_or(0.0) / 1000.0,
+            channel: crate::relay::channel_wanted(&process.args) && crate::relay::channel_of(asks_dir, pid).is_some(),
+        });
+    }
+    // Sessions Claude Code keeps no record of (yet), found by the hooks' marks. A mark whose
+    // process is gone, or is no Claude Code any more, is of a session that ended untidily.
+    for (pid, mark) in marks {
+        let Some(process) = running.get(&pid).filter(|p| crate::relay::is_claude(&p.args)) else {
+            // Only when it is sure: `ps` that failed knows of no process at all.
+            if !crate::relay::alive(pid) || running.contains_key(&pid) { forget_started(asks_dir, pid) }
+            continue
+        };
+        if !safe(&mark.id) || sessions.iter().any(|s| s.pid == pid || s.id == mark.id) { continue }
+        let transcript = if Path::new(&mark.transcript).is_file() { mark.transcript.clone() } else { String::new() };
+        // The record lies in CONFIG/projects/FOLDER/ID.jsonl: the profile is CONFIG's.
+        let config = Path::new(&mark.transcript).ancestors().nth(3).map(|c| c.to_string_lossy().into_owned()).filter(|c| !c.is_empty());
+        let (model, branch) = if transcript.is_empty() { Default::default() } else { model_and_branch(&tail(&transcript, 64 * 1024)) };
+        sessions.push(Session {
+            id: mark.id.clone(), pid,
+            info: SessionInfo { title: String::new(), cwd: mark.cwd.clone(), branch, model,
+                                profile: profile_name(config.as_deref(), &home_text), computer: String::new() },
+            status: mark.status.clone(),
+            place: place_of(process, None).to_string(), tty: process.tty.clone(), transcript,
+            updated: mark.at,
             channel: crate::relay::channel_wanted(&process.args) && crate::relay::channel_of(asks_dir, pid).is_some(),
         });
     }
@@ -646,6 +734,59 @@ mod tests {
         assert!(iterm.transcript.ends_with("aaaa-1.jsonl"));
         assert_eq!(recent(&iterm.transcript, 1)[0].text, "Good. Ship it.");
         assert_eq!(sessions[0].transcript, "", "no record yet is no record");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// What was seen on a real Mac: Claude Code 2.1 started in a new iTerm2 tab, at its first
+    /// prompt, with a key file in `sessions/` but no `PID.json`, for many minutes.
+    #[test]
+    fn a_brand_new_session_without_a_record_is_found_by_its_hooks_mark() {
+        let home = folder("brand-new");
+        let config = home.join(".claude");
+        std::fs::create_dir_all(config.join("sessions")).unwrap();
+        std::fs::write(config.join("sessions/31.0a1b.key"), "secret").unwrap();
+        let asks = home.join("asks");
+        let procs = |_: &[u32]| HashMap::from([
+            (31, Proc { tty: "/dev/ttys001".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
+                        term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()) }),
+            (32, Proc { tty: "/dev/ttys001".into(), args: "/Applications/Droid Ears.app/Contents/Resources/plugin-relay/bin/claude-relay channel".into(),
+                        term_program: Some("iTerm.app".into()), lc_terminal: None }),
+        ]);
+        assert!(local(&home, &asks, procs).is_empty(), "no record, no mark: nothing to find it by");
+
+        let id = "7706b3b0-3f16-4f6b-963c-12c364d903f9";
+        let transcript = config.join(format!("projects/-work-shop/{id}.jsonl")).to_string_lossy().into_owned();
+        mark_started(&asks, 31, &Started { id: id.into(), cwd: "/work/shop".into(), transcript: transcript.clone(), status: "idle".into(), at: 1000.0 }).unwrap();
+        let sessions = local(&home, &asks, procs);
+        assert_eq!(sessions.len(), 1);
+        let new = &sessions[0];
+        assert_eq!((new.id.as_str(), new.pid, new.place.as_str(), new.tty.as_str(), new.status.as_str()), (id, 31, "iterm", "/dev/ttys001", "idle"));
+        assert_eq!((new.info.cwd.as_str(), new.info.profile.as_str(), new.transcript.as_str(), new.updated), ("/work/shop", "", "", 1000.0),
+                   "no conversation yet: no record to read");
+        assert_eq!(why_not(new, &[]), None, "at its first prompt it takes a message");
+
+        // Its first prompt went in: busy until the turn ends. Then the record is there.
+        mark_started(&asks, 31, &Started { status: "busy".into(), ..started_of(&asks, 31).unwrap() }).unwrap();
+        assert!(why_not(&local(&home, &asks, procs)[0], &[]).unwrap().contains("working"));
+        std::fs::create_dir_all(config.join("projects/-work-shop")).unwrap();
+        std::fs::write(&transcript, record()).unwrap();
+        let read = &local(&home, &asks, procs)[0];
+        assert_eq!((read.transcript.as_str(), read.info.model.as_str()), (transcript.as_str(), "Opus 5.5"));
+
+        // Once Claude Code keeps a record, the record counts; where it says no status yet,
+        // the mark's is taken.
+        std::fs::write(config.join("sessions/31.json"), serde_json::json!({"pid": 31, "sessionId": id, "cwd": "/work/shop", "name": "Shop",
+            "entrypoint": "cli", "startedAt": 2_000_000}).to_string()).unwrap();
+        let sessions = local(&home, &asks, procs);
+        assert_eq!(sessions.len(), 1, "one session, not two");
+        assert_eq!((sessions[0].info.title.as_str(), sessions[0].status.as_str()), ("Shop", "busy"));
+
+        // A mark of a process that is gone goes.
+        mark_started(&asks, 4_000_001, &Started { id: "gone-1".into(), status: "idle".into(), ..Default::default() }).unwrap();
+        assert!(local(&home, &asks, procs).iter().all(|s| s.id != "gone-1"));
+        assert_eq!(started_of(&asks, 4_000_001), None);
+        forget_started(&asks, 31);
+        assert_eq!(started_of(&asks, 31), None);
         let _ = std::fs::remove_dir_all(&home);
     }
 

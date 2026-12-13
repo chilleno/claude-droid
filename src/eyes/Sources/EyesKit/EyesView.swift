@@ -5,7 +5,8 @@ import SwiftUI
 //
 // A phone on a stand is read from across a room: few things, large, on black. One thing at
 // a time has the screen, the most pressing first: a photo being taken, a question, text
-// Claude shows, the words being heard, and otherwise the time.
+// Claude shows, the words being heard, and otherwise the home screen: the time, what waits
+// for an answer, and what each session is doing.
 
 enum Look {
     static let ground = Color.black
@@ -55,15 +56,15 @@ public struct EyesView: View {
             }
             Spacer(minLength: 0)
             Group {
-                if let ask = model.asks.first { AskCard(ask: ask, more: model.asks.count - 1, answer: model.onAnswer, draft: model.draft).id(ask.id) }
+                if let ask = model.current { AskCard(model: model, ask: ask, more: model.asks.count - 1, answer: model.onAnswer, draft: model.draft).id(ask.id) }
                 else if model.talking || model.understanding { TalkCard(model: model) }
                 else if model.listening || !model.words.isEmpty { heard }
                 else if let shown = model.shown { ShownCard(shown: shown, dismiss: model.onDismissShown) }
-                else { Idle(model: model) }
+                else { Home(model: model) }
             }
             .padding(20)
             Spacer(minLength: 0)
-            if !model.following, model.asks.isEmpty { bottom }
+            if !model.following, model.current == nil { bottom }
         }
     }
 
@@ -72,7 +73,7 @@ public struct EyesView: View {
         VStack(spacing: 12) {
             if model.attending {
                 if !model.talkNote.isEmpty { Text(model.talkNote).font(.callout).foregroundStyle(Look.bad).multilineTextAlignment(.center) }
-                TalkButton(model: model)
+                TalkButton(model: model, showsTarget: true)
                 HStack(spacing: 12) {
                     Button { model.sessionsOpen = true } label: { Label("Sessions", systemImage: "bubble.left.and.bubble.right") }
                         .buttonStyle(Big(colour: Look.card)).disabled(!model.there)
@@ -97,13 +98,130 @@ public struct EyesView: View {
     }
 }
 
-/// The time, and how to be heard.
-struct Idle: View {
+/// The home screen: the time; and, when there is any, what waits for an answer and what
+/// each session is doing, so that who needs the user is seen at a glance.
+struct Home: View {
+    let model: EyesModel
+    private var lists: Bool { model.attending && !model.following && (!model.asks.isEmpty || !model.sessions.isEmpty) }
+    var body: some View {
+        if !lists { Idle(model: model) } else {
+            TimelineView(.periodic(from: .now, by: 30)) { moment in
+                let now = model.pretendTime ?? moment.date
+                VStack(spacing: 14) {
+                    Idle(model: model, small: true)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if !model.asks.isEmpty { PendingList(model: model) }
+                            if !model.sessions.isEmpty { SessionStates(model: model, now: now) }
+                        }
+                        .frame(maxWidth: 640)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Every question and permission that waits, oldest first; a tap opens its card.
+struct PendingList: View {
     let model: EyesModel
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("Waiting for you").font(.headline)
+                Text("\(model.asks.count)").font(.subheadline.weight(.bold)).foregroundStyle(.black)
+                    .padding(.horizontal, 8).padding(.vertical, 2).background(Look.accent, in: Capsule())
+            }
+            ForEach(model.asks, id: \.id) { ask in
+                Button { model.opened = ask.id; model.asksAside = false } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: ask.kind == .permission ? "lock.shield.fill" : "questionmark.bubble.fill")
+                            .font(.title3).foregroundStyle(Look.accent).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ask.kind == .permission ? "Allow \(ask.tool)?" : (ask.questions.first?.question ?? "A question"))
+                                .font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(ask.session.title.isEmpty ? (ask.session.line.isEmpty ? ask.place : ask.session.line) : ask.session.title)
+                                .font(.subheadline).foregroundStyle(Look.quiet).lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right").foregroundStyle(Look.quiet)
+                    }
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Look.accent.opacity(0.2), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Look.accent.opacity(0.6)))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// What each session is doing: those that need the user stand out (a question waits, or
+/// its turn ended), working ones are quiet. A tap opens its conversation.
+struct SessionStates: View {
+    let model: EyesModel
+    let now: Date
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Sessions").font(.headline)
+            ForEach(byNeed(model.sessions), id: \.id) { session in
+                Button { model.picked = session.id; model.toldNote = ""; model.sessionsOpen = true } label: { row(session) }
+                    .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ session: DeviceSession) -> some View {
+        let state = session.state
+        let needs = state == .waiting || state == .finished
+        let colour = state == .waiting ? Look.accent : Look.good
+        HStack(spacing: 12) {
+            sign(state).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.title).font(needs ? .headline : .subheadline).lineLimit(1)
+                    .foregroundStyle(needs ? Color.white : Look.quiet)
+                Text(words(session, state)).font(.subheadline).lineLimit(1)
+                    .foregroundStyle(needs ? colour : Look.quiet)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").foregroundStyle(Look.quiet).font(.footnote)
+        }
+        .padding(.horizontal, 14).padding(.vertical, needs ? 12 : 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(needs ? colour.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(needs ? colour.opacity(0.55) : Look.card))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func sign(_ state: SessionState) -> some View {
+        switch state {
+        case .waiting: Image(systemName: "hand.raised.fill").font(.title3).foregroundStyle(Look.accent)
+        case .finished: Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Look.good)
+        case .working: Image(systemName: "ellipsis").font(.body).foregroundStyle(Look.quiet)
+            // Still in a picture: a moving sign is drawn differently each time.
+            .symbolEffect(.variableColor.iterative, isActive: model.pretendTime == nil)
+        case .other: Image(systemName: "circle").font(.footnote).foregroundStyle(Look.quiet)
+        }
+    }
+
+    private func words(_ session: DeviceSession, _ state: SessionState) -> String {
+        switch state {
+        case .waiting: return "Waiting for your answer"
+        case .finished: return ["Finished — needs you", session.ago(now)].filter { !$0.isEmpty }.joined(separator: " · ")
+        case .working: return "working · \(session.line)"
+        case .other: return session.line
+        }
+    }
+}
+
+/// The time, and how to be heard. Small above the home screen's lists.
+struct Idle: View {
+    let model: EyesModel
+    var small = false
+    var body: some View {
         TimelineView(.periodic(from: .now, by: 20)) { moment in
-            VStack(spacing: 10) {
-                Text(model.pretendTime ?? moment.date, format: .dateTime.hour().minute()).font(.system(size: 96, weight: .thin)).monospacedDigit()
+            VStack(spacing: small ? 4 : 10) {
+                Text(model.pretendTime ?? moment.date, format: .dateTime.hour().minute()).font(.system(size: small ? 54 : 96, weight: .thin)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.3)
                 if model.following {
                     Text("Touch the screen or say “stop” to stop").font(.title3.weight(.semibold)).foregroundStyle(Look.accent)
@@ -177,13 +295,28 @@ struct WatchedBar: View {
 /// key on the Mac: the words are read before they are sent, and nothing sends them by itself.
 struct TalkButton: View {
     let model: EyesModel
+    /// On the home screen: the button says where what is said goes — the session marked with
+    /// the mic, or a new session when none is.
+    var showsTarget = false
+    /// "Fix the login redirect · shop", or "New session".
+    private var target: String {
+        guard let session = model.talkTarget else { return "New session" }
+        let folder = session.line.components(separatedBy: " · ").first ?? ""
+        return [session.title, folder == session.title ? "" : folder].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
     var body: some View {
         let (title, sign, colour): (String, String, Color) =
             model.talking ? ("Tap when you are done", "stop.fill", Look.bad)
             : model.understanding ? ("Understanding…", "ellipsis", Look.card)
             : ("Talk", "mic.fill", Look.accent)
-        return Label(title, systemImage: sign)
-            .font(.title3.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 18)
+        return VStack(spacing: 3) {
+            Label(title, systemImage: sign).font(.title3.weight(.semibold))
+            if showsTarget, model.there {
+                Label(target, systemImage: model.talkTarget == nil ? "plus.bubble" : "arrow.right.circle")
+                    .font(.footnote.weight(.medium)).lineLimit(1).opacity(0.85)
+            }
+        }
+            .frame(maxWidth: .infinity).padding(.vertical, showsTarget && model.there ? 11 : 18).padding(.horizontal, 12)
             .background(colour, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.14)))
             .opacity(model.there && !model.understanding ? 1 : 0.5)
@@ -192,7 +325,7 @@ struct TalkButton: View {
                 .onChanged { _ in if !model.talkPressed { model.talkPressed = true; model.onTalkDown() } }
                 .onEnded { _ in model.talkPressed = false; model.onTalkUp() })
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(model.talking ? "Stop talking" : "Talk"))
+            .accessibilityLabel(Text(model.talking ? "Stop talking" : (showsTarget ? "Talk to \(target)" : "Talk")))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.onTalkDown(); model.onTalkUp() }
     }
@@ -225,6 +358,7 @@ struct Big: ButtonStyle {
 
 /// A question or a permission of Claude's, answered here as at the Mac.
 struct AskCard: View {
+    let model: EyesModel
     let ask: AskItem
     /// How many more wait behind this one.
     let more: Int
@@ -235,14 +369,25 @@ struct AskCard: View {
     private var own: String { draft.own }
 
     private var from: String {
-        let title = ask.session.title.isEmpty ? ask.place : ask.session.title
-        return more > 0 ? "\(title) · \(more) more waiting" : title
+        // How many more wait is said on the button back to the list.
+        return ask.session.title.isEmpty ? ask.place : ask.session.title
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(from).font(.callout).foregroundStyle(Look.quiet).lineLimit(1)
+            HStack(spacing: 8) {
+                Text(from).font(.callout).foregroundStyle(Look.quiet).lineLimit(1)
+                Spacer(minLength: 4)
+                // Back to the home screen: this one, and any other, waits in its Pending list.
+                Button { model.asksAside = true; model.opened = nil } label: {
+                    Label(more > 0 ? "All \(more + 1)" : "Later", systemImage: "list.bullet")
+                }
+                .buttonStyle(.plain).foregroundStyle(Look.accent).font(.callout.weight(.semibold))
+            }
             if ask.kind == .permission { permission } else if at < ask.questions.count { question(ask.questions[at]) }
+            // Not here: the session's own window on the Mac asks it, as without this phone.
+            Button("Answer in the window on the Mac") { answer(ask, .terminal) }
+                .buttonStyle(.plain).foregroundStyle(Look.quiet).font(.callout).frame(maxWidth: .infinity)
         }
         .padding(22).frame(maxWidth: 640).background(Look.card, in: RoundedRectangle(cornerRadius: 22))
     }
@@ -293,6 +438,39 @@ struct AskCard: View {
                 }
             }
         }
+        spoken
+    }
+
+    /// "Speak an answer": the phone records until the button is pressed again, the Mac
+    /// understands it, and the words wait here to be read before they are sent — as at the
+    /// notch, they never go by themselves.
+    @ViewBuilder private var spoken: some View {
+        let mine = model.answering && (model.talking || model.understanding)
+        if mine {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: model.talking ? "waveform" : "ellipsis").font(.title2).foregroundStyle(Look.accent)
+                    .symbolEffect(.variableColor.iterative, isActive: model.talking && model.pretendTime == nil)
+                Text(model.talkWords.isEmpty ? (model.talking ? "Speak, then press Stop." : "Understanding…") : model.talkWords)
+                    .font(.title3).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            }
+        } else if !draft.heard.isEmpty {
+            Text("“\(draft.heard)”").font(.title3).fixedSize(horizontal: false, vertical: true)
+        }
+        if !draft.heardNote.isEmpty, !mine { Text(draft.heardNote).font(.callout).foregroundStyle(Look.bad) }
+        HStack(spacing: 10) {
+            if model.talking && model.answering {
+                Button { model.onSpeakAnswer() } label: { Label("Stop", systemImage: "stop.fill") }.buttonStyle(Big(colour: Look.bad))
+            } else if mine {
+                Button {} label: { Label("Understanding…", systemImage: "ellipsis") }.buttonStyle(Big(colour: Color(white: 0.2))).disabled(true)
+            } else {
+                Button { model.onSpeakAnswer() } label: { Label(draft.heard.isEmpty ? "Speak an answer" : "Speak again", systemImage: "mic.fill") }
+                    .buttonStyle(Big(colour: Color(white: 0.2)))
+                    .disabled(!model.there || model.talking || model.understanding)
+                if !draft.heard.isEmpty {
+                    Button("Send this answer") { model.give(draft.heard) }.buttonStyle(Big(colour: Look.accent))
+                }
+            }
+        }
     }
 
     /// Several choices of one question are joined with ", ", own words last.
@@ -306,7 +484,7 @@ struct AskCard: View {
 
     private func give(_ q: AskQuestion, _ text: String) {
         draft.answers[q.question] = text
-        draft.picked = []; draft.own = ""
+        draft.picked = []; draft.own = ""; draft.heard = ""; draft.heardNote = ""
         if at + 1 < ask.questions.count { draft.at += 1 } else { answer(ask, .answers(answers: draft.answers)) }
     }
 }
@@ -395,13 +573,20 @@ public struct SessionsSheet: View {
             Look.ground.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    if session != nil {
+                    if model.newOpen {
+                        Button { model.newOpen = false; model.startNote = "" } label: { Label("Sessions", systemImage: "chevron.left") }.buttonStyle(.plain).foregroundStyle(Look.accent)
+                    } else if session != nil {
                         Button { model.picked = nil; model.toldNote = "" } label: { Label("Sessions", systemImage: "chevron.left") }.buttonStyle(.plain).foregroundStyle(Look.accent)
                     } else { Text("Sessions").font(.title2.weight(.bold)) }
                     Spacer()
+                    if !model.newOpen, session == nil {
+                        Button { model.onNewSession() } label: { Label("New session", systemImage: "plus") }
+                            .buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline).disabled(!model.there)
+                            .padding(.trailing, 14)
+                    }
                     Button("Done") { model.sessionsOpen = false }.buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline)
                 }
-                if let session { write(to: session) } else { list }
+                if model.newOpen { newSession } else if let session { write(to: session) } else { list }
             }
             .padding(20)
         }
@@ -415,6 +600,10 @@ public struct SessionsSheet: View {
     private var list: some View {
         ScrollView {
             VStack(spacing: 10) {
+                if !model.startNote.isEmpty {
+                    Label(model.startNote, systemImage: model.startFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(model.startFailed ? Look.bad : Look.good).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if model.sessions.isEmpty {
                     Text("No Claude session runs on \(model.mac ?? "the Mac") right now.").foregroundStyle(Look.quiet).padding(.top, 40)
                 }
@@ -437,6 +626,51 @@ public struct SessionsSheet: View {
                 }
             }
         }
+    }
+
+    /// A new session: one of the Mac's recent project folders, and what to say first. The
+    /// Mac opens a new iTerm2 tab with Claude there.
+    @ViewBuilder private var newSession: some View {
+        Text("New session").font(.title2.weight(.bold))
+        Text("Claude starts in a new iTerm2 tab on \(model.mac ?? "the Mac"), in the folder you pick.").font(.footnote).foregroundStyle(Look.quiet)
+        ScrollView {
+            VStack(spacing: 8) {
+                if model.foldersLoading {
+                    Text("Asking \(model.mac ?? "the Mac") for its folders…").foregroundStyle(Look.quiet).padding(.top, 30)
+                } else if model.folders.isEmpty {
+                    Text(model.foldersNote.isEmpty ? "No recent project folder was found on the Mac." : model.foldersNote)
+                        .foregroundStyle(Look.quiet).padding(.top, 30).multilineTextAlignment(.center)
+                }
+                ForEach(model.folders, id: \.path) { folder in
+                    let picked = model.newFolder == folder.path
+                    Button { model.newFolder = folder.path; model.startNote = "" } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: picked ? "checkmark.circle.fill" : "folder").font(.title3)
+                                .foregroundStyle(picked ? Look.accent : Look.quiet).frame(width: 26)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(folder.name).font(.headline).lineLimit(1)
+                                Text(folder.path).font(.caption).foregroundStyle(Look.quiet).lineLimit(1).truncationMode(.head)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 11).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(picked ? Look.accent.opacity(0.22) : Look.card, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(picked ? .isSelected : [])
+                }
+            }
+        }
+        .frame(maxHeight: .infinity)
+        TextField("First message (optional)…", text: $model.firstMessage, axis: .vertical)
+            .lineLimit(1...4).textFieldStyle(.plain).padding(14)
+            .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
+        if !model.startNote.isEmpty, model.startFailed {
+            Label(model.startNote, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Look.bad).font(.callout)
+        }
+        Button { model.onStart() } label: { Label(model.starting ? "Starting Claude…" : "Start", systemImage: "play.fill").frame(maxWidth: .infinity) }
+            .buttonStyle(Big(colour: Look.accent))
+            .disabled(model.starting || model.newFolder == nil || !model.there)
     }
 
     @ViewBuilder private func write(to session: DeviceSession) -> some View {

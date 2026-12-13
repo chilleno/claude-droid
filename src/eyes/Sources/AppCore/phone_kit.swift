@@ -714,6 +714,12 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
      */
     func sound(id: String, samples: [Float]) 
     
+    /**
+     * Start a new session in one of those folders (by its path), with `text` first when
+     * there is any; a `Started` event answers with the same id.
+     */
+    func startSession(id: String, folder: String, text: String) 
+    
     func stop() 
     
     func target(bearing: Float, distance: Float, sure: Float) 
@@ -739,6 +745,11 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
      * While watched: a small JPEG of what the camera sees, and the box around the person.
      */
     func view(picture: Data, person: [Float]) 
+    
+    /**
+     * The Mac's recent project folders are wanted; a `Folders` event answers.
+     */
+    func wantFolders() 
     
 }
 /**
@@ -1004,6 +1015,21 @@ open func sound(id: String, samples: [Float])  {try! rustCall() {
 }
 }
     
+    /**
+     * Start a new session in one of those folders (by its path), with `text` first when
+     * there is any; a `Started` event answers with the same id.
+     */
+open func startSession(id: String, folder: String, text: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_start_session(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(folder),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+    
 open func stop()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_phone_kit_fn_method_devicelink_stop(
@@ -1082,6 +1108,17 @@ open func view(picture: Data, person: [Float])  {try! rustCall() {
 }
 }
     
+    /**
+     * The Mac's recent project folders are wanted; a `Folders` event answers.
+     */
+open func wantFolders()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_want_folders(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
 
     
 }
@@ -1128,6 +1165,69 @@ public func FfiConverterTypeDeviceLink_lift(_ handle: UInt64) throws -> DeviceLi
 }
 
 
+
+
+/**
+ * A project folder on the Mac that a new session can be started in.
+ */
+public struct DeviceFolder: Equatable, Hashable {
+    /**
+     * In full: what is sent back to start one there.
+     */
+    public var path: String
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * In full: what is sent back to start one there.
+         */path: String, name: String) {
+        self.path = path
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceFolder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceFolder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceFolder {
+        return
+            try DeviceFolder(
+                path: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceFolder, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceFolder_lift(_ buf: RustBuffer) throws -> DeviceFolder {
+    return try FfiConverterTypeDeviceFolder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceFolder_lower(_ value: DeviceFolder) -> RustBuffer {
+    return FfiConverterTypeDeviceFolder.lower(value)
+}
 
 
 /**
@@ -1462,6 +1562,14 @@ public struct DeviceSession: Equatable, Hashable {
      * What is said aloud to this phone goes to this one.
      */
     public var chosen: Bool
+    /**
+     * A question or a permission of it waits for the user.
+     */
+    public var waiting: Bool
+    /**
+     * Seconds since 1970 of its last change, by the Mac's clock; 0: not known.
+     */
+    public var since: Double
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1474,13 +1582,21 @@ public struct DeviceSession: Equatable, Hashable {
          */whyNot: String, 
         /**
          * What is said aloud to this phone goes to this one.
-         */chosen: Bool) {
+         */chosen: Bool, 
+        /**
+         * A question or a permission of it waits for the user.
+         */waiting: Bool, 
+        /**
+         * Seconds since 1970 of its last change, by the Mac's clock; 0: not known.
+         */since: Double) {
         self.id = id
         self.title = title
         self.line = line
         self.status = status
         self.whyNot = whyNot
         self.chosen = chosen
+        self.waiting = waiting
+        self.since = since
     }
 
     
@@ -1504,7 +1620,9 @@ public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
                 line: FfiConverterString.read(from: &buf), 
                 status: FfiConverterString.read(from: &buf), 
                 whyNot: FfiConverterString.read(from: &buf), 
-                chosen: FfiConverterBool.read(from: &buf)
+                chosen: FfiConverterBool.read(from: &buf), 
+                waiting: FfiConverterBool.read(from: &buf), 
+                since: FfiConverterDouble.read(from: &buf)
         )
     }
 
@@ -1515,6 +1633,8 @@ public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
         FfiConverterString.write(value.status, into: &buf)
         FfiConverterString.write(value.whyNot, into: &buf)
         FfiConverterBool.write(value.chosen, into: &buf)
+        FfiConverterBool.write(value.waiting, into: &buf)
+        FfiConverterDouble.write(value.since, into: &buf)
     }
 }
 
@@ -1740,6 +1860,17 @@ public enum DeviceEvent: Equatable, Hashable {
     )
     case lines(session: String, lines: [DeviceLine]
     )
+    /**
+     * The Mac's recent project folders, for a new session; or none, and why.
+     */
+    case folders(folders: [DeviceFolder], problem: String
+    )
+    /**
+     * What became of starting a new session: its id (empty until Claude runs) and its
+     * folder's name, or why there is none.
+     */
+    case started(id: String, session: String, title: String, problem: String
+    )
 
 
 
@@ -1804,6 +1935,12 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         )
         
         case 15: return .lines(session: try FfiConverterString.read(from: &buf), lines: try FfiConverterSequenceTypeDeviceLine.read(from: &buf)
+        )
+        
+        case 16: return .folders(folders: try FfiConverterSequenceTypeDeviceFolder.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 17: return .started(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -1898,6 +2035,20 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             writeInt(&buf, Int32(15))
             FfiConverterString.write(session, into: &buf)
             FfiConverterSequenceTypeDeviceLine.write(lines, into: &buf)
+            
+        
+        case let .folders(folders,problem):
+            writeInt(&buf, Int32(16))
+            FfiConverterSequenceTypeDeviceFolder.write(folders, into: &buf)
+            FfiConverterString.write(problem, into: &buf)
+            
+        
+        case let .started(id,session,title,problem):
+            writeInt(&buf, Int32(17))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterString.write(session, into: &buf)
+            FfiConverterString.write(title, into: &buf)
+            FfiConverterString.write(problem, into: &buf)
             
         }
     }
@@ -2012,6 +2163,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDeviceFolder: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceFolder]
+
+    public static func write(_ value: [DeviceFolder], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceFolder.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceFolder] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceFolder]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceFolder.read(from: &buf))
         }
         return seq
     }
@@ -2421,6 +2597,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_phone_kit_checksum_method_devicelink_sound() != 27917) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_phone_kit_checksum_method_devicelink_start_session() != 6767) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_phone_kit_checksum_method_devicelink_stop() != 13556) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2440,6 +2619,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_view() != 61817) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_want_folders() != 59607) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_constructor_devicelink_new() != 55804) {

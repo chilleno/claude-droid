@@ -15,5 +15,6 @@ pub mod prompts;
 pub mod relay;
 pub mod session;
 pub mod sessions;
+pub mod starting;
 pub mod settings;
 pub mod typing;

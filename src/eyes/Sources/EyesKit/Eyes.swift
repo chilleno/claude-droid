@@ -24,8 +24,16 @@ public final class Eyes: NSObject {
     /// The Talk button: the id being recorded, the one whose words are awaited, when the
     /// button went down, and whether that press began the recording.
     var talkId = "", dictating = "", talkDown = Date.distantPast, talkBegan = false
+    /// The ask whose question is being answered by voice ("": the recording is for writing).
+    var answering = ""
     /// The id of what was last written for a session and is not answered yet.
     var telling = ""
+    /// The id of the new session being started, while the Mac has not answered. Kept over a
+    /// lost connection: the Mac sends the outcome on the next one, and the Start itself is
+    /// never sent again (a second one could open a second tab).
+    var starting = ""
+    /// The last start asked for: its outcome is still taken after the phone gave up waiting.
+    var lastStart: (id: String, folder: String, text: String)?
     /// Messages are wanted here: the switch is on and the device takes part.
     var takesMessages: Bool { model.messagesOn && model.attending }
     /// False where no camera may be opened (the checks): following is then only pretended.
@@ -60,7 +68,10 @@ public final class Eyes: NSObject {
         model.onSwitches = { [unowned self] in keepSwitches() }
         model.onAnswer = { [unowned self] ask, reply in
             link.reply(id: ask.id, reply: reply)
+            // Answered here: gone from here at once; the Mac takes it off the other phones,
+            // the notch and the lists.
             model.asks.removeAll { $0.id == ask.id }
+            if model.opened == ask.id { model.opened = nil }
         }
         // OK on what is shown also ends its being read aloud.
         model.onDismissShown = { [unowned self] in model.shown = nil; shownUntil = nil; voice.hush() }
@@ -118,6 +129,22 @@ public final class Eyes: NSObject {
         link.heardEnd(id: id)
         awaitWords(id)
     }
+    /// As if this had been said with "Speak an answer" on the question shown.
+    public func pretendSpeakAnswer(_ samples: [Float]) {
+        guard let ask = model.current, ask.kind == .question else { return }
+        let id = UUID().uuidString
+        answering = ask.id; model.answering = true
+        model.draft.heard = ""; model.draft.heardNote = ""
+        link.dictate(id: id)
+        link.sound(id: id, samples: samples)
+        link.heardEnd(id: id)
+        awaitWords(id)
+    }
+    /// The checks: the last start sent again, as a phone that sent it twice would.
+    public func pretendRepeatStart() {
+        guard let last = lastStart else { return }
+        link.startSession(id: last.id, folder: last.folder, text: last.text)
+    }
     public func pretendTarget(bearing: Float, distance: Float, sure: Float) { link.target(bearing: bearing, distance: distance, sure: sure) }
     public func pretendPose(x: Float, y: Float, heading: Float, tilt: Float) { link.pose(x: x, y: y, heading: heading, tilt: tilt) }
 
@@ -152,28 +179,75 @@ public final class Eyes: NSObject {
         if status != lastStatus { lastStatus = status; link.setStatus(status: status); applyListening(); applyWatching() }
         if let until = shownUntil, Date() >= until { model.shown = nil; shownUntil = nil }
         for event in link.events() { take(event) }
+        // The question being answered by voice went (answered on the Mac, or cancelled): the
+        // recording is not for anything any more.
+        if model.answering, model.current?.id != answering {
+            if model.talking { endTalk(wanted: false) } else { model.answering = false; answering = ""; dictating = ""; model.understanding = false; model.talkWords = "" }
+        }
         if model.there != link.there() { model.there = link.there(); applyListening() }
+    }
+
+    /// The words of the Talk button land where they are read before they are sent, as on the
+    /// Mac: on the page that is open (a session's, or a new session's first message), and
+    /// from the home screen with the session the button names — or, with none chosen, as the
+    /// first message of a new session. (They used to open the list with nothing picked when
+    /// several sessions ran and none was chosen: the words were then nowhere to be seen.)
+    func land(_ text: String) {
+        func joined(_ was: String) -> String { was.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text : was + " " + text }
+        if model.sessionsOpen, model.newOpen { model.firstMessage = joined(model.firstMessage); return }
+        if model.sessionsOpen, model.picked != nil { model.writing = joined(model.writing); model.toldNote = ""; return }
+        if let target = model.talkTarget {
+            model.picked = target.id
+            model.writing = joined(model.writing); model.toldNote = ""
+            model.sessionsOpen = true
+        } else {
+            model.firstMessage = joined(model.firstMessage)
+            model.sessionsOpen = true
+            model.onNewSession()
+        }
+    }
+
+    /// The checks: as if the Mac had understood `text` of a Talk recording.
+    public func pretendDictated(_ text: String) {
+        let id = UUID().uuidString
+        dictating = id; model.understanding = true
+        take(.dictated(id: id, text: text, problem: ""))
     }
 
     func take(_ event: DeviceEvent) {
         switch event {
         case .connected(let mac):
             model.mac = mac; model.there = true; model.note = ""
+            // The Mac sends every question that waits as the connection begins: what was
+            // shown before is not kept (it may have been answered elsewhere meanwhile).
+            model.asks = []; model.opened = nil
             // The camera is asked for now, while the user is at the phone: asked at the
             // first photo, the question would sit under the sign and the photo would be late.
             if model.cameraOn, findsPeople { camera.askOnce() }
             applyListening()
         case .disconnected(let why):
+            // A recording, or the words awaited for one, cannot arrive any more: it is said so
+            // at once, before the microphone stops, rather than waited for.
+            if model.talking || !dictating.isEmpty { talkLost("The connection to the Mac was lost: what was said did not arrive. Try again.") }
             model.there = false; model.note = why; model.asks = []; model.sessions = []; model.telling = false
+            model.foldersLoading = false
             model.watched = false
             if model.following { setFollowing(false) }
             applyWatching()
             applyListening()
         case .ask(let ask):
             guard takesMessages else { return }
-            if !model.asks.contains(where: { $0.id == ask.id }) { model.asks.append(ask); onNotice() }
+            if !model.asks.contains(where: { $0.id == ask.id }) {
+                // The first to come takes the screen, as before; while the user looks at the
+                // home screen with others waiting, a new one joins the Pending list there.
+                if model.asks.isEmpty { model.asksAside = false }
+                model.asks.append(ask); onNotice()
+            }
         case .cancel(let id):
+            // Answered somewhere (the notch, another phone, Pending, the terminal): gone here too.
             model.asks.removeAll { $0.id == id }
+            if model.opened == id { model.opened = nil }
+            if model.asks.isEmpty { model.asksAside = false }
         case .show(let id, let title, let text, let seconds):
             guard takesMessages else { link.done(id: id, problem: model.attending ? "Messages are switched off on the device." : "That device is not listening right now: someone has to press “Listen here” on it."); return }
             model.shown = ShownText(id: id, title: title, text: text)
@@ -197,15 +271,22 @@ public final class Eyes: NSObject {
         case .sessions(let sessions):
             model.sessions = takesMessages ? sessions : []
             if let picked = model.picked, !sessions.contains(where: { $0.id == picked }) { model.picked = nil }
+            // The session started here is listed now: its conversation is shown.
+            if let awaited = model.awaitedSession, sessions.contains(where: { $0.id == awaited }) {
+                model.awaitedSession = nil
+                if model.sessionsOpen, !model.newOpen { model.picked = awaited; model.toldNote = "" }
+            }
         case .dictated(let id, let text, let problem):
             guard id == dictating else { return }
             dictating = ""; model.understanding = false; model.talkWords = ""
+            // Spoken as an answer: the words wait on the question card to be read and sent.
+            if model.answering {
+                model.answering = false; answering = ""
+                if text.isEmpty { model.draft.heardNote = problem.isEmpty ? "Nothing was understood. Try again." : problem } else { model.draft.heard = text }
+                return
+            }
             guard !text.isEmpty else { model.talkNote = problem.isEmpty ? "Nothing was understood. Try again." : problem; return }
-            // The words land where they are read before they are sent, as on the Mac.
-            model.writing = model.writing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text : model.writing + " " + text
-            if model.picked == nil { model.picked = model.sessions.first { $0.chosen }?.id ?? (model.sessions.count == 1 ? model.sessions.first?.id : nil) }
-            model.toldNote = ""
-            model.sessionsOpen = true
+            land(text)
         case .lines(let session, let lines):
             if session == model.picked { model.lines = lines }
         case .told(let id, let session, let problem):
@@ -214,6 +295,18 @@ public final class Eyes: NSObject {
             model.toldFailed = !problem.isEmpty
             model.toldNote = problem.isEmpty ? "Sent to \(session)" : problem
             if problem.isEmpty { model.writing = "" }
+        case .folders(let folders, let problem):
+            model.folders = folders; model.foldersNote = problem; model.foldersLoading = false
+            if let picked = model.newFolder, !folders.contains(where: { $0.path == picked }) { model.newFolder = nil }
+        case .started(let id, let session, let title, let problem):
+            guard id == starting || (starting.isEmpty && id == lastStart?.id) else { return }
+            starting = ""; model.starting = false
+            model.startFailed = !problem.isEmpty
+            if problem.isEmpty {
+                model.startNote = "Started in \(title)"
+                model.firstMessage = ""; model.newFolder = nil; model.newOpen = false
+                if !session.isEmpty { model.awaitedSession = session }
+            } else { model.startNote = problem }
         case .names(let names):
             model.names = names
             setNames(names)

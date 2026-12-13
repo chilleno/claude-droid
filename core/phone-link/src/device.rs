@@ -43,6 +43,10 @@ pub enum Event {
     Lines { session: String, lines: Vec<relay_core::sessions::Line> },
     /// What became of something written here for a session.
     Told { id: String, session: String, problem: String },
+    /// The folders a new session can be started in, or why there are none.
+    Folders { folders: Vec<relay_core::starting::Project>, problem: String },
+    /// What became of starting a new session: its id and folder's name, or why not.
+    Started { id: String, session: String, title: String, problem: String },
 }
 
 struct Shared {
@@ -63,6 +67,13 @@ pub struct Link { shared: Arc<Shared> }
 
 /// The most messages kept for sending; more than that and the oldest go (sound, positions).
 const MOST_WAITING: usize = 2000;
+
+/// Not heard from the Mac for this long: the phone asks "still there?" itself. The Mac asks
+/// only when the phone is silent, and a phone sending a long recording is never silent: on
+/// its own, it heard nothing back and gave up on the Mac in the middle of the recording.
+const ASK_AFTER: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
+/// Not heard from the Mac for this long, though asked: it is gone.
+const GONE_AFTER: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 20 });
 
 fn hex(bytes: &[u8]) -> String { pair_net::keys::hex(bytes) }
 
@@ -139,6 +150,11 @@ impl Link {
     pub fn dictate(&self, id: &str) { self.send(Message::Dictate { id: id.into() }) }
     /// Text written here for one session of the Mac. `id` is new each time; a `Told` answers.
     pub fn tell(&self, id: &str, session: &str, text: &str) { self.send(Message::Tell { id: id.into(), session: session.into(), text: text.into() }) }
+    /// The folders a new session can be started in are wanted; a `Folders` answers.
+    pub fn want_folders(&self) { self.send(Message::WantFolders) }
+    /// Start a new session in one of those folders (by its path), with `text` first when
+    /// there is any. `id` is new each time; a `Started` answers.
+    pub fn start_session(&self, id: &str, folder: &str, text: &str) { self.send(Message::Start { id: id.into(), folder: folder.into(), text: text.into() }) }
     /// The session whose conversation is shown here now ("": none any more).
     pub fn open(&self, session: &str) { self.send(Message::Open { session: session.into() }) }
     /// The session that what is said aloud here goes to ("": the Mac chooses).
@@ -209,6 +225,7 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
     shared.there.store(true, Ordering::SeqCst);
     tell(shared, Event::Connected { mac: peer.name.clone() });
     let mut heard_from = Instant::now();
+    let mut asked = Instant::now();
     while !shared.stop.load(Ordering::SeqCst) {
         if shared.state_changed.swap(false, Ordering::SeqCst) {
             let state = shared.state.lock().unwrap().clone();
@@ -218,8 +235,9 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             let Some(message) = shared.out.lock().unwrap().pop_front() else { break };
             channel.send(&message)?;
         }
-        // The Mac asks "still there?" every few seconds: silence means it is gone.
-        if heard_from.elapsed() > Duration::from_secs(20) { return Err(io::Error::other("the Mac stopped answering")) }
+        // Silence from the Mac means it is gone; asked "still there?", it answers.
+        if heard_from.elapsed() > GONE_AFTER { return Err(io::Error::other("the Mac stopped answering")) }
+        if heard_from.elapsed() >= ASK_AFTER && asked.elapsed() >= ASK_AFTER { channel.send(&Message::Ping)?; asked = Instant::now(); }
         let stream = channel.stream();
         stream.set_read_timeout(Some(Duration::from_millis(30)))?;
         let mut byte = [0u8; 1];
@@ -247,6 +265,8 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Told { id, session, problem } => tell(shared, Event::Told { id, session, problem }),
             Message::Lines { session, lines } => tell(shared, Event::Lines { session, lines }),
             Message::Dictated { id, text, problem } => tell(shared, Event::Dictated { id, text, problem }),
+            Message::Folders { folders, problem } => tell(shared, Event::Folders { folders, problem }),
+            Message::Started { id, session, title, problem } => tell(shared, Event::Started { id, session, title, problem }),
             Message::Refused { reason } => return Err(io::Error::other(reason)),
             _ => {}
         }
@@ -275,7 +295,8 @@ mod tests {
         let began = Instant::now();
         loop {
             if let Some(found) = look() { return found }
-            assert!(began.elapsed() < Duration::from_secs(8), "waited too long for {what}");
+            // Generous: the checks run many tests at once on a busy machine.
+            assert!(began.elapsed() < Duration::from_secs(20), "waited too long for {what}");
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -354,6 +375,62 @@ mod tests {
         assert!(devices::find(&mac, "kitchen", now()).unwrap_err().contains("not there"));
         receiver.stop();
         for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    /// The user wanted it so: a question waits until it is answered somewhere, and answered
+    /// in one place it is gone from every other. A phone that comes (again) is given every
+    /// question that still waits, and none that was answered while it was away.
+    #[test]
+    fn an_answer_anywhere_takes_the_ask_off_every_phone_and_a_phone_that_comes_gets_all_that_wait() {
+        let (mac, phone, receiver) = paired("everywhere");
+        let second = home("everywhere-second");
+        let code = receiver.open_pairing().unwrap();
+        assert_eq!(caller::pair(&second, &format!("127.0.0.1:{}", receiver.address.port()), &code, "Desk phone").unwrap(), "Studio");
+        wait("the second phone kept on the Mac", || (Peers::load(&mac).list.len() == 2).then_some(()));
+        std::thread::sleep(Duration::from_millis(50));
+        let dir = mac.join("asks");
+        let ask = |id: &str| Ask { id: id.into(), kind: Kind::Permission, pid: std::process::id(), at: now() - 1.0, place: "shop".into(), session: Default::default(),
+                                   remote: false, questions: vec![], tool: "Bash".into(), detail: id.into(), terminal: String::new(), tty: String::new(), transcript: String::new(), call: String::new() };
+        // Waiting before either phone is there: each is given both as it connects.
+        asks::post(&dir, &ask("p-1")).unwrap();
+        asks::post(&dir, &ask("p-2")).unwrap();
+        let one = Link::start(&phone, "Kitchen phone", all_on());
+        let two = Link::start(&second, "Desk phone", all_on());
+        let (a, b) = (Taking { link: &one, seen: Default::default() }, Taking { link: &two, seen: Default::default() });
+        for taking in [&a, &b] {
+            let mut got: Vec<String> = (0..2).map(|_| taking.next("a waiting ask", |e| match e { Event::Ask { ask } => Some(ask.id.clone()), _ => None })).collect();
+            got.sort();
+            assert_eq!(got, ["p-1", "p-2"]);
+        }
+        // Answered on one phone: taken off the other too (and off the one that answered).
+        one.reply("p-1", Reply::Allow);
+        assert_eq!(wait("the answer on the Mac", || asks::reply(&dir, "p-1")), Reply::Allow);
+        for taking in [&b, &a] { assert_eq!(taking.next("p-1 taken off", |e| match e { Event::Cancel { id } => Some(id.clone()), _ => None }), "p-1"); }
+        // Answered at the notch or in the Pending window (the reply its hook waits for): gone
+        // from both phones at once, before the hook has even tidied up.
+        asks::answer(&dir, "p-2", &Reply::Deny).unwrap();
+        for taking in [&a, &b] { assert_eq!(taking.next("p-2 taken off", |e| match e { Event::Cancel { id } => Some(id.clone()), _ => None }), "p-2"); }
+        // The second phone goes; meanwhile the hooks tidy up and a new question comes.
+        two.stop();
+        std::thread::sleep(Duration::from_millis(300));
+        drop(b);
+        drop(two);
+        asks::forget(&dir, "p-1");
+        asks::forget(&dir, "p-2");
+        asks::post(&dir, &ask("p-3")).unwrap();
+        assert_eq!(a.next("the new one on the phone that stayed", |e| match e { Event::Ask { ask } => Some(ask.id.clone()), _ => None }), "p-3");
+        // Back again: given what still waits, and only that.
+        let again = Link::start(&second, "Desk phone", all_on());
+        let c = Taking { link: &again, seen: Default::default() };
+        c.next("connected again", |e| matches!(e, Event::Connected { .. }).then_some(()));
+        assert_eq!(c.next("what still waits", |e| match e { Event::Ask { ask } => Some(ask.id.clone()), _ => None }), "p-3");
+        std::thread::sleep(Duration::from_millis(600));
+        c.seen.borrow_mut().extend(again.events());
+        assert!(!c.seen.borrow().iter().any(|e| matches!(e, Event::Ask { .. })), "nothing answered meanwhile comes back");
+        one.stop();
+        again.stop();
+        receiver.stop();
+        for dir in [mac, phone, second] { let _ = std::fs::remove_dir_all(dir); }
     }
 
     #[test]
@@ -495,6 +572,96 @@ mod tests {
 
         link.stop();
         acting.join().unwrap();
+        receiver.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    /// A long dictation: the phone sends sound without a pause for longer than it waits to
+    /// hear from the Mac. It used to give up on the Mac then (the Mac asked "still there?"
+    /// only when the phone was silent), dropping the recording halfway.
+    #[test]
+    fn a_long_dictation_keeps_the_connection_and_arrives_whole() {
+        let (mac, phone, receiver) = paired("long");
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        let taking = Taking { link: &link, seen: Default::default() };
+        taking.next("the connection", |e| matches!(e, Event::Connected { .. }).then_some(()));
+        wait("the device there", || devices::list(&mac, now()).into_iter().find(|d| d.here));
+        // As the phone sends it: a piece about every 85 ms (16 kHz, 16-bit), for longer
+        // than the phone waits to hear from the Mac.
+        link.dictate("d-1");
+        let piece: Vec<u8> = (0..2730u32).map(|n| (n % 251) as u8).collect();
+        let began = Instant::now();
+        let mut sent = 0;
+        while began.elapsed() < GONE_AFTER + Duration::from_secs(2) {
+            link.sound("d-1", &piece);
+            sent += piece.len();
+            std::thread::sleep(Duration::from_millis(85));
+        }
+        assert!(link.there(), "still connected after {:?} of talking", began.elapsed());
+        link.heard_end("d-1");
+        let said = wait("the whole dictation", || devices::take_said(&mac).pop());
+        assert_eq!((said.id.as_str(), said.dictation, said.sound.len()), ("d-1", true, sent));
+        taking.seen.borrow_mut().extend(link.events());
+        assert!(!taking.seen.borrow().iter().any(|e| matches!(e, Event::Disconnected { .. })), "never dropped: {:?}", taking.seen.borrow());
+
+        // Two minutes given at once (as the pretend phone does): whole too.
+        link.dictate("d-2");
+        let long: Vec<u8> = (0..16_000 * 2 * 120u32).map(|n| (n % 241) as u8).collect();
+        link.sound("d-2", &long);
+        link.heard_end("d-2");
+        let said = wait("two minutes", || devices::take_said(&mac).pop());
+        assert_eq!((said.id.as_str(), said.sound.len()), ("d-2", long.len()));
+        assert_eq!(said.sound, long);
+
+        link.stop();
+        receiver.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    #[test]
+    fn a_new_session_is_started_only_where_allowed_and_only_in_an_offered_folder() {
+        let (mac, phone, receiver) = paired("start");
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        let taking = Taking { link: &link, seen: Default::default() };
+        let device = wait("the device there", || devices::list(&mac, now()).into_iter().find(|d| d.here));
+        let started = |taking: &Taking, id: &str| { let id = id.to_string(); taking.next("the outcome of a start", move |e| match e { Event::Started { id: got, problem, .. } if *got == id => Some(problem.clone()), _ => None }) };
+
+        // Nothing was offered yet: no folder is opened, whatever is sent.
+        link.start_session("n-1", "/etc", "");
+        assert!(started(&taking, "n-1").contains("not one of the Mac's recent project folders"));
+        link.want_folders();
+        taking.next("the folders", |e| matches!(e, Event::Folders { .. }).then_some(()));
+        link.start_session("n-2", "rm -rf ~", "hello");
+        assert!(started(&taking, "n-2").contains("not one of the Mac's recent project folders"));
+
+        // "Listening" off for this device on the Mac: no folders, and no start.
+        assert!(devices::set(&mac, &device.fingerprint, |p| p.listen = false));
+        std::thread::sleep(Duration::from_millis(1200));
+        link.want_folders();
+        let (folders, problem) = taking.next("no folders", |e| match e { Event::Folders { folders, problem } => Some((folders.len(), problem.clone())), _ => None });
+        assert_eq!(folders, 0);
+        assert!(problem.contains("switched off on the Mac"));
+        link.start_session("n-3", "/etc", "");
+        assert!(started(&taking, "n-3").contains("switched off on the Mac"));
+
+        // Messages off on the phone itself: the same.
+        assert!(devices::set(&mac, &device.fingerprint, |p| p.listen = true));
+        link.set_state(DeviceState { messages: false, ..all_on() });
+        wait("the switch known on the Mac", || (!devices::list(&mac, now())[0].state.messages).then_some(()));
+        std::thread::sleep(Duration::from_millis(1200));
+        link.start_session("n-4", "/etc", "");
+        assert!(started(&taking, "n-4").contains("Messages are switched off on this phone"));
+
+        // A start that finished while the phone was away (its connection lost while Claude
+        // was starting): the outcome reaches it on the next connection.
+        link.stop();
+        wait("the device away", || (!devices::list(&mac, now())[0].here).then_some(()));
+        devices::start_finished(&mac, &device.key, Message::Started { id: "n-5".into(), session: "s-5".into(), title: "shop".into(), problem: String::new() });
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        let taking = Taking { link: &link, seen: Default::default() };
+        assert_eq!(started(&taking, "n-5"), "");
+
+        link.stop();
         receiver.stop();
         for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
     }

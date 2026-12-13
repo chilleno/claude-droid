@@ -26,16 +26,28 @@ final class PretendViewCamera: ViewCamera {
 /// The pretend phone without a window. It prints what the Mac asks of it, one line each,
 /// and takes orders on standard input:
 ///   answer allow | deny | LABEL     answer the question on the screen
+///   answer window                   "Answer in the window on the Mac"
+///   aside                           back from the card to the home screen and its Pending list
+///   pending ID                      tap that question in the Pending list
+///   dictated TEXT                   as if the Mac had understood TEXT of a Talk recording
+///   send                            the Send (or Start) button of the page open
+///   home                            close the sessions sheet: back to the home screen
 ///   sound FILE                      as if FILE (a sound file) had been said after the name
 ///   target BEARING DISTANCE SURE    as if the person to follow were there
 ///   pose X Y HEADING TILT
 ///   switch camera|microphone|messages on|off
 ///   touch                           a touch on the screen (stops following)
 ///   talk FILE                       as if FILE (a sound file) had been said with the Talk button
+///   speak                           press "Speak an answer" on the question shown
+///   speak FILE                      as if FILE had been said with "Speak an answer"
+///   send-heard                      "Send this answer": the words understood answer the question shown
 ///   open SESSION                    show that session's conversation
 ///   attend on|off                   "Listen here" and "Stop listening"
 ///   tell SESSION TEXT               write TEXT to the session with that id
 ///   choose SESSION                  what is said aloud goes to that session
+///   folders                         the New session button: the Mac's folders are asked for
+///   start PATH [TEXT]               start a new session in that folder, TEXT said first
+///   start-again                     the last start sent once more, with the same id
 ///   unwatch                         the Stop button of the sign that the Mac watches
 ///   quit
 /// EYES_PAIR="HOST:PORT CODE" pairs first when it is not paired yet.
@@ -61,7 +73,12 @@ enum Headless {
         Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
             tell("pair", model.pairNote.isEmpty ? (model.mac.map { "PAIRED \($0)" } ?? "") : "PAIR_FAILED \(model.pairNote)")
             tell("there", model.mac == nil ? "" : (model.there ? "THERE \(model.mac ?? "")" : "AWAY \(model.note)"))
-            tell("ask", model.asks.first.map { ask in
+            tell("pending", model.mac == nil ? "" : "PENDING \(model.asks.count)\(model.asks.isEmpty ? "" : " " + model.asks.map(\.id).joined(separator: ","))")
+            // What the home screen says of each session, in its order.
+            tell("states", model.sessions.isEmpty ? "" : "STATES " + byNeed(model.sessions).map { "\($0.id):\($0.state.rawValue)" }.joined(separator: " "))
+            tell("talkto", model.there ? "TALK_TO \(model.talkTarget?.id ?? "new")" : "")
+            tell("first", model.firstMessage.isEmpty ? "" : "FIRST_MESSAGE \(model.firstMessage)")
+            tell("ask", model.current.map { ask in
                 ask.kind == .permission ? "ASK \(ask.id) permission \(ask.tool): \(ask.detail)"
                     : "ASK \(ask.id) question \(ask.questions.map { "\($0.question) [\($0.options.map(\.label).joined(separator: " | "))]" }.joined(separator: " ; "))"
             } ?? (said["ask"] == nil ? "" : "NO_ASK"))
@@ -72,9 +89,14 @@ enum Headless {
             tell("names", model.names.isEmpty ? "" : "NAMES \(model.names.joined(separator: ","))")
             tell("sessions", model.attending ? "SESSIONS \(model.sessions.count)" : "")
             tell("writing", model.writing.isEmpty ? "" : "WRITING \(model.writing)")
+            tell("heard", model.draft.heard.isEmpty ? "" : "HEARD_ANSWER \(model.draft.heard)")
+            tell("heardnote", model.draft.heardNote.isEmpty ? "" : "ANSWER_FAILED \(model.draft.heardNote)")
+            tell("question", model.current.map { $0.kind == .question && $0.questions.count > 1 ? "QUESTION \(model.draft.at + 1) of \($0.questions.count)" : "" } ?? "")
             tell("talknote", model.talkNote.isEmpty ? "" : "TALK_FAILED \(model.talkNote)")
             tell("lines", model.picked == nil ? "" : "LINES \(model.lines.count)")
             tell("told", model.toldNote.isEmpty ? "" : "TOLD \(model.toldFailed ? "failed" : "ok"): \(model.toldNote)")
+            tell("folders", model.foldersLoading || !model.newOpen ? "" : "FOLDERS \(model.folders.count)\(model.foldersNote.isEmpty ? "" : " \(model.foldersNote)")" + model.folders.map { "\nFOLDER \($0.name) \($0.path)" }.joined())
+            tell("started", model.startNote.isEmpty ? "" : "STARTED \(model.startFailed ? "failed" : "ok"): \(model.startNote)")
             tell("watched", model.watched ? "WATCHED" : (said["watched"] == nil ? "" : "NOT_WATCHED"))
             tell("following", model.following ? "FOLLOWING" : (said["following"] == nil ? "" : "NOT_FOLLOWING"))
         }
@@ -84,11 +106,25 @@ enum Headless {
                 DispatchQueue.main.async {
                     switch words.first {
                     case "answer":
-                        guard let ask = model.asks.first else { print("NOTHING_TO_ANSWER"); return }
+                        guard let ask = model.current else { print("NOTHING_TO_ANSWER"); return }
                         let given = words.dropFirst().joined(separator: " ")
-                        if ask.kind == .permission { model.onAnswer(ask, given == "allow" ? .allow : .deny) }
-                        else { model.onAnswer(ask, .answers(answers: Dictionary(uniqueKeysWithValues: ask.questions.map { ($0.question, given) }))) }
+                        if given == "window" { model.onAnswer(ask, .terminal) }
+                        else if ask.kind == .permission { model.onAnswer(ask, given == "allow" ? .allow : .deny) }
+                        // The question shown, as a tap on an option: the next one comes after it.
+                        else { model.give(given) }
                         print("ANSWERED \(ask.id) \(given)")
+                    case "aside":
+                        model.asksAside = true; model.opened = nil
+                    case "pending":
+                        guard words.count > 1 else { return }
+                        model.opened = words[1]; model.asksAside = false
+                    case "dictated":
+                        eyes.pretendDictated(words.dropFirst().joined(separator: " "))
+                        print("DICTATED to \(model.newOpen ? "new" : (model.picked ?? "nothing"))")
+                    case "home":
+                        model.newOpen = false; model.picked = nil; model.sessionsOpen = false
+                    case "send":
+                        if model.newOpen { model.onStart() } else { model.onTell() }
                     case "sound":
                         guard let samples = sound(words.dropFirst().joined(separator: " ")) else { print("NO_SOUND"); return }
                         eyes.pretendHeard(samples)
@@ -109,6 +145,15 @@ enum Headless {
                         guard let samples = sound(words.dropFirst().joined(separator: " ")) else { print("NO_SOUND"); return }
                         eyes.pretendTalk(samples)
                         print("TALKED \(samples.count) samples")
+                    case "speak":
+                        guard words.count > 1 else { model.onSpeakAnswer(); return }
+                        guard let samples = sound(words.dropFirst().joined(separator: " ")) else { print("NO_SOUND"); return }
+                        eyes.pretendSpeakAnswer(samples)
+                        print("SPOKE \(samples.count) samples")
+                    case "send-heard":
+                        guard !model.draft.heard.isEmpty else { print("NOTHING_HEARD"); return }
+                        print("SENT_HEARD \(model.draft.heard)")
+                        model.give(model.draft.heard)
                     case "open":
                         model.sessionsOpen = true
                         model.picked = words.count > 1 ? words[1] : nil
@@ -118,9 +163,18 @@ enum Headless {
                     case "tell":
                         guard words.count >= 3 else { return }
                         // No list to pick from in the checks: the session is named.
-                        model.sessions.append(DeviceSession(id: words[1], title: words[1], line: "", status: "idle", whyNot: "", chosen: false))
+                        model.sessions.append(DeviceSession(id: words[1], title: words[1], line: "", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0))
                         model.picked = words[1]; model.writing = words.dropFirst(2).joined(separator: " ")
                         model.onTell()
+                    case "folders":
+                        model.sessionsOpen = true; model.picked = nil
+                        model.onNewSession()
+                    case "start":
+                        guard words.count >= 2 else { return }
+                        model.newOpen = true
+                        model.newFolder = words[1]; model.firstMessage = words.dropFirst(2).joined(separator: " ")
+                        model.onStart()
+                    case "start-again": eyes.pretendRepeatStart(); print("STARTED_AGAIN")
                     case "choose": model.onChoose(words.count > 1 ? words[1] : ""); print("CHOSE \(words.count > 1 ? words[1] : "-")")
                     case "unwatch": model.onStopWatching(); print("STOPPED_WATCHING")
                     case "touch": if model.following { model.onStopFollowing(); print("TOUCHED") }

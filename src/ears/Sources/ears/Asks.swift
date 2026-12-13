@@ -9,7 +9,8 @@ import SwiftUI
 // plugin's hook hands it to this app (core: asks.rs). It is shown where the small droid
 // looks out, and what is picked here goes back to Claude through the hook. Nothing is typed
 // into a terminal and no key is pressed. There is no time limit: an ask stays until it is
-// answered, or sent to the terminal with its button. Several asks wait in a line.
+// answered — here, on a phone, in the Pending window or in the terminal — or sent to the
+// terminal with its button. Several asks wait in a line; the first is shown here.
 
 /// What the panel shows.
 @Observable final class AskModel {
@@ -263,6 +264,10 @@ final class Asks {
 
     var isShowing: Bool { stages.values.contains { $0.window.isVisible } }
 
+    /// Every ask that waits for an answer, oldest first: what the folder holds, not only
+    /// what this panel took on (the Pending window and the menu show it).
+    func waiting() -> [AskItem] { FileManager.default.fileExists(atPath: dir) ? asksPending(dir: dir) : [] }
+
     init(dataHome: String, ears: Ears) {
         dir = dataHome + "/asks"
         settings = SettingsFile(path: dataHome + "/config")
@@ -356,7 +361,8 @@ final class Asks {
     private func secondsLeft(_ item: AskItem) -> Int? {
         // Another computer's has its own clock; one shown in a terminal too is not held.
         guard !item.remote, !item.id.hasPrefix("typed-"), !item.id.hasPrefix("relay-") else { return nil }
-        guard let handover = Int(settings.get(key: "ask_handover") ?? "60"), handover > 0 else { return nil }
+        // No time set (the default): it waits until it is answered somewhere, with no clock.
+        guard let handover = Int(settings.get(key: "ask_handover") ?? "never"), handover > 0 else { return nil }
         let files = FileManager.default
         func changed(_ name: String) -> Date? { (try? files.attributesOfItem(atPath: dir + "/" + name))?[.modificationDate] as? Date }
         guard let posted = changed(item.id + ".ask.json") else { return nil }
@@ -435,6 +441,17 @@ final class Asks {
         stopSpeaking()
         model.picked = []; model.heard = ""
         if model.index + 1 < item.questions.count { model.index += 1; show() } else { finish(.answers(answers: answers)) }
+    }
+
+    /// Answered somewhere else in this app (the Pending window): the same as here. The one on
+    /// the screen moves on at once; the hook, a phone and the folder learn it from the reply.
+    func answer(_ item: AskItem, _ reply: AskReply) {
+        if model.item?.id == item.id { return finish(reply) }
+        let written = askAnswer(dir: dir, id: item.id, reply: reply)
+        print("ASK: \(item.id) → \(reply) (Pending)\(written ? "" : " (could not be written)")")
+        passed.insert(item.id)
+        line.removeAll { $0.id == item.id }
+        show()
     }
 
     private func finish(_ reply: AskReply) {

@@ -33,6 +33,10 @@ public struct ShownText: Equatable {
     public var answers: [String: String] = [:]
     public var picked: Set<String> = []
     public var own = ""
+    /// What the Mac understood of an answer spoken for this question, waiting to be sent.
+    public var heard = ""
+    /// Why speaking an answer gave nothing, when it did not.
+    public var heardNote = ""
 }
 
 @Observable public final class EyesModel {
@@ -54,9 +58,24 @@ public struct ShownText: Equatable {
     public var pairNote = ""
 
     // What is on the screen.
-    public var asks: [AskItem] = [] { didSet { if asks.first?.id != oldValue.first?.id { draft = AskDraft() } } }
+    /// Every question and permission that waits, oldest first: the Mac sends all of them
+    /// whenever the phone connects, and takes each off once it is answered anywhere.
+    public var asks: [AskItem] = [] { didSet { freshDraft() } }
+    /// The one tapped in the Pending list, by its id; none: the oldest.
+    public var opened: String? { didSet { freshDraft() } }
+    /// The user went from the card back to the home screen: the questions wait in its
+    /// Pending list until one is tapped.
+    public var asksAside = false { didSet { freshDraft() } }
+    /// The question or permission on the screen, when one is.
+    public var current: AskItem? { asksAside ? nil : (asks.first { $0.id == opened } ?? asks.first) }
     /// The answer being put together for the question on the screen.
     public var draft = AskDraft()
+    @ObservationIgnored private var draftFor: String?
+    /// Another ask on the screen: its answer begins afresh.
+    private func freshDraft() {
+        let now = current?.id
+        if now != draftFor { draftFor = now; draft = AskDraft() }
+    }
     public var shown: ShownText?
     /// What the Mac understood while the user speaks; the line under it says what became of it.
     public var words = ""
@@ -87,6 +106,9 @@ public struct ShownText: Equatable {
     // Talking to Claude from here: the sessions on the Mac, the one picked, what is written.
     public var sessions: [DeviceSession] = []
     public var sessionsOpen = false { didSet { if sessionsOpen != oldValue { lines = []; onOpen(sessionsOpen ? picked ?? "" : "") } } }
+    /// The session the Talk button of the home screen talks to: the one marked with the mic
+    /// (`chosen`). None: what is said there starts a new session.
+    public var talkTarget: DeviceSession? { sessions.first { $0.chosen } }
     /// The session picked in the list, by its id.
     public var picked: String? { didSet { if picked != oldValue { lines = []; onOpen(sessionsOpen ? picked ?? "" : "") } } }
     /// What was last said in the session picked, oldest first.
@@ -97,6 +119,9 @@ public struct ShownText: Equatable {
     public var talkWords = ""
     public var understanding = false
     public var talkNote = ""
+    /// The recording (or the words awaited) is an answer to the question on the screen,
+    /// not something to write: the words go to the question card.
+    public var answering = false
     /// A finger is on the Talk button.
     @ObservationIgnored public var talkPressed = false
     public var writing = ""
@@ -104,6 +129,19 @@ public struct ShownText: Equatable {
     public var toldNote = ""
     public var toldFailed = false
     public var telling = false
+    /// Starting a new session: the page is open, the Mac's recent project folders (or why
+    /// there are none), the one picked (its path), the first message, and what became of it.
+    public var newOpen = false
+    public var folders: [DeviceFolder] = []
+    public var foldersNote = ""
+    public var foldersLoading = false
+    public var newFolder: String?
+    public var firstMessage = ""
+    public var starting = false
+    public var startNote = ""
+    public var startFailed = false
+    /// The session just started: picked as soon as the Mac lists it.
+    public var awaitedSession: String?
     /// For pictures: the time the clock shows, so that two drawings are the same.
     public var pretendTime: Date?
 
@@ -120,14 +158,72 @@ public struct ShownText: Equatable {
     @ObservationIgnored public var onTalkDown: () -> Void = {}
     @ObservationIgnored public var onTalkUp: () -> Void = {}
     @ObservationIgnored public var onCancelTalk: () -> Void = {}
+    /// "Speak an answer" on a question: the first press records, the next ends it.
+    @ObservationIgnored public var onSpeakAnswer: () -> Void = {}
     /// The conversation of this session is shown now ("": none).
     @ObservationIgnored public var onOpen: (String) -> Void = { _ in }
     @ObservationIgnored public var onLookAtVoice: () -> Void = {}
     @ObservationIgnored public var onTryVoice: () -> Void = {}
     /// Send what is written to the session picked.
     @ObservationIgnored public var onTell: () -> Void = {}
+    /// The page for a new session opens: the Mac's folders are asked for.
+    @ObservationIgnored public var onNewSession: () -> Void = {}
+    /// Start a new session in the folder picked, with the first message when there is one.
+    @ObservationIgnored public var onStart: () -> Void = {}
     /// What is said aloud here goes to this session ("": the Mac chooses).
     @ObservationIgnored public var onChoose: (String) -> Void = { _ in }
+
+    /// The question on the screen is answered with `text`: the next one of the same ask
+    /// comes, and after the last one all the answers go to the Mac together.
+    public func give(_ text: String) {
+        guard let ask = current, draft.at < ask.questions.count else { return }
+        draft.answers[ask.questions[draft.at].question] = text
+        draft.picked = []; draft.own = ""; draft.heard = ""; draft.heardNote = ""
+        if draft.at + 1 < ask.questions.count { draft.at += 1 } else { onAnswer(ask, .answers(answers: draft.answers)) }
+    }
+}
+
+// MARK: what a session is doing, at a glance
+
+/// What a session of the Mac is doing, as the home screen shows it: who needs the user.
+public enum SessionState: String {
+    /// A question or a permission of it waits for an answer.
+    case waiting
+    /// Its turn ended: it is at its prompt, waiting for the next message.
+    case finished
+    /// Claude is working there.
+    case working
+    /// Not known.
+    case other
+}
+
+public extension DeviceSession {
+    var state: SessionState {
+        if waiting { return .waiting }
+        switch status { case "idle": return .finished; case "busy": return .working; default: return .other }
+    }
+
+    /// "just now", "4 min ago", "2 h ago": how long since its last change.
+    func ago(_ now: Date) -> String {
+        guard since > 0 else { return "" }
+        let seconds = max(0, Int(now.timeIntervalSince1970 - since))
+        if seconds < 60 { return "just now" }
+        if seconds < 3600 { return "\(seconds / 60) min ago" }
+        if seconds < 86400 { return "\(seconds / 3600) h ago" }
+        return "\(seconds / 86400) d ago"
+    }
+}
+
+/// The sessions in the order the home screen lists them: those that need the user first
+/// (a question waiting, then finished ones, the latest first), working ones last.
+public func byNeed(_ sessions: [DeviceSession]) -> [DeviceSession] {
+    let rank: [SessionState: Int] = [.waiting: 0, .finished: 1, .working: 2, .other: 3]
+    return sessions.enumerated().sorted { a, b in
+        let (x, y) = (rank[a.element.state] ?? 3, rank[b.element.state] ?? 3)
+        if x != y { return x < y }
+        if a.element.since != b.element.since { return a.element.since > b.element.since }
+        return a.offset < b.offset
+    }.map(\.element)
 }
 
 // MARK: the phone's own things, different on an iPhone and on a Mac

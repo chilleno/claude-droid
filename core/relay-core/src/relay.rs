@@ -74,7 +74,7 @@ pub fn ps_lookup(pid: u32) -> Option<(u32, String)> {
 }
 
 extern "C" { #[link_name = "kill"] fn libc_kill(pid: i32, signal: i32) -> i32; }
-fn alive(pid: u32) -> bool { pid > 1 && unsafe { libc_kill(pid as i32, 0) } == 0 }
+pub(crate) fn alive(pid: u32) -> bool { pid > 1 && unsafe { libc_kill(pid as i32, 0) } == 0 }
 
 /// The channel: "I relay for this Claude Code".
 pub fn mark_channel(dir: &Path, claude: u32, pid: u32) {

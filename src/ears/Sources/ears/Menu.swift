@@ -61,6 +61,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         _ = add(menu, "Voice history…", #selector(openHistory))
         _ = add(menu, "Copy last transcription", #selector(copyLast))
+        if appMode { _ = add(menu, "Pending…", #selector(openPending), id: "pending") }
         _ = add(menu, "Claude sessions…", #selector(openSessions))
         if appMode { _ = add(menu, "My devices…", #selector(openDevices)) }
         if appMode {
@@ -110,6 +111,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
             entry("update")?.title = "⬆︎ Droid Ears \(offer.version) is available…"
             entry("update")?.isHidden = false
         } else { entry("update")?.isHidden = true }
+        if let pending = entry("pending") {
+            // How many questions and permissions wait, of every session.
+            let count = ears.asks.waiting().count
+            pending.title = count == 0 ? "Pending — nothing waits…" : "Pending — \(count) waiting…"
+        }
         entry("model")?.title = "Speech model: \(ears.speechModel.name)…"
         entry("blocked")?.isHidden = !appMode || Hotkey.allowed
         entry("record")?.title = ears.phase == .recording ? "Stop and paste" : "Start recording"
@@ -124,6 +130,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc func toggleWake() { ears.setWake(!ears.wake) }
     @objc func openHistory() { window.show() }
     @objc func openSessions() { ears.sessionsWindow.show() }
+    @objc func openPending() { ears.pendingWindow.show() }
     @objc func openDroidView() { ears.droidViewWindow.show() }
     @objc func openDevices() { ears.devicesWindow.show() }
     @objc func openSettings() { ears.openSettings() }

@@ -19,8 +19,16 @@ public final class Listening {
     /// While the Talk button holds the microphone: what the phone itself makes of the
     /// words so far, to show meanwhile. The Mac's model has the last word.
     var onPartial: (String) -> Void = { _ in }
+    /// The Talk button's recording reached the longest one (`longestTalk`) and was ended
+    /// here: what was said until then went, and the app says it was cut.
+    var onCut: (String) -> Void = { _ in }
+    /// The longest recording of the Talk button, in seconds.
+    public static let longestTalk: TimeInterval = 120
     /// The Talk button holds the microphone: no name is needed and silence ends nothing.
     private var talking = false
+    /// While talking: what the phone made of the words before its recogniser started
+    /// afresh (it stops by itself after about a minute).
+    private var earlier = ""
     public var isRunning: Bool { queue.sync { running } }
     public static let stopWords = ["stop", "para", "alto", "quieto", "halt"]
 
@@ -31,6 +39,8 @@ public final class Listening {
     private var converter: AVAudioConverter?
     private let wanted = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
     private var running = false
+    /// Speech recognition is allowed here: the name can be listened for.
+    private var speechAllowed = false
     private var taskBegan = Date()
     /// The last seconds of sound, so that what was said with the name is not cut off.
     private var recent: [Float] = []
@@ -45,10 +55,16 @@ public final class Listening {
         queue.async { [self] in
             guard !running else { return }
             running = true
-            SFSpeechRecognizer.requestAuthorization { [self] status in
-                guard status == .authorized else { queue.async { self.running = false }; return }
-                AVCaptureDevice.requestAccess(for: .audio) { [self] allowed in
-                    queue.async { if allowed, self.running { self.open() } else { self.running = false } }
+            // The Talk button needs the microphone only: the Mac makes out the words. The
+            // speech recogniser here only listens for the name. It used to be asked first and
+            // a "no" to it left the microphone shut, so Talk did nothing at all.
+            AVCaptureDevice.requestAccess(for: .audio) { [self] allowed in
+                queue.async { if allowed, self.running { self.open() } else { self.running = false } }
+                SFSpeechRecognizer.requestAuthorization { [self] status in
+                    queue.async {
+                        self.speechAllowed = status == .authorized
+                        if self.speechAllowed, self.running, self.converter != nil { self.look() }
+                    }
                 }
             }
         }
@@ -72,6 +88,7 @@ public final class Listening {
             guard running else { return false }
             sending = (id, Date(), Date())
             talking = true
+            earlier = ""
             // Afresh, so that what is shown meanwhile is only what is said from now.
             look()
             return true
@@ -99,9 +116,15 @@ public final class Listening {
         guard format.sampleRate > 0, let converter = AVAudioConverter(from: format, to: wanted) else { running = false; return }
         self.converter = converter
         input.removeTap(onBus: 0)
+        // The tap runs on the audio thread: it touches nothing of this object's but the
+        // queue, and hands over a copy (the engine may use its buffer again). Everything
+        // else, the recogniser's request included, is only ever touched on the queue: the
+        // request used to be fed from the audio thread while the queue replaced it or let it
+        // go (when the microphone stopped, say, as the connection to the Mac was lost in the
+        // middle of a recording), and the app could crash.
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
-            self?.request?.append(buffer)
-            self?.queue.async { self?.heard(buffer) }
+            guard let self, let copy = Listening.copy(buffer) else { return }
+            self.queue.async { self.request?.append(copy); self.heard(copy) }
         }
         engine.prepare()
         do { try engine.start() } catch { input.removeTap(onBus: 0); running = false; return }
@@ -109,17 +132,33 @@ public final class Listening {
     }
 
     private func close() {
-        task?.cancel(); task = nil
-        request?.endAudio(); request = nil
+        // The sound stops first; then what was fed by it.
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        task?.cancel(); task = nil
+        request?.endAudio(); request = nil
         recent = []
+        earlier = ""
+    }
+
+    /// A buffer of the tap, copied.
+    static func copy(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard buffer.frameLength > 0, let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength) else { return nil }
+        copy.frameLength = buffer.frameLength
+        let from = buffer.audioBufferList, to = copy.mutableAudioBufferList
+        let source = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: from)), target = UnsafeMutableAudioBufferListPointer(to)
+        for (a, b) in zip(source, target) {
+            guard let data = a.mData, let into = b.mData else { return nil }
+            memcpy(into, data, Int(min(a.mDataByteSize, b.mDataByteSize)))
+        }
+        return copy
     }
 
     /// Start looking for the name afresh: a recogniser's memory of what was said is short.
     private func look() {
-        task?.cancel()
-        request?.endAudio()
+        task?.cancel(); task = nil
+        request?.endAudio(); request = nil
+        guard speechAllowed else { return }
         let recognizer = SFSpeechRecognizer()
         self.recognizer = recognizer
         guard let recognizer, recognizer.isAvailable else { return }
@@ -131,9 +170,20 @@ public final class Listening {
         request.contextualStrings = names
         self.request = request
         taskBegan = Date()
-        task = recognizer.recognitionTask(with: request) { [weak self] result, _ in
-            guard let self, let text = result?.bestTranscription.formattedString else { return }
-            self.queue.async { self.said(text) }
+        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            guard let self else { return }
+            let text = result?.bestTranscription.formattedString
+            let over = error != nil || result?.isFinal == true
+            self.queue.async {
+                guard self.request === request else { return }
+                if let text { self.said(text) }
+                // The recogniser stops by itself after about a minute: while talking, it
+                // starts afresh, and what it had is kept in front of what comes next.
+                if over, self.talking {
+                    if let text, !text.isEmpty { self.earlier = self.earlier.isEmpty ? text : self.earlier + " " + text }
+                    self.look()
+                }
+            }
         }
     }
 
@@ -150,7 +200,11 @@ public final class Listening {
     }
 
     private func said(_ text: String) {
-        if talking { DispatchQueue.main.async { self.onPartial(text) }; return }
+        if talking {
+            let shown = earlier.isEmpty ? text : earlier + " " + text
+            DispatchQueue.main.async { self.onPartial(shown) }
+            return
+        }
         if running, watchForStop, Listening.hasName(text, names: Listening.stopWords) {
             DispatchQueue.main.async { self.onStop() }
             look()
@@ -182,11 +236,14 @@ public final class Listening {
             if loud { now.loud = Date(); sending = now }
             DispatchQueue.main.async { self.onSound(now.id, samples) }
             // Over: two and a half seconds of silence, or a minute in all. With the Talk
-            // button silence ends nothing: the button does, or two minutes.
-            if talking ? Date().timeIntervalSince(now.began) > 120 : (Date().timeIntervalSince(now.loud) > 2.5 || Date().timeIntervalSince(now.began) > 60) {
+            // button silence ends nothing: the button does, or the longest recording, which
+            // the app is told of (what was said until then still goes).
+            let cut = talking && Date().timeIntervalSince(now.began) > Listening.longestTalk
+            if cut || (!talking && (Date().timeIntervalSince(now.loud) > 2.5 || Date().timeIntervalSince(now.began) > 60)) {
                 sending = nil
                 talking = false
-                DispatchQueue.main.async { self.onEnd(now.id) }
+                earlier = ""
+                DispatchQueue.main.async { self.onEnd(now.id); if cut { self.onCut(now.id) } }
                 look()
             }
         } else if Date().timeIntervalSince(taskBegan) > 45 {

@@ -184,6 +184,19 @@ pub enum DeviceEvent {
     Told { id: String, session: String, problem: String },
     Dictated { id: String, text: String, problem: String },
     Lines { session: String, lines: Vec<DeviceLine> },
+    /// The Mac's recent project folders, for a new session; or none, and why.
+    Folders { folders: Vec<DeviceFolder>, problem: String },
+    /// What became of starting a new session: its id (empty until Claude runs) and its
+    /// folder's name, or why there is none.
+    Started { id: String, session: String, title: String, problem: String },
+}
+
+/// A project folder on the Mac that a new session can be started in.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct DeviceFolder {
+    /// In full: what is sent back to start one there.
+    pub path: String,
+    pub name: String,
 }
 
 /// One thing said in a session: by the user, or by Claude.
@@ -205,6 +218,10 @@ pub struct DeviceSession {
     pub why_not: String,
     /// What is said aloud to this phone goes to this one.
     pub chosen: bool,
+    /// A question or a permission of it waits for the user.
+    pub waiting: bool,
+    /// Seconds since 1970 of its last change, by the Mac's clock; 0: not known.
+    pub since: f64,
 }
 
 /// One picture of what a device's camera sees, for the window on the Mac.
@@ -307,10 +324,12 @@ impl DeviceLink {
             Event::Names { names } => DeviceEvent::Names { names },
             Event::Watch { on } => DeviceEvent::Watch { on },
             Event::Sessions { sessions } => DeviceEvent::Sessions { sessions: sessions.into_iter().map(|s| DeviceSession {
-                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen }).collect() },
+                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since }).collect() },
             Event::Told { id, session, problem } => DeviceEvent::Told { id, session, problem },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
             Event::Lines { session, lines } => DeviceEvent::Lines { session, lines: lines.into_iter().map(|l| DeviceLine { user: l.user, text: l.text }).collect() },
+            Event::Folders { folders, problem } => DeviceEvent::Folders { folders: folders.into_iter().map(|f| DeviceFolder { path: f.path, name: f.name }).collect(), problem },
+            Event::Started { id, session, title, problem } => DeviceEvent::Started { id, session, title, problem },
         }).collect()
     }
 
@@ -335,6 +354,11 @@ impl DeviceLink {
     pub fn dictate(&self, id: String) { self.link.dictate(&id) }
     /// Text written at the device for one session; a `Told` event answers with the same id.
     pub fn tell(&self, id: String, session: String, text: String) { self.link.tell(&id, &session, &text) }
+    /// The Mac's recent project folders are wanted; a `Folders` event answers.
+    pub fn want_folders(&self) { self.link.want_folders() }
+    /// Start a new session in one of those folders (by its path), with `text` first when
+    /// there is any; a `Started` event answers with the same id.
+    pub fn start_session(&self, id: String, folder: String, text: String) { self.link.start_session(&id, &folder, &text) }
     /// The session whose conversation the device shows now ("": none any more).
     pub fn open(&self, session: String) { self.link.open(&session) }
     /// The session that what is said aloud at the device goes to ("": the Mac chooses).

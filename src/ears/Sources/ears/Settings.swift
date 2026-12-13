@@ -81,7 +81,9 @@ struct RuleRow: Identifiable, Equatable {
     /// Where Claude's questions are answered: on (only while another app is in front),
     /// always, off.
     var macAsk = "on"
-    var askHandover = "60"
+    /// Seconds before a held question goes back to Claude's own window; "never" (the
+    /// default): it waits until it is answered somewhere.
+    var askHandover = "never"
     /// The Mac's own sounds: which set (beeps, system, files), how loud (0 to 100), and
     /// through which output ("" is the Mac's current one).
     var macSoundSet = "beeps"
@@ -313,14 +315,14 @@ struct SettingsView: View {
                         Text("Every screen").tag("all")
                     }
                     if model.macAsk != "off" {
-                        Picker("Terminals other than iTerm2: hand over after", selection: saved(\.askHandover, "ask_handover") { $0 }) {
+                        Picker("Hand a question back to Claude's window after", selection: saved(\.askHandover, "ask_handover") { $0 }) {
+                            Text("Never (wait for an answer)").tag("never")
                             Text("30 seconds").tag("30")
                             Text("1 minute").tag("60")
                             Text("2 minutes").tag("120")
                             Text("5 minutes").tag("300")
-                            Text("Never").tag("never")
                         }
-                        note("In iTerm2 a question shows in the terminal and here at once, and the first answer counts. In other terminals it waits here until handed over. Permissions show in both places there when Claude Code is started like this (a preview feature; it warns when it starts):")
+                        note("A question waits until you answer it somewhere — at the notch, on a phone, in Pending, or in Claude's window — and is then gone from all of them. In iTerm2 it also shows in the terminal at once. In other terminals permissions show in both places when Claude Code is started like this (a preview feature; it warns when it starts):")
                         HStack {
                             Text(channelCommand).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                             Button("Copy") {
@@ -840,7 +842,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.devices = devicesList(now: Date().timeIntervalSince1970)
         model.myName = remoteComputerName()
         model.macAsk = ["always", "off"].contains(all["mac_ask"] ?? "") ? (all["mac_ask"] ?? "on") : "on"
-        model.askHandover = ["30", "60", "120", "300", "never"].contains(all["ask_handover"] ?? "") ? (all["ask_handover"] ?? "60") : "60"
+        model.askHandover = ["30", "60", "120", "300", "never"].contains(all["ask_handover"] ?? "") ? (all["ask_handover"] ?? "never") : "never"
         model.macSoundSet = ["system", "files"].contains(all["mac_sound_set"] ?? "") ? (all["mac_sound_set"] ?? "beeps") : "beeps"
         model.macVolume = max(0, min(100, Double(all["mac_volume"] ?? "") ?? 70))
         model.outputs = MacSound.outputs()
