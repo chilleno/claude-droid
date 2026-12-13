@@ -124,6 +124,12 @@ public final class Eyes: NSObject {
     /// Show what would be said without saying it (the checks run without a sound).
     public func setSilent(_ silent: Bool) { voice.silent = silent }
 
+    /// For the checks: each piece of the Mac's voice as it plays (id, index, samples), and
+    /// each text said with the phone's own voice.
+    public func onVoice(played: @escaping (String, UInt32, Int) -> Void, said: @escaping (String) -> Void) {
+        voice.onPlayed = played; voice.onSaid = said
+    }
+
     /// For the checks, where no microphone and no camera are used: as if this had been said
     /// after the name, and as if the person to follow were there.
     public func pretendHeard(_ samples: [Float]) {
@@ -318,6 +324,15 @@ public final class Eyes: NSObject {
             guard takesMessages else { link.done(id: id, problem: model.attending ? "Messages are switched off on the device." : "That device is not listening right now: someone has to press “Listen here” on it."); return }
             voice.say(text)
             link.done(id: id, problem: "")
+        case .voice(let id, let index, let last, let rate, let sound):
+            // The Mac's voice for what is said: begun, for whoever waits on the Mac, with the
+            // first piece; refused then too.
+            guard takesMessages else {
+                if index == 0 { link.done(id: id, problem: model.attending ? "Messages are switched off on the device." : "That device is not listening right now: someone has to press “Listen here” on it.") }
+                return
+            }
+            voice.play(id: id, index: index, last: last, rate: rate, sound: sound)
+            if index == 0 { link.done(id: id, problem: "") }
         case .look(let id, let which):
             look(id: id, which: which)
         case .words(let id, let text):

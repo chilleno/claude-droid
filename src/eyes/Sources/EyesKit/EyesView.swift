@@ -651,9 +651,10 @@ struct DeviceSettings: View {
                 LabeledContent("Voice", value: model.voiceName)
                 Button("Hear it") { model.onTryVoice() }
             } header: { Text("Reading aloud") } footer: {
-                Text(model.voiceNatural
+                Text((model.voiceNatural
                      ? "The most natural voice on this device for its language."
                      : "This is the small built-in voice, which sounds synthetic. For a natural one, download an Enhanced or Premium voice once: Settings › Accessibility › Spoken Content › Voices. Droid Eyes then uses it by itself.")
+                     + " Answers are read in the Mac's voice when it makes one (Droid Ears › Settings › Devices); this one is used when it does not.")
             }
             Section {
                 LabeledContent("Paired with", value: model.mac ?? "—")

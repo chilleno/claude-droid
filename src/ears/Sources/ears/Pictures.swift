@@ -308,6 +308,8 @@ private struct NotchOnScreen: View {
                        RuleRow(id: 2, wrong: "droid depot", right: "Droid Depot")]
         model.rulesNote = "3 in use"
         if let more { model.more = [more] }
+        // The voice on phones, as it is before Kokoro was downloaded.
+        model.voiceEn = "af_heart"; model.voiceEs = "ef_dora"
         if droid { model.on["droid"] = true }
         // The droid page is drawn a little wider: at 620 the bytes of its picture happened
         // to spell something bin/guard takes for an e-mail address.
@@ -483,6 +485,7 @@ private struct NotchOnScreen: View {
         ("settings-notices", { settings(SettingsTab.notices, height: 700) }),
         ("settings-devices", { settings(SettingsTab.devices, height: 640, receiving: true) }),
         ("settings-devices-off", { settings(SettingsTab.devices) }),
+        ("settings-devices-more", { settings(SettingsTab.devices, height: 980, receiving: true, more: "devices") }),
         ("settings-droid", { settings(SettingsTab.droid, droid: true) }),
         ("settings-droid-none", { settings(SettingsTab.droid) }),
         ("settings-app", { settings(SettingsTab.app) }),

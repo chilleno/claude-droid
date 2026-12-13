@@ -243,6 +243,22 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_VOICE_MAKER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_VOICE_MAKER_METHOD0
+typedef void (*UniffiCallbackInterfaceVoiceMakerMethod0)(uint64_t, RustBuffer, RustBuffer, RustBuffer, RustBuffer, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_VOICE_MAKER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_VOICE_MAKER
+typedef struct UniffiVTableCallbackInterfaceVoiceMaker {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceVoiceMakerMethod0 _Nonnull make;
+} UniffiVTableCallbackInterfaceVoiceMaker;
+
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_CLONE_FOLLOWME
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_CLONE_FOLLOWME
 uint64_t uniffi_ears_app_fn_clone_followme(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -307,6 +323,26 @@ RustBuffer uniffi_ears_app_fn_method_receiving_start(uint64_t ptr, uint16_t port
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_METHOD_RECEIVING_STOP
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_METHOD_RECEIVING_STOP
 void uniffi_ears_app_fn_method_receiving_stop(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_CLONE_VOICEMAKER
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_CLONE_VOICEMAKER
+uint64_t uniffi_ears_app_fn_clone_voicemaker(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FREE_VOICEMAKER
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FREE_VOICEMAKER
+void uniffi_ears_app_fn_free_voicemaker(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_INIT_CALLBACK_VTABLE_VOICEMAKER
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_INIT_CALLBACK_VTABLE_VOICEMAKER
+void uniffi_ears_app_fn_init_callback_vtable_voicemaker(const UniffiVTableCallbackInterfaceVoiceMaker* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_METHOD_VOICEMAKER_MAKE
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_METHOD_VOICEMAKER_MAKE
+RustBuffer uniffi_ears_app_fn_method_voicemaker_make(uint64_t ptr, RustBuffer source, RustBuffer language, RustBuffer voice, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_CORE_VERSION
@@ -397,6 +433,21 @@ RustBuffer uniffi_ears_app_fn_func_update_feed_address(RustBuffer setting, RustB
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_UPDATE_JUDGE
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_UPDATE_JUDGE
 RustBuffer uniffi_ears_app_fn_func_update_judge(RustBuffer current, RustBuffer feed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_VOICE_MAKER_SET
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_VOICE_MAKER_SET
+void uniffi_ears_app_fn_func_voice_maker_set(uint64_t maker, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_VOICE_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_VOICE_PLAN
+RustBuffer uniffi_ears_app_fn_func_voice_plan(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_VOICE_STANDARD
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_VOICE_STANDARD
+RustBuffer uniffi_ears_app_fn_func_voice_standard(RustBuffer source, RustBuffer language, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_EARS_APP_RUSTBUFFER_ALLOC
@@ -761,6 +812,24 @@ uint16_t uniffi_ears_app_checksum_func_update_judge(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_VOICE_MAKER_SET
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_VOICE_MAKER_SET
+uint16_t uniffi_ears_app_checksum_func_voice_maker_set(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_VOICE_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_VOICE_PLAN
+uint16_t uniffi_ears_app_checksum_func_voice_plan(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_VOICE_STANDARD
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_VOICE_STANDARD
+uint16_t uniffi_ears_app_checksum_func_voice_standard(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_METHOD_FOLLOWME_SYNC
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_METHOD_FOLLOWME_SYNC
 uint16_t uniffi_ears_app_checksum_method_followme_sync(void
@@ -800,6 +869,12 @@ uint16_t uniffi_ears_app_checksum_method_receiving_start(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_METHOD_RECEIVING_STOP
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_METHOD_RECEIVING_STOP
 uint16_t uniffi_ears_app_checksum_method_receiving_stop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_METHOD_VOICEMAKER_MAKE
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_METHOD_VOICEMAKER_MAKE
+uint16_t uniffi_ears_app_checksum_method_voicemaker_make(void
     
 );
 #endif

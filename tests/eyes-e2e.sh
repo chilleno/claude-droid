@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=113
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=121
 T="$(mktemp -d -t eyes-e2e)"
 HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
@@ -46,7 +46,8 @@ check "the phone's own sums are right" "$("$E" --selftest 2>&1 | tail -1)" "PASS
 mkdir -p "$T/home/shop" "$T/home/gone" "$T/home/untrusted"
 T1='{"hasTrustDialogAccepted":true}'
 printf '{"projects":{"%s":%s,"%s":%s,"%s":%s,"%s":{}}}' "$T/home/shop" "$T1" "$T/home/gone" "$T1" "$T/home/never-made" "$T1" "$T/home/untrusted" > "$T/home/.claude.json"
-HOME="$T/home" DROID_HOME="$T/mac" DROID_PRETEND_OPEN="$T/opened" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
+# The Mac's voice is a pretend one, named in a file (see below): no model, no network.
+HOME="$T/home" DROID_HOME="$T/mac" DROID_PRETEND_OPEN="$T/opened" DROID_FAKE_VOICE="$T/voice" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
 RPID=$!
 until_line "^CODE" "$T/receiver.out" || { echo "FAIL: the receiver did not start"; exit 1; }
 PORT="$(awk '/^PORT/{print $2}' "$T/receiver.out")"; CODE="$(awk '/^CODE/{print $2}' "$T/receiver.out")"
@@ -70,6 +71,23 @@ check "text is shown" "$(mac device show - 'The tests pass.' --title Done --seco
 until_line "^SHOWN Done: The tests pass." "$T/phone.out" 20 || { echo "FAIL: the phone did not show the text"; failed=1; }
 check "words are said" "$(mac device say 'kitchen phone' 'The tests pass.')" "SAID: Kitchen phone"
 until_line "^SPEAKING" "$T/phone.out" 20 || { echo "FAIL: the phone did not speak"; failed=1; }
+
+# The voice made on the Mac (here a short tone for each sentence): the phone gets it as
+# sound, piece after piece, plays them in order and says nothing with its own voice; while
+# it plays it is "speaking". When the Mac's voice fails, the phone says it with its own.
+echo tone > "$T/voice"
+until_last "^SPEAKING\|^QUIET" "^QUIET" "$T/phone.out" 30 || { echo "FAIL: the phone did not stop speaking"; failed=1; }
+spoke="$(grep -c '^SPEAKING' "$T/phone.out")"
+check "words are said in the Mac's voice" "$(mac device say 'kitchen phone' 'The tests pass. Nothing is left to do!')" "SAID: Kitchen phone"
+until_line "^PLAYED [^ ]* 1 4800$" "$T/phone.out" 30 || { echo "FAIL: the phone did not play the Mac's voice"; failed=1; }
+check "its pieces are played in order, one for each sentence" "$(grep '^PLAYED' "$T/phone.out" | awk '{print $3 "/" $4}' | tr '\n' ' ')" "0/4800 1/4800 "
+check "the phone's own voice said none of it" "$(grep -c '^SAID_HERE .*Nothing is left' "$T/phone.out")" "0"
+until_last "^SPEAKING\|^QUIET" "^QUIET" "$T/phone.out" 30 || { echo "FAIL: the phone did not stop speaking after the Mac's voice"; failed=1; }
+check "the phone was speaking while it played" "$([ "$(grep -c '^SPEAKING' "$T/phone.out")" -gt "$spoke" ] && echo yes || echo no)" "yes"
+echo fail > "$T/voice"
+check "a voice that fails still says it" "$(mac device say - 'Las pruebas pasan, no queda nada.')" "SAID: Kitchen phone"
+until_line "^SAID_HERE Las pruebas pasan, no queda nada." "$T/phone.out" 30 || { echo "FAIL: when the Mac's voice failed the phone did not say it with its own"; failed=1; }
+rm -f "$T/voice"
 check "a place is kept" "$(mac device place 'Kitchen phone' kitchen)" "now stands: kitchen"
 OUT="$(mac device look kitchen back)"
 check "a photo comes back" "$OUT" "PHOTO: "
@@ -206,7 +224,7 @@ PY
   echo "talk $RECORDING" >&3
   check "with Talk, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
   sed -i '' '/^ears_translate=/d' "$T/mac/config"
-  steps=134
+  steps=142
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -478,5 +496,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, keeps a home session$([ "$steps" = 134 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, keeps a home session$([ "$steps" = 142 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

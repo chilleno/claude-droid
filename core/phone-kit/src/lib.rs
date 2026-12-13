@@ -169,6 +169,9 @@ pub enum DeviceEvent {
     Cancel { id: String },
     Show { id: String, title: String, text: String, seconds: u32 },
     Speak { id: String, text: String },
+    /// A piece of the Mac's voice for what is said (`id`): 16-bit mono samples at `rate`,
+    /// little-endian, in order from `index` 0; `last` ends it.
+    Voice { id: String, index: u32, last: bool, rate: u32, sound: Vec<u8> },
     Look { id: String, camera: String },
     Words { id: String, text: String },
     Follow { on: bool },
@@ -327,6 +330,7 @@ impl DeviceLink {
             Event::Cancel { id } => DeviceEvent::Cancel { id },
             Event::Show { id, title, text, seconds } => DeviceEvent::Show { id, title, text, seconds },
             Event::Speak { id, text } => DeviceEvent::Speak { id, text },
+            Event::Voice { id, index, last, rate, sound } => DeviceEvent::Voice { id, index, last, rate, sound },
             Event::Look { id, camera } => DeviceEvent::Look { id, camera },
             Event::Words { id, text } => DeviceEvent::Words { id, text },
             Event::Follow { on } => DeviceEvent::Follow { on },

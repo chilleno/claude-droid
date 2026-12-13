@@ -87,6 +87,19 @@ struct RuleRow: Identifiable, Equatable {
     var pushStatus = ""
     var pushStatusAt = 0.0
     var pushSending = false
+    /// The voice phones read answers in: where it is made ("kokoro", "elevenlabs", "openai",
+    /// "phone"), the voice for each language from there, whether that source's key is in the
+    /// Keychain, the key being typed, and what became of the download or the last try.
+    var voiceSource = "kokoro"
+    var voiceEn = ""
+    var voiceEs = ""
+    var voiceKeySaved = false
+    var voiceKeyEntry = ""
+    var voiceStatus = ""
+    var voiceTrying = false
+    /// Kokoro is on this Mac, or is being downloaded (0 to 1; negative: not now).
+    var kokoroInstalled = false
+    var kokoroDownload = -1.0
     /// Where Claude's questions are answered: on (only while another app is in front),
     /// always, off.
     var macAsk = "on"
@@ -135,6 +148,11 @@ struct RuleRow: Identifiable, Equatable {
     @ObservationIgnored var onOpenDevices: () -> Void = {}
     @ObservationIgnored var onPushKey: () -> Void = {}
     @ObservationIgnored var onPushTest: () -> Void = {}
+    @ObservationIgnored var onVoiceSource: (String) -> Void = { _ in }
+    @ObservationIgnored var onVoiceKey: () -> Void = {}
+    @ObservationIgnored var onVoiceForgetKey: () -> Void = {}
+    @ObservationIgnored var onVoiceDownload: () -> Void = {}
+    @ObservationIgnored var onTryVoice: () -> Void = {}
     @ObservationIgnored var onHomeName: () -> Void = {}
     @ObservationIgnored var onHomeFolder: (Bool) -> Void = { _ in }
     /// Which "More options" are folded open, by tab.
@@ -488,13 +506,70 @@ struct SettingsView: View {
                     LabeledContent(model.devices.isEmpty ? "No phone is paired yet" : model.devices.count == 1 ? "1 phone is paired" : "\(model.devices.count) phones are paired") {
                         Button("My devices…") { model.onOpenDevices() }
                     }
-                    more("devices") { notifications }
+                    more("devices") { phoneVoice; notifications }
                 } header: { Text("Phones") } footer: {
                     note("A phone with the Droid Eyes app is a screen, a voice, ears and eyes for Claude. Its camera and what it is used for are in My devices.")
                 }
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// The voice phones read Claude's answers in: made on this Mac and sent to the phone as
+    /// sound, or the phone's own.
+    @ViewBuilder private var phoneVoice: some View {
+        let source = VoiceSource.named(model.voiceSource)
+        Picker("Phones read answers in", selection: Binding(get: { model.voiceSource }, set: { model.onVoiceSource($0) })) {
+            ForEach(VoiceSource.all, id: \.id) { source in Text(source.name).tag(source.id) }
+        }
+        if source.id != "phone" {
+            ForEach([("en", "English"), ("es", "Spanish")], id: \.0) { language, name in
+                let path: ReferenceWritableKeyPath<SettingsModel, String> = language == "es" ? \.voiceEs : \.voiceEn
+                let offered = source.voices(language)
+                if offered.isEmpty {
+                    LabeledContent("\(name) voice ID") {
+                        TextField("", text: Binding(get: { model[keyPath: path] }, set: { model[keyPath: path] = $0 }), prompt: Text(voiceStandard(source: source.id, language: language)))
+                            .onSubmit { model.onSet("voice_\(source.id)_\(language)", model[keyPath: path].trimmingCharacters(in: .whitespaces)) }
+                            .accessibilityLabel(Text("\(name) voice ID"))
+                    }
+                } else {
+                    Picker("\(name) voice", selection: saved(path, "voice_\(source.id)_\(language)") { $0 }) {
+                        ForEach(offered.contains { $0.0 == model[keyPath: path] } ? offered : offered + [(model[keyPath: path], model[keyPath: path])], id: \.0) { voice in
+                            Text(voice.1).tag(voice.0)
+                        }
+                    }
+                }
+            }
+            if source.needsKey {
+                LabeledContent("\(source.name) key") {
+                    if model.voiceKeySaved {
+                        HStack {
+                            Text("saved in the Keychain").foregroundStyle(.secondary)
+                            Button("Remove") { model.onVoiceForgetKey() }
+                        }
+                    } else {
+                        SecureField("", text: $model.voiceKeyEntry, prompt: Text("paste it, then Return"))
+                            .onSubmit { model.onVoiceKey() }
+                            .accessibilityLabel(Text("\(source.name) key"))
+                    }
+                }
+            }
+            if source.id == "kokoro", !model.kokoroInstalled {
+                LabeledContent(model.kokoroDownload >= 0 ? "Downloading… \(Int(model.kokoroDownload * 100))%" : "Not on this Mac yet") {
+                    Button("Download now") { model.onVoiceDownload() }.disabled(model.kokoroDownload >= 0)
+                }
+            }
+            LabeledContent(model.voiceTrying ? "Making it…" : "Try it") {
+                Button("Hear a sample") { model.onTryVoice() }.disabled(model.voiceTrying)
+            }
+        }
+        if !model.voiceStatus.isEmpty { note(model.voiceStatus) }
+        switch source.id {
+        case "kokoro": note("Made on this Mac by Kokoro, a free voice model: nothing leaves the Mac. It is downloaded once (about \(Kokoro.size)) into the data folder, the first time it is needed; until then, and whenever it cannot be had, each phone reads with its own voice.")
+        case "elevenlabs": note("What is read aloud is sent to ElevenLabs with your key, and counts against your account. The key stays in the macOS Keychain. A voice ID is in your ElevenLabs voice library; empty: Sarah. Without a key each phone reads with its own voice.")
+        case "openai": note("What is read aloud is sent to OpenAI (gpt-4o-mini-tts) with your key, and counts against your account. The key stays in the macOS Keychain. OpenAI says this model shuts down on 6 January 2027. Without a key each phone reads with its own voice.")
+        default: note("Each phone reads answers with its own system voice; nothing is made on this Mac.")
+        }
     }
 
     /// Notifications on phones whose app is not in front: sent by this Mac straight to Apple,
@@ -806,6 +881,30 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                 }
             }
         }
+        model.onVoiceSource = { [unowned self] source in
+            _ = file.set(key: "voice_source", value: source)
+            model.voiceStatus = ""; model.voiceKeyEntry = ""
+            loadVoice()
+        }
+        model.onVoiceKey = { [unowned self] in
+            let key = model.voiceKeyEntry.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty else { return }
+            model.voiceStatus = VoiceKeys.set(model.voiceSource, key)
+            model.voiceKeyEntry = ""
+            loadVoice()
+        }
+        model.onVoiceForgetKey = { [unowned self] in VoiceKeys.forget(model.voiceSource); model.voiceStatus = ""; loadVoice() }
+        model.onVoiceDownload = { [unowned self] in MacVoice.shared.startDownload(); loadVoice() }
+        model.onTryVoice = { [unowned self] in
+            model.voiceTrying = true; model.voiceStatus = ""
+            MacVoice.shared.tryIt { [weak self] said in self?.model.voiceTrying = false; self?.model.voiceStatus = said; self?.loadVoice() }
+        }
+        MacVoice.shared.onChange = { [weak self] in
+            guard let self else { return }
+            self.loadVoice()
+            let problem = MacVoice.shared.problem
+            if !problem.isEmpty { self.model.voiceStatus = problem }
+        }
         model.onOpenSounds = { [unowned self] in
             try? FileManager.default.createDirectory(atPath: MacSound.folder, withIntermediateDirectories: true)
             NSWorkspace.shared.open(URL(fileURLWithPath: MacSound.folder))
@@ -866,6 +965,22 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.pushEnvironment = push.environment
         model.pushStatus = push.status
         model.pushStatusAt = push.statusAt
+    }
+
+    private func loadVoice() {
+        let all = file.all()
+        let source = VoiceSource.named(all["voice_source"] ?? "kokoro").id
+        model.voiceSource = source
+        for language in ["en", "es"] {
+            var voice = all["voice_\(source)_\(language)"] ?? ""
+            // A list shows the voice in use; a typed ID is shown empty, the standard one greyed.
+            if voice.isEmpty, !VoiceSource.named(source).voices(language).isEmpty { voice = voiceStandard(source: source, language: language) }
+            if language == "es" { model.voiceEs = voice } else { model.voiceEn = voice }
+        }
+        model.voiceKeySaved = VoiceSource.named(source).needsKey && VoiceKeys.get(source) != nil
+        model.kokoroInstalled = Kokoro.installed
+        let fraction = MacVoice.shared.downloaded
+        model.kokoroDownload = model.kokoroInstalled || fraction >= 1 ? -1 : fraction
     }
 
     private func loadHome() {
@@ -971,6 +1086,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.devices = devicesList(now: Date().timeIntervalSince1970)
         model.myName = remoteComputerName()
         loadPush()
+        loadVoice()
         loadHome()
         model.macAsk = ["always", "off"].contains(all["mac_ask"] ?? "") ? (all["mac_ask"] ?? "on") : "on"
         model.askHandover = ["30", "60", "120", "300", "never"].contains(all["ask_handover"] ?? "") ? (all["ask_handover"] ?? "never") : "never"

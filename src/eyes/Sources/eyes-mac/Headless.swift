@@ -75,6 +75,8 @@ enum Headless {
         store.set(true, forKey: "attending")
         let eyes = Eyes(home: home, platform: platform, store: store, camera: PretendCamera(), viewCamera: PretendViewCamera())
         eyes.setSilent(true)
+        // What is heard, in order: the Mac's voice piece by piece, or the phone's own.
+        eyes.onVoice(played: { id, index, samples in print("PLAYED \(id) \(index) \(samples)") }, said: { text in print("SAID_HERE \(text)") })
         eyes.findsPeople = false
         let model = eyes.model
         if model.mac == nil, let pair = ProcessInfo.processInfo.environment["EYES_PAIR"]?.split(separator: " "), pair.count == 2 {
@@ -111,7 +113,7 @@ enum Headless {
                     : "ASK \(ask.id) question \(ask.questions.map { "\($0.question) [\($0.options.map(\.label).joined(separator: " | "))]" }.joined(separator: " ; "))"
             } ?? (said["ask"] == nil ? "" : "NO_ASK"))
             tell("shown", model.shown.map { "SHOWN \($0.title): \($0.text)" } ?? (said["shown"] == nil ? "" : "NOT_SHOWN"))
-            tell("speaking", model.speaking ? "SPEAKING" : "")
+            tell("speaking", model.speaking ? "SPEAKING" : (said["speaking"] == nil ? "" : "QUIET"))
             tell("looking", model.looking ? "LOOKING" : "")
             tell("words", model.words.isEmpty ? "" : "WORDS \(model.words)")
             // The Mac's words so far, while the Talk button records or the Mac makes words of it.

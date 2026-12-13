@@ -1918,6 +1918,12 @@ public enum DeviceEvent: Equatable, Hashable {
     )
     case speak(id: String, text: String
     )
+    /**
+     * A piece of the Mac's voice for what is said (`id`): 16-bit mono samples at `rate`,
+     * little-endian, in order from `index` 0; `last` ends it.
+     */
+    case voice(id: String, index: UInt32, last: Bool, rate: UInt32, sound: Data
+    )
     case look(id: String, camera: String
     )
     case words(id: String, text: String
@@ -2001,43 +2007,46 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case 6: return .speak(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
         )
         
-        case 7: return .look(id: try FfiConverterString.read(from: &buf), camera: try FfiConverterString.read(from: &buf)
+        case 7: return .voice(id: try FfiConverterString.read(from: &buf), index: try FfiConverterUInt32.read(from: &buf), last: try FfiConverterBool.read(from: &buf), rate: try FfiConverterUInt32.read(from: &buf), sound: try FfiConverterData.read(from: &buf)
         )
         
-        case 8: return .words(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        case 8: return .look(id: try FfiConverterString.read(from: &buf), camera: try FfiConverterString.read(from: &buf)
         )
         
-        case 9: return .follow(on: try FfiConverterBool.read(from: &buf)
+        case 9: return .words(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
         )
         
-        case 10: return .names(names: try FfiConverterSequenceString.read(from: &buf), pause: try FfiConverterFloat.read(from: &buf)
+        case 10: return .follow(on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 11: return .watch(on: try FfiConverterBool.read(from: &buf)
+        case 11: return .names(names: try FfiConverterSequenceString.read(from: &buf), pause: try FfiConverterFloat.read(from: &buf)
         )
         
-        case 12: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf)
+        case 12: return .watch(on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 13: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf), waits: try FfiConverterBool.read(from: &buf)
+        case 13: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf)
         )
         
-        case 14: return .dictated(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        case 14: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf), waits: try FfiConverterBool.read(from: &buf)
         )
         
-        case 15: return .lines(session: try FfiConverterString.read(from: &buf), lines: try FfiConverterSequenceTypeDeviceLine.read(from: &buf)
+        case 15: return .dictated(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
-        case 16: return .folders(folders: try FfiConverterSequenceTypeDeviceFolder.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        case 16: return .lines(session: try FfiConverterString.read(from: &buf), lines: try FfiConverterSequenceTypeDeviceLine.read(from: &buf)
         )
         
-        case 17: return .started(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        case 17: return .folders(folders: try FfiConverterSequenceTypeDeviceFolder.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
-        case 18: return .lost(id: try FfiConverterString.read(from: &buf), why: try FfiConverterString.read(from: &buf)
+        case 18: return .started(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
-        case 19: return .mac(protocol: try FfiConverterUInt32.read(from: &buf), app: try FfiConverterString.read(from: &buf), banner: try FfiConverterString.read(from: &buf)
+        case 19: return .lost(id: try FfiConverterString.read(from: &buf), why: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 20: return .mac(protocol: try FfiConverterUInt32.read(from: &buf), app: try FfiConverterString.read(from: &buf), banner: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -2082,41 +2091,50 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             FfiConverterString.write(text, into: &buf)
             
         
-        case let .look(id,camera):
+        case let .voice(id,index,last,rate,sound):
             writeInt(&buf, Int32(7))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterUInt32.write(index, into: &buf)
+            FfiConverterBool.write(last, into: &buf)
+            FfiConverterUInt32.write(rate, into: &buf)
+            FfiConverterData.write(sound, into: &buf)
+            
+        
+        case let .look(id,camera):
+            writeInt(&buf, Int32(8))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(camera, into: &buf)
             
         
         case let .words(id,text):
-            writeInt(&buf, Int32(8))
+            writeInt(&buf, Int32(9))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(text, into: &buf)
             
         
         case let .follow(on):
-            writeInt(&buf, Int32(9))
+            writeInt(&buf, Int32(10))
             FfiConverterBool.write(on, into: &buf)
             
         
         case let .names(names,pause):
-            writeInt(&buf, Int32(10))
+            writeInt(&buf, Int32(11))
             FfiConverterSequenceString.write(names, into: &buf)
             FfiConverterFloat.write(pause, into: &buf)
             
         
         case let .watch(on):
-            writeInt(&buf, Int32(11))
+            writeInt(&buf, Int32(12))
             FfiConverterBool.write(on, into: &buf)
             
         
         case let .sessions(sessions):
-            writeInt(&buf, Int32(12))
+            writeInt(&buf, Int32(13))
             FfiConverterSequenceTypeDeviceSession.write(sessions, into: &buf)
             
         
         case let .told(id,session,problem,waits):
-            writeInt(&buf, Int32(13))
+            writeInt(&buf, Int32(14))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(session, into: &buf)
             FfiConverterString.write(problem, into: &buf)
@@ -2124,26 +2142,26 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             
         
         case let .dictated(id,text,problem):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(15))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(text, into: &buf)
             FfiConverterString.write(problem, into: &buf)
             
         
         case let .lines(session,lines):
-            writeInt(&buf, Int32(15))
+            writeInt(&buf, Int32(16))
             FfiConverterString.write(session, into: &buf)
             FfiConverterSequenceTypeDeviceLine.write(lines, into: &buf)
             
         
         case let .folders(folders,problem):
-            writeInt(&buf, Int32(16))
+            writeInt(&buf, Int32(17))
             FfiConverterSequenceTypeDeviceFolder.write(folders, into: &buf)
             FfiConverterString.write(problem, into: &buf)
             
         
         case let .started(id,session,title,problem):
-            writeInt(&buf, Int32(17))
+            writeInt(&buf, Int32(18))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(session, into: &buf)
             FfiConverterString.write(title, into: &buf)
@@ -2151,13 +2169,13 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             
         
         case let .lost(id,why):
-            writeInt(&buf, Int32(18))
+            writeInt(&buf, Int32(19))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(why, into: &buf)
             
         
         case let .mac(`protocol`,app,banner):
-            writeInt(&buf, Int32(19))
+            writeInt(&buf, Int32(20))
             FfiConverterUInt32.write(`protocol`, into: &buf)
             FfiConverterString.write(app, into: &buf)
             FfiConverterString.write(banner, into: &buf)

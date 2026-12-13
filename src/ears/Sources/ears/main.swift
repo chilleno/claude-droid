@@ -33,6 +33,7 @@
 //                              example data and without showing a window; with --against, say
 //                              which differ from the pictures of the same name in KEPT
 //   ears check                 report microphone and Accessibility permission, and the model
+//   ears voice OUT TEXT        TEXT in the voice phones read answers in, as a WAV file
 //
 // As an app: the same program inside "Droid Ears.app" (made by `bin/build app install`), started
 // with no arguments — from the Dock, Finder or `open`. It then reads its settings from
@@ -57,7 +58,7 @@ import Foundation
 var arguments = Array(CommandLine.arguments.dropFirst())
 /// Started as an app (Dock, Finder, `open`): no verb on the command line.
 let appMode = Bundle.main.bundlePath.hasSuffix(".app")
-    && !arguments.contains { ["run", "file", "type", "check", "pictures", "box", "react", "translate", "devices-hear"].contains($0) }
+    && !arguments.contains { ["run", "file", "type", "check", "pictures", "box", "react", "translate", "devices-hear", "voice"].contains($0) }
 /// Where the config, history and log live (shared with droidctl).
 // The folder of the project's old name (droid-depot) is moved to the new one the first time.
 let dataHome = prepareDataHome()
@@ -165,7 +166,7 @@ func askAboutTheDroid(_ ears: Ears) {
 
 // MARK: main
 
-guard let verb = arguments.first, ["run", "file", "type", "check", "pictures", "box", "react", "translate", "devices-hear"].contains(verb) else {
+guard let verb = arguments.first, ["run", "file", "type", "check", "pictures", "box", "react", "translate", "devices-hear", "voice"].contains(verb) else {
     print("usage: ears run [--key NAME] [--mode hold|toggle|hybrid] [--names A,B] --handler PATH [--port N] [--replacements FILE] [--print-only] | ears file PATH... | ears type TEXT | ears check | ears box [SECONDS] | ears react EVENT | ears translate FROM TO TEXT")
     exit(64)
 }
@@ -200,6 +201,18 @@ case "file":
             } catch { print("ERROR: \(path): \(error.localizedDescription)") }
         }
         exit(0)
+    }
+    RunLoop.main.run()
+
+case "voice":
+    // ears voice OUT TEXT   the text in the voice the phones get (Settings › Devices), as a
+    // WAV file; downloads Kokoro first when it is chosen and missing.
+    guard arguments.count >= 3 else { print("usage: ears voice OUT.wav TEXT"); exit(64) }
+    let out = arguments[1], text = arguments.dropFirst(2).joined(separator: " ")
+    Task {
+        let problem = await MacVoice.shared.write(text, to: out)
+        print(problem.isEmpty ? "WROTE \(out)" : "ERROR: \(problem)")
+        exit(problem.isEmpty ? 0 : 1)
     }
     RunLoop.main.run()
 

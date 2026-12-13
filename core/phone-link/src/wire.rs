@@ -24,8 +24,13 @@ pub enum Message {
     Device { state: DeviceState },
     /// To the device: text to show, for `seconds` (0: until something else is shown).
     Show { id: String, title: String, text: String, #[serde(default)] seconds: u32 },
-    /// To the device: say this aloud.
+    /// To the device: say this aloud, with its own voice.
     Speak { id: String, text: String },
+    /// To a device that plays the Mac's voice (`DeviceState::plays`): `Speak`'s words as
+    /// sound made on the Mac, one piece after another from `index` 0: 16-bit mono at `rate`
+    /// (hex). `last`: nothing more of it comes (it may be empty). When the Mac cannot make
+    /// it, a `Speak` with the words not yet sent follows instead, for the device's own voice.
+    Voice { id: String, index: u32, last: bool, #[serde(default)] rate: u32, data: String },
     /// To the device: take one photo now. `camera`: "back", "wide" or "front".
     Look { id: String, #[serde(default)] camera: String },
     /// To the device: what the Mac understood of what is being said, to show meanwhile.
@@ -220,6 +225,10 @@ pub struct DeviceState {
     pub protocol: u32,
     #[serde(default)]
     pub app: String,
+    /// It plays the voice the Mac makes (`Voice`). False: a phone from before that, which
+    /// is sent `Speak` and says it with its own voice.
+    #[serde(default)]
+    pub plays: bool,
 }
 
 /// The largest piece of a photo or of sound in one message: as hex it is twice that, well
@@ -251,9 +260,10 @@ mod tests {
             Message::Cancel { id: "1-2".into() },
             Message::Ping, Message::Pong,
             Message::Refused { reason: "switched off".into() },
-            Message::Device { state: DeviceState { model: "iPhone".into(), battery: 0.8, charging: true, front: true, camera: true, microphone: false, messages: true, following: false, protocol: PROTOCOL, app: APP.into() } },
+            Message::Device { state: DeviceState { model: "iPhone".into(), battery: 0.8, charging: true, front: true, camera: true, microphone: false, messages: true, following: false, protocol: PROTOCOL, app: APP.into(), plays: true } },
             Message::Show { id: "a".into(), title: "Done".into(), text: "The tests pass.".into(), seconds: 20 },
             Message::Speak { id: "b".into(), text: "The tests pass.".into() },
+            Message::Voice { id: "b".into(), index: 2, last: true, rate: 24_000, data: "0100ff7f".into() },
             Message::Look { id: "c".into(), camera: "wide".into() },
             Message::Words { id: "d".into(), text: "run the".into() },
             Message::Done { id: "a".into(), problem: String::new() },
@@ -292,7 +302,13 @@ mod tests {
         assert!(Message::from_bytes(b"{\"kind\":\"watching\",\"on\":true}").is_err());
         // A phone from before versions were told says none: it speaks 0.
         let old: Message = Message::from_bytes(b"{\"kind\":\"device\",\"state\":{\"model\":\"iPhone\"}}").unwrap();
-        assert!(matches!(old, Message::Device { state } if state.protocol == 0 && state.app.is_empty()));
+        assert!(matches!(old, Message::Device { state } if state.protocol == 0 && state.app.is_empty() && !state.plays));
+        // A Mac that does not say the rate of its voice: the usual one is taken (see `voice`).
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"voice\",\"id\":\"v\",\"index\":0,\"last\":false,\"data\":\"\"}").unwrap(),
+                   Message::Voice { id: "v".into(), index: 0, last: false, rate: 0, data: String::new() });
+        // The largest piece of voice fits a frame as a photo's does.
+        let voice = Message::Voice { id: "x".repeat(64), index: u32::MAX, last: false, rate: 24_000, data: "f".repeat(PIECE * 2) };
+        assert!(voice.to_bytes().len() < pair_net::frame::MAX_FRAME - 1024);
         // A field a newer side adds one day is let pass, not refused.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"cancel\",\"id\":\"q\",\"later\":1}").unwrap(), Message::Cancel { id: "q".into() });
         // The largest piece, as hex with everything around it, fits a frame with room to spare.

@@ -186,7 +186,8 @@ pub fn show(home: &Path, which: &str, title: &str, text: &str, seconds: u32) -> 
 pub fn say(home: &Path, which: &str, text: &str) -> Result<String, String> {
     let device = find(home, which, now())?;
     let id = new_id();
-    sent_and_done(home, &device, Message::Speak { id: id.clone(), text: text.into() }, &id, Duration::from_secs(5))?;
+    // Longer than for showing: the Mac's own voice may first have to be loaded.
+    sent_and_done(home, &device, Message::Speak { id: id.clone(), text: text.into() }, &id, Duration::from_secs(15))?;
     Ok(device.name)
 }
 
@@ -708,6 +709,19 @@ struct With<'a> {
     peer: &'a Peer,
     /// What the device last said of itself.
     state: &'a DeviceState,
+    /// What is said aloud there: with the device's own voice, or the Mac's.
+    speaker: &'a mut crate::voice::Speaker,
+}
+
+impl With<'_> {
+    /// Have the device say `text`: in the Mac's voice when it plays it and one can be made,
+    /// else with its own.
+    fn say(&mut self, id: String, text: String) -> io::Result<()> {
+        match self.speaker.say(self.home, self.state.plays, &id, &text) {
+            Some(message) => self.channel.send(&message),
+            None => Ok(()),
+        }
+    }
 }
 
 /// One subject of the conversation with a device. Each keeps its own state and knows
@@ -1206,7 +1220,7 @@ impl Answers {
         let title = if session.info.title.is_empty() { session.info.folder() } else { session.info.title.clone() };
         with.channel.send(&Message::Show { id: new_id(), title, text: answer.to_string(), seconds: 0 })?;
         let said = spoken_part(answer, 60);
-        if !said.is_empty() { with.channel.send(&Message::Speak { id: new_id(), text: said })?; }
+        if !said.is_empty() { with.say(new_id(), said)?; }
         Ok(())
     }
 
@@ -1274,10 +1288,11 @@ impl Part for Outbox {
                 Message::Show { .. } | Message::Speak { .. } | Message::Look { .. } | Message::Words { .. } | Message::Follow { .. } | Message::Dictated { .. } => None,
                 _ => Some("Not something a device is sent."),
             };
-            match (refused, id_of(&message)) {
-                (Some(why), Some(id)) => { let _ = std::fs::write(with.mine.join("in").join(format!("{id}.error")), why); }
-                (Some(_), None) => {}
-                (None, _) => with.channel.send(&message)?,
+            match (refused, id_of(&message).map(str::to_string), message) {
+                (Some(why), Some(id), _) => { let _ = std::fs::write(with.mine.join("in").join(format!("{id}.error")), why); }
+                (Some(_), None, _) => {}
+                (None, _, Message::Speak { id, text }) => with.say(id, text)?,
+                (None, _, message) => with.channel.send(&message)?,
             }
         }
         Ok(())
@@ -1418,6 +1433,7 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
     let mut last_ping = Instant::now();
     let mut peer_read = Instant::now() - Duration::from_secs(60);
     let mut peer = Peer::computer("", &[]);
+    let mut speaker = crate::voice::Speaker::default();
     while !stop.load(Ordering::SeqCst) {
         // The switches for this device, as the user last set them; forgotten: goodbye.
         if peer_read.elapsed() >= Duration::from_secs(1) {
@@ -1425,9 +1441,11 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
             match Peers::load(home).list.into_iter().find(|p| p.key == key) { Some(p) => peer = p, None => return Ok(()) }
         }
         {
-            let mut with = With { channel: &mut *channel, home, key, mine: &mine, peer: &peer, state: &*state };
+            let mut with = With { channel: &mut *channel, home, key, mine: &mine, peer: &peer, state: &*state, speaker: &mut speaker };
             for part in parts.iter_mut() { part.turn(&mut with)?; }
         }
+        // The Mac's voice, as it is made.
+        for made in speaker.ready() { channel.send(&made)?; }
         if touched.elapsed() >= Duration::from_secs(2) { touched = Instant::now(); keep(home, key, state, now()); }
         // Still there?
         if pinged.is_some_and(|at| at.elapsed() > Duration::from_secs(8)) { return Ok(()) }
@@ -1466,7 +1484,7 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
             Message::Ping => channel.send(&Message::Pong)?,
             Message::Pong => {}
             other => {
-                let mut with = With { channel: &mut *channel, home, key, mine: &mine, peer: &peer, state: &*state };
+                let mut with = With { channel: &mut *channel, home, key, mine: &mine, peer: &peer, state: &*state, speaker: &mut speaker };
                 for part in parts.iter_mut() { if part.take(&mut with, &other)? { break } }
             }
         }

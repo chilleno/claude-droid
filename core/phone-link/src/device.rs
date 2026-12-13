@@ -28,6 +28,9 @@ pub enum Event {
     Cancel { id: String },
     Show { id: String, title: String, text: String, seconds: u32 },
     Speak { id: String, text: String },
+    /// A piece of the Mac's voice for what is said (`id`): 16-bit mono at `rate`, in order
+    /// from `index` 0; `last` ends it.
+    Voice { id: String, index: u32, last: bool, rate: u32, sound: Vec<u8> },
     Look { id: String, camera: String },
     Words { id: String, text: String },
     Follow { on: bool },
@@ -295,6 +298,8 @@ fn connected(shared: &Shared) {
 fn stamped(mut state: DeviceState) -> DeviceState {
     state.protocol = PROTOCOL;
     state.app = APP.to_string();
+    // The app built with this link plays the Mac's voice.
+    state.plays = true;
     state
 }
 
@@ -412,6 +417,11 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Cancel { id } => tell(shared, Event::Cancel { id }),
             Message::Show { id, title, text, seconds } => tell(shared, Event::Show { id, title, text, seconds }),
             Message::Speak { id, text } => tell(shared, Event::Speak { id, text }),
+            // Before a rate was told there was no such message: 24 kHz is what every voice makes.
+            Message::Voice { id, index, last, rate, data } => match pair_net::keys::unhex(&data) {
+                Some(sound) => tell(shared, Event::Voice { id, index, last, rate: if rate == 0 { 24_000 } else { rate }, sound }),
+                None => eprintln!("DEVICE: a piece of the Mac's voice could not be read and was let pass"),
+            },
             Message::Look { id, camera } => tell(shared, Event::Look { id, camera }),
             Message::Words { id, text } => tell(shared, Event::Words { id, text }),
             Message::Follow { on } => tell(shared, Event::Follow { on }),

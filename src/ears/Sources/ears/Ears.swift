@@ -136,6 +136,8 @@ final class Ears {
 
     func start(keyName: String) {
         started = true
+        // Phones that can play it read answers in the voice made here (Settings › Devices).
+        voiceMakerSet(maker: MacVoice.shared)
         panel.onPrompt = { [unowned self] prompt in usePrompt(prompt) }
         if micNeeded, !startMicrophone() {
             print("ERROR: cannot start the microphone (no input, or macOS refused it)")

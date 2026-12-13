@@ -482,7 +482,13 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 
 
 // Public interface members begin here.
-
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -492,6 +498,22 @@ fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
     typealias SwiftType = UInt16
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt16 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
+    typealias FfiType = UInt32
+    typealias SwiftType = UInt32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt32 {
         return try lift(readInt(&buf))
     }
 
@@ -615,6 +637,24 @@ fileprivate struct FfiConverterString: FfiConverter {
         let len = Int32(value.utf8.count)
         writeInt(&buf, len)
         writeBytes(&buf, value.utf8)
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
     }
 }
 
@@ -970,6 +1010,233 @@ public func FfiConverterTypeReceiving_lift(_ handle: UInt64) throws -> Receiving
 
 
 
+
+
+/**
+ * What the app gives to make the Mac's voice. Asked on a thread of the core's own, one
+ * sentence at a time; it may take a moment, and answers when the sound is there.
+ */
+public protocol VoiceMaker: AnyObject, Sendable {
+    
+    /**
+     * `source`: "kokoro", "elevenlabs" or "openai". `language`: "en" or "es".
+     */
+    func make(source: String, language: String, voice: String, text: String)  -> MadeVoice
+    
+}
+/**
+ * What the app gives to make the Mac's voice. Asked on a thread of the core's own, one
+ * sentence at a time; it may take a moment, and answers when the sound is there.
+ */
+open class VoiceMakerImpl: VoiceMaker, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_ears_app_fn_clone_voicemaker(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_ears_app_fn_free_voicemaker(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * `source`: "kokoro", "elevenlabs" or "openai". `language`: "en" or "es".
+     */
+open func make(source: String, language: String, voice: String, text: String) -> MadeVoice  {
+    return try!  FfiConverterTypeMadeVoice_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_method_voicemaker_make(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(language),
+        FfiConverterString.lower(voice),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceVoiceMaker {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceVoiceMaker = UniffiVTableCallbackInterfaceVoiceMaker(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeVoiceMaker.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface VoiceMaker: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeVoiceMaker.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface VoiceMaker: handle missing in uniffiClone")
+            }
+        },
+        make: { (
+            uniffiHandle: UInt64,
+            source: RustBuffer,
+            language: RustBuffer,
+            voice: RustBuffer,
+            text: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let source = source
+            nonisolated(unsafe) let language = language
+            nonisolated(unsafe) let voice = voice
+            nonisolated(unsafe) let text = text
+
+            let makeCall: @Sendable () throws -> MadeVoice = {
+                () throws -> MadeVoice in
+                guard let uniffiObj = try? FfiConverterTypeVoiceMaker.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.make(
+                     source: try FfiConverterString.lift(source),
+                     language: try FfiConverterString.lift(language),
+                     voice: try FfiConverterString.lift(voice),
+                     text: try FfiConverterString.lift(text)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeMadeVoice_lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceVoiceMaker> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceVoiceMaker>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitVoiceMaker() {
+    uniffi_ears_app_fn_init_callback_vtable_voicemaker(UniffiCallbackInterfaceVoiceMaker.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoiceMaker: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<VoiceMaker>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = VoiceMaker
+
+    public static func lift(_ handle: UInt64) throws -> VoiceMaker {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return VoiceMakerImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: VoiceMaker) -> UInt64 {
+         if let rustImpl = value as? VoiceMakerImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoiceMaker {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: VoiceMaker, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceMaker_lift(_ handle: UInt64) throws -> VoiceMaker {
+    return try FfiConverterTypeVoiceMaker.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVoiceMaker_lower(_ value: VoiceMaker) -> UInt64 {
+    return FfiConverterTypeVoiceMaker.lower(value)
+}
+
+
+
+
 /**
  * A transcription wanted for the live words of something a phone is hearing: answer it
  * with `device_preview_heard`.
@@ -1196,6 +1463,73 @@ public func FfiConverterTypeHomeSettings_lift(_ buf: RustBuffer) throws -> HomeS
 
 
 /**
+ * A sentence made into sound, or why not: 16-bit mono, little-endian, at `rate`.
+ */
+public struct MadeVoice: Equatable, Hashable {
+    public var sound: Data
+    public var rate: UInt32
+    /**
+     * Empty when it was made.
+     */
+    public var problem: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sound: Data, rate: UInt32, 
+        /**
+         * Empty when it was made.
+         */problem: String) {
+        self.sound = sound
+        self.rate = rate
+        self.problem = problem
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MadeVoice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMadeVoice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MadeVoice {
+        return
+            try MadeVoice(
+                sound: FfiConverterData.read(from: &buf), 
+                rate: FfiConverterUInt32.read(from: &buf), 
+                problem: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MadeVoice, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.sound, into: &buf)
+        FfiConverterUInt32.write(value.rate, into: &buf)
+        FfiConverterString.write(value.problem, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMadeVoice_lift(_ buf: RustBuffer) throws -> MadeVoice {
+    return try FfiConverterTypeMadeVoice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMadeVoice_lower(_ value: MadeVoice) -> RustBuffer {
+    return FfiConverterTypeMadeVoice.lower(value)
+}
+
+
+/**
  * What Settings shows of the notifications on phones.
  */
 public struct PushSettings: Equatable, Hashable {
@@ -1289,6 +1623,83 @@ public func FfiConverterTypePushSettings_lift(_ buf: RustBuffer) throws -> PushS
 #endif
 @Sendable public func FfiConverterTypePushSettings_lower(_ value: PushSettings) -> RustBuffer {
     return FfiConverterTypePushSettings.lower(value)
+}
+
+
+/**
+ * How a text would be said now: from which source, in which language, with which voice.
+ */
+public struct VoicePlan: Equatable, Hashable {
+    /**
+     * "phone", "kokoro", "elevenlabs" or "openai".
+     */
+    public var source: String
+    public var language: String
+    public var voice: String
+    /**
+     * The text cut into the sentences that are made one at a time.
+     */
+    public var sentences: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * "phone", "kokoro", "elevenlabs" or "openai".
+         */source: String, language: String, voice: String, 
+        /**
+         * The text cut into the sentences that are made one at a time.
+         */sentences: [String]) {
+        self.source = source
+        self.language = language
+        self.voice = voice
+        self.sentences = sentences
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VoicePlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoicePlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoicePlan {
+        return
+            try VoicePlan(
+                source: FfiConverterString.read(from: &buf), 
+                language: FfiConverterString.read(from: &buf), 
+                voice: FfiConverterString.read(from: &buf), 
+                sentences: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VoicePlan, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.source, into: &buf)
+        FfiConverterString.write(value.language, into: &buf)
+        FfiConverterString.write(value.voice, into: &buf)
+        FfiConverterSequenceString.write(value.sentences, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoicePlan_lift(_ buf: RustBuffer) throws -> VoicePlan {
+    return try FfiConverterTypeVoicePlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVoicePlan_lower(_ value: VoicePlan) -> RustBuffer {
+    return FfiConverterTypeVoicePlan.lower(value)
 }
 
 
@@ -1677,6 +2088,36 @@ public func updateJudge(current: String, feed: String) -> UpdateVerdict  {
     )
 })
 }
+/**
+ * From now on phones that can play it hear the voice made by `maker`.
+ */
+public func voiceMakerSet(maker: VoiceMaker)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_voice_maker_set(
+        FfiConverterTypeVoiceMaker_lower(maker),uniffiCallStatus
+    )
+}
+}
+public func voicePlan(text: String) -> VoicePlan  {
+    return try!  FfiConverterTypeVoicePlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_voice_plan(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The voice a source uses for a language ("en", "es") until the user picks another.
+ */
+public func voiceStandard(source: String, language: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_voice_standard(
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(language),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -1744,6 +2185,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_ears_app_checksum_func_update_judge() != 4374) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_ears_app_checksum_func_voice_maker_set() != 15122) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_voice_plan() != 4372) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_voice_standard() != 30099) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_ears_app_checksum_method_followme_sync() != 38205) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1765,6 +2215,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_ears_app_checksum_method_receiving_stop() != 64677) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_ears_app_checksum_method_voicemaker_make() != 1764) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_ears_app_checksum_constructor_followme_new() != 55794) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1772,6 +2225,7 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitVoiceMaker()
     uniffiEnsureDroidKitInitialized()
     uniffiEnsurePhoneKitInitialized()
     uniffiEnsureRelayKitInitialized()
