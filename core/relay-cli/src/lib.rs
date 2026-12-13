@@ -308,12 +308,11 @@ fn ask(kind: &str) {
     item.session = session_of(Some(&input));
     let dir = home().join("asks");
     if let Some((claude, args)) = relay::claude_above(std::process::id(), relay::ps_lookup) {
-        // The Claude desktop app (and any program that drives Claude Code itself) shows the
-        // question in its own window; nothing can be typed there, and holding it would leave
-        // that window empty. It is shown there at once; the notch only announces it.
-        if relay::driven_by_an_app(std::env::var("TERM_PROGRAM").ok().as_deref(), &args) {
-            return note_ask(name, "left to the Claude app (it shows it at once)");
-        }
+        // The Claude desktop app (and any program that drives Claude Code itself): nothing
+        // can be typed there, so the hook holds the ask and the answer given at the notch or
+        // on a phone comes back through it, as it did before 0.12. The app's window shows the
+        // question once the hook lets go: answered, or handed over after the set time.
+        let app = relay::driven_by_an_app(std::env::var("TERM_PROGRAM").ok().as_deref(), &args);
         // A session started with this plugin's channel shows the permission in the terminal
         // and hands it to the channel at the same time: the hook only leaves what it knows.
         if kind == Kind::Permission && relay::channel_wanted(&args) && relay::channel_of(&dir, claude).is_some() {
@@ -326,7 +325,7 @@ fn ask(kind: &str) {
         // typed into this session's terminal. Several-choice questions cannot be typed.
         let terminal = relay_core::typing::terminal(std::env::var("TERM_PROGRAM").ok().as_deref(), std::env::var("LC_TERMINAL").ok().as_deref());
         let typeable = item.questions.iter().all(|q| !q.multi);
-        if let (Some(terminal), Some(tty), true) = (terminal, relay_core::typing::tty_of(claude), typeable) {
+        if let (Some(terminal), Some(tty), true, false) = (terminal, relay_core::typing::tty_of(claude), typeable, app) {
             if !app_runs() { return note_ask(name, "neither Droid Ears nor Droid Link is running") }
             item.id = format!("typed-{claude}-{}", (now * 1000.0) as u64);
             item.pid = claude;
