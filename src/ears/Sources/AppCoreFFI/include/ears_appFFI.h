@@ -315,6 +315,55 @@ RustBuffer uniffi_ears_app_fn_func_core_version(RustCallStatus *_Nonnull out_sta
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_KEEP
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_KEEP
+void uniffi_ears_app_fn_func_home_keep(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_SAID
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_SAID
+RustBuffer uniffi_ears_app_fn_func_home_said(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_SET_FOLDER
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_SET_FOLDER
+RustBuffer uniffi_ears_app_fn_func_home_set_folder(RustBuffer folder, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_SET_NAME
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_SET_NAME
+RustBuffer uniffi_ears_app_fn_func_home_set_name(RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_SETTINGS
+RustBuffer uniffi_ears_app_fn_func_home_settings(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICES_PUSH
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICES_PUSH
+void uniffi_ears_app_fn_func_devices_push(RustBuffer event, RustBuffer session, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_PUSH_IMPORT_KEY
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_PUSH_IMPORT_KEY
+RustBuffer uniffi_ears_app_fn_func_push_import_key(RustBuffer path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_PUSH_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_PUSH_SETTINGS
+RustBuffer uniffi_ears_app_fn_func_push_settings(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_PUSH_TEST
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_PUSH_TEST
+RustBuffer uniffi_ears_app_fn_func_push_test(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_UPDATE_DUE
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_UPDATE_DUE
 int8_t uniffi_ears_app_fn_func_update_due(RustBuffer automatic, RustBuffer feed, RustBuffer last, double now, RustCallStatus *_Nonnull out_status
@@ -593,6 +642,60 @@ void ffi_ears_app_rust_future_complete_void(uint64_t handle, RustCallStatus *_No
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_CORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_CORE_VERSION
 uint16_t uniffi_ears_app_checksum_func_core_version(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_KEEP
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_KEEP
+uint16_t uniffi_ears_app_checksum_func_home_keep(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SAID
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SAID
+uint16_t uniffi_ears_app_checksum_func_home_said(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SET_FOLDER
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SET_FOLDER
+uint16_t uniffi_ears_app_checksum_func_home_set_folder(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SET_NAME
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SET_NAME
+uint16_t uniffi_ears_app_checksum_func_home_set_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SETTINGS
+uint16_t uniffi_ears_app_checksum_func_home_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_DEVICES_PUSH
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_DEVICES_PUSH
+uint16_t uniffi_ears_app_checksum_func_devices_push(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_PUSH_IMPORT_KEY
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_PUSH_IMPORT_KEY
+uint16_t uniffi_ears_app_checksum_func_push_import_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_PUSH_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_PUSH_SETTINGS
+uint16_t uniffi_ears_app_checksum_func_push_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_PUSH_TEST
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_PUSH_TEST
+uint16_t uniffi_ears_app_checksum_func_push_test(void
     
 );
 #endif

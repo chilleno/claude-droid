@@ -196,6 +196,9 @@ final class Ears {
         historyWindow = window
         if appMode { updates = Updates(ears: self); updates?.start() }
         if appMode, SettingsFile(path: dataHome + "/config").get(key: "remote_receive") == "on" { remote.set(true) }
+        // The home session: kept open in iTerm2 while it is switched on in Settings (off until
+        // then); the core looks every few seconds.
+        if appMode { homeKeep() }
         menuBar = MenuBar(history: history, window: window, ears: self)
         installMainMenu(ears: menuBar)
         if appMode, setup?.isVisible != true {
@@ -275,6 +278,19 @@ final class Ears {
                 DispatchQueue.global().async { [self] in
                     let answer = run(handler, ["heard", text])
                     DispatchQueue.main.async { self.apply(self.core.handlerAnswered(job: job, answer: answer, now: self.now)) }
+                }
+            case .toHome(let text):
+                // Said after the wake word: to the home session, whatever window is in front.
+                // The box says where it went for a moment; the words are on the clipboard too.
+                DispatchQueue.global().async {
+                    let handed = homeSaid(text: text)
+                    DispatchQueue.main.async { [self] in
+                        let said = handed.problem.isEmpty ? (handed.waits ? "Goes to \(handed.session) once it is idle" : "Sent to \(handed.session)") : "Not sent: \(handed.problem)"
+                        print("HOME: \(said)")
+                        guard phase == .idle else { return }
+                        panel.show(said + "\n" + text)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [self] in if phase == .idle { panel.hide() } }
+                    }
                 }
             case .captured(let text):
                 _ = capture?(text)

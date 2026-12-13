@@ -1,0 +1,15 @@
+[package]
+name = "phone-push"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+description = "Notifications on a phone whose app is not in front: what Claude did, sent by the Mac straight to Apple's push service. No server of ours. The Mac's side only; the phone app never carries it."
+
+[dependencies]
+relay-core = { path = "../relay-core" }
+phone-link = { path = "../phone-link" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The signature Apple asks for (ES256): the same library the Mac's other TLS code would use.
+ring = "0.17"
+base64 = "0.22"

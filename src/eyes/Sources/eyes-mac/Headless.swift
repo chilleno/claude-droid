@@ -3,6 +3,12 @@ import AppCore
 import EyesKit
 import Foundation
 
+/// What the pretend phone says of itself that a real one finds out: the checks change it.
+enum Pretend {
+    /// The app is in front (a real phone: the app is open and the screen on).
+    static var front = true
+}
+
 /// A camera that takes no photo: it hands over a picture made here, or the file named in
 /// EYES_PHOTO. The checks must not open the Mac's camera.
 final class PretendCamera: Camera {
@@ -50,6 +56,9 @@ final class PretendViewCamera: ViewCamera {
 ///   start PATH [TEXT]               start a new session in that folder, TEXT said first
 ///   start-again                     the last start sent once more, with the same id
 ///   unwatch                         the Stop button of the sign that the Mac watches
+///   token HEX                       as if Apple had given this app HEX as its notification address
+///   front on|off                    as if the app came to the front, or went to the back
+///   tapped SESSION ASK              as if a notification about them had been tapped ("-": none)
 ///   quit
 /// EYES_PAIR="HOST:PORT CODE" pairs first when it is not paired yet.
 enum Headless {
@@ -80,6 +89,8 @@ enum Headless {
             // And the words under each title there, with the subagents that run.
             tell("doing", model.sessions.isEmpty ? "" : "DOING " + byNeed(model.sessions).map { "\($0.id): \($0.doing)" }.joined(separator: " ; "))
             tell("talkto", model.there ? "TALK_TO \(model.talkTarget?.id ?? "new")" : "")
+            // The home session, first on the home screen, under its name.
+            tell("home", model.sessions.first { $0.home }.map { "HOME \($0.id) \($0.title) first:\(byNeed(model.sessions).first?.id == $0.id)" } ?? "")
             tell("first", model.firstMessage.isEmpty ? "" : "FIRST_MESSAGE \(model.firstMessage)")
             tell("ask", model.current.map { ask in
                 ask.kind == .permission ? "ASK \(ask.id) permission \(ask.tool): \(ask.detail)"
@@ -172,7 +183,7 @@ enum Headless {
                     case "tell":
                         guard words.count >= 3 else { return }
                         // No list to pick from in the checks: the session is named.
-                        model.sessions.append(DeviceSession(id: words[1], title: words[1], line: "", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0))
+                        model.sessions.append(DeviceSession(id: words[1], title: words[1], line: "", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0, home: false))
                         model.picked = words[1]; model.writing = words.dropFirst(2).joined(separator: " ")
                         model.onTell()
                     case "folders":
@@ -186,6 +197,15 @@ enum Headless {
                     case "start-again": eyes.pretendRepeatStart(); print("STARTED_AGAIN")
                     case "choose": model.onChoose(words.count > 1 ? words[1] : ""); print("CHOSE \(words.count > 1 ? words[1] : "-")")
                     case "unwatch": model.onStopWatching(); print("STOPPED_WATCHING")
+                    case "token":
+                        guard words.count == 2 else { return }
+                        eyes.setPushToken(words[1], sandbox: true); print("TOKEN_GIVEN")
+                    case "front":
+                        Pretend.front = words.last == "on"; print("FRONT \(Pretend.front ? "on" : "off")")
+                    case "tapped":
+                        guard words.count == 3 else { return }
+                        let field = { (word: String) in word == "-" ? "" : word }
+                        eyes.openFromNotification(session: field(words[1]), ask: field(words[2])); print("TAPPED")
                     case "touch": if model.following { model.onStopFollowing(); print("TOUCHED") }
                     case "quit": eyes.stop(); exit(0)
                     default: break

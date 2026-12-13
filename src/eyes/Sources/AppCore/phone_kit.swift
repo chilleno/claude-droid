@@ -699,6 +699,12 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
     
     func pose(x: Float, y: Float, heading: Float, tilt: Float) 
     
+    /**
+     * Where Apple delivers notifications to this app: Apple's token (hex; empty: none
+     * wanted), and whether the app was built for Apple's development service.
+     */
+    func pushToken(token: String, sandbox: Bool) 
+    
     func reply(id: String, reply: AskReply) 
     
     /**
@@ -965,6 +971,20 @@ open func pose(x: Float, y: Float, heading: Float, tilt: Float)  {try! rustCall(
         FfiConverterFloat.lower(y),
         FfiConverterFloat.lower(heading),
         FfiConverterFloat.lower(tilt),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Where Apple delivers notifications to this app: Apple's token (hex; empty: none
+     * wanted), and whether the app was built for Apple's development service.
+     */
+open func pushToken(token: String, sandbox: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_push_token(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(token),
+        FfiConverterBool.lower(sandbox),uniffiCallStatus
     )
 }
 }
@@ -1584,6 +1604,11 @@ public struct DeviceSession: Equatable, Hashable {
      * Its subagents that still run: it is busy while any does.
      */
     public var agents: UInt32
+    /**
+     * The home session: shown first, with a house, under the name the user gave it. The
+     * Talk button goes to it unless another session was picked.
+     */
+    public var home: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1605,7 +1630,11 @@ public struct DeviceSession: Equatable, Hashable {
          */since: Double, 
         /**
          * Its subagents that still run: it is busy while any does.
-         */agents: UInt32) {
+         */agents: UInt32, 
+        /**
+         * The home session: shown first, with a house, under the name the user gave it. The
+         * Talk button goes to it unless another session was picked.
+         */home: Bool) {
         self.id = id
         self.title = title
         self.line = line
@@ -1615,6 +1644,7 @@ public struct DeviceSession: Equatable, Hashable {
         self.waiting = waiting
         self.since = since
         self.agents = agents
+        self.home = home
     }
 
     
@@ -1641,7 +1671,8 @@ public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
                 chosen: FfiConverterBool.read(from: &buf), 
                 waiting: FfiConverterBool.read(from: &buf), 
                 since: FfiConverterDouble.read(from: &buf), 
-                agents: FfiConverterUInt32.read(from: &buf)
+                agents: FfiConverterUInt32.read(from: &buf), 
+                home: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -1655,6 +1686,7 @@ public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
         FfiConverterBool.write(value.waiting, into: &buf)
         FfiConverterDouble.write(value.since, into: &buf)
         FfiConverterUInt32.write(value.agents, into: &buf)
+        FfiConverterBool.write(value.home, into: &buf)
     }
 }
 
@@ -2375,7 +2407,8 @@ public func deviceFollowState(key: String) -> String  {
 })
 }
 /**
- * Hand what was said to a phone to the session phones talk to. Not for the main thread.
+ * Hand what was said to a phone after its name on: to the home session while it is on,
+ * else to the session phones talk to. Not for the main thread.
  */
 public func deviceSaid(key: String, name: String, place: String, text: String) -> DeviceHanded  {
     return try!  FfiConverterTypeDeviceHanded_lift(try! rustCall() {
@@ -2537,7 +2570,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_phone_kit_checksum_func_device_follow_state() != 41853) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_phone_kit_checksum_func_device_said() != 52116) {
+    if (uniffi_phone_kit_checksum_func_device_said() != 63371) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_func_device_set() != 8713) {
@@ -2604,6 +2637,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_pose() != 58894) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_push_token() != 54673) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_reply() != 48921) {

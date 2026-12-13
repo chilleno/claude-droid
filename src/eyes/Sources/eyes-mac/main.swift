@@ -12,7 +12,7 @@ import SwiftUI
 let arguments = CommandLine.arguments.dropFirst()
 let home = ProcessInfo.processInfo.environment["EYES_HOME"] ?? NSHomeDirectory() + "/.claude-droid/eyes-mac"
 let platform = Platform(model: "Mac", defaultName: ProcessInfo.processInfo.environment["EYES_NAME"] ?? "Pretend phone",
-                        battery: { (-1, false) }, front: { true })
+                        battery: { (-1, false) }, front: { Pretend.front })
 
 if arguments.first == "--picture" {
     let list = Array(arguments.dropFirst())

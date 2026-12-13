@@ -178,7 +178,9 @@ struct SessionStates: View {
         HStack(spacing: 12) {
             sign(state).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.title).font(needs ? .headline : .subheadline).lineLimit(1)
+                // The home session: with a house, under the name it was given on the Mac.
+                Label { Text(session.title) } icon: { if session.home { Image(systemName: "house.fill") } }
+                    .labelStyle(.titleAndIcon).font(needs ? .headline : .subheadline).lineLimit(1)
                     .foregroundStyle(needs ? Color.white : Look.quiet)
                 Text(words(session, state)).font(.subheadline).lineLimit(1)
                     .foregroundStyle(needs ? colour : Look.quiet)
@@ -310,7 +312,7 @@ struct TalkButton: View {
         return VStack(spacing: 3) {
             Label(title, systemImage: sign).font(.title3.weight(.semibold))
             if showsTarget, model.there {
-                Label(target, systemImage: model.talkTarget == nil ? "plus.bubble" : "arrow.right.circle")
+                Label(target, systemImage: model.talkTarget == nil ? "plus.bubble" : model.talkTarget?.home == true ? "house.fill" : "arrow.right.circle")
                     .font(.footnote.weight(.medium)).lineLimit(1).opacity(0.85)
             }
         }
@@ -628,7 +630,8 @@ public struct SessionsSheet: View {
                         HStack(spacing: 12) {
                             Circle().fill(colour(session)).frame(width: 12, height: 12)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(session.title).font(.title3.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                                Label { Text(session.title) } icon: { if session.home { Image(systemName: "house.fill") } }
+                                    .labelStyle(.titleAndIcon).font(.title3.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
                                 Text(session.statusLine).font(.subheadline).foregroundStyle(Look.quiet).lineLimit(1)
                             }
                             Spacer(minLength: 4)

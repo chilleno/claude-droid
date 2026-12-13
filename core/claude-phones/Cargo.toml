@@ -10,3 +10,5 @@ relay-cli = { path = "../relay-cli" }
 relay-net = { path = "../relay-net" }
 pair-net = { path = "../pair-net" }
 phone-link = { path = "../phone-link" }
+phone-push = { path = "../phone-push" }
+relay-core = { path = "../relay-core" }

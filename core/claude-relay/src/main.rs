@@ -12,7 +12,8 @@
 //!   claude-relay ask question|permission
 //!   claude-relay channel             the plugin's channel (an MCP server)
 //!   claude-relay remote pair HOST[:PORT] CODE | list | use NAME | forget NAME | whoami | forward
-//!   claude-relay sessions [ID]
+//!   claude-relay sessions [ID]       this Mac's sessions and the paired computers'
+//!   claude-relay say ID TEXT         send one of them a message
 //!   claude-relay config [KEY on|off]
 //!   claude-relay version
 
@@ -24,6 +25,6 @@ fn main() {
     }
     // No droid is handed in: this program has none.
     if relay_cli::run(&args, None) { return }
-    println!("usage: claude-relay hook EVENT | ask question|permission | channel | remote … | sessions [ID] | config [KEY on|off] | version");
+    println!("usage: claude-relay hook EVENT | ask question|permission | channel | remote … | sessions [ID] | say ID TEXT | config [KEY on|off] | version");
     std::process::exit(64);
 }

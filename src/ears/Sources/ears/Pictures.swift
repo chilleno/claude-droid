@@ -257,6 +257,7 @@ private struct NotchOnScreen: View {
                           ProfileRow(id: "b", name: "~/.claude-work", removable: false, link: .missing),
                           ProfileRow(id: "c", name: "~/Projects/shop/.claude-profile", removable: true, link: .missing)]
         model.macAsk = "always"
+        model.homeFolder = "/Users/you/.claude-droid/home"
         model.myName = "MacBook Pro"
         if receiving {
             model.receiving = true
@@ -341,14 +342,15 @@ private struct NotchOnScreen: View {
         return draw(DevicesView(model: model), width: 760, height: 620, dark: false)
     }
 
-    func sessions(_ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
+    func sessions(home: Bool = false, _ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
         func item(_ id: String, _ title: String, _ line: String, status: String = "idle", agents: UInt32 = 0, place: String = "iterm",
-                  key: String = "", computer: String = "", via: String = "iterm", note: String = "") -> SessionItem {
+                  key: String = "", computer: String = "", via: String = "iterm", note: String = "", home: Bool = false) -> SessionItem {
             SessionItem(id: id, computerKey: key, computer: computer, title: title, line: line, status: status, agents: agents, place: place,
-                        via: via, canSend: note.isEmpty, note: note, transcript: "")
+                        via: via, canSend: note.isEmpty, note: note, transcript: "", home: home)
         }
         let model = SessionsModel()
-        model.take(local: [
+        // The home session, when there is one, comes first under its name.
+        model.take(local: (home ? [item("h", "Jarvis", "home · Opus 5.5", home: true)] : []) + [
             item("a", "Checkout page", "shop · feature/login · Opus 5.5"),
             item("b", "drvservice-51", "drvservice · main · Fable 5.2 · personal", status: "busy",
                  note: "Claude is working there. A message can be sent when it is idle."),
@@ -462,6 +464,7 @@ private struct NotchOnScreen: View {
             for level in [0.02, 0.05, 0.03, 0.06, 0.01] { $0.meter.push(level) }
         } }),
         ("sessions-no-prompts", { sessions { $0.prompts = [] } }),
+        ("sessions-home", { sessions(home: true) { $0.pick("/h"); $0.lines = [] } }),
         ("droid-view", { droidView(following: true) }),
         ("droid-view-idle", { droidView(following: false) }),
         ("devices", { devices(nil) }),

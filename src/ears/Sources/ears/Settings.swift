@@ -78,6 +78,15 @@ struct RuleRow: Identifiable, Equatable {
     /// Phones paired as devices: a screen, a voice, ears and eyes for this Mac.
     var devices: [DeviceItem] = []
     var myName = ""
+    /// Notifications on phones, through Apple: the key chosen (its file's name), its id, the
+    /// team, which of Apple's services, and what became of the last one.
+    var pushKeyName = ""
+    var pushKeyId = ""
+    var pushTeamId = ""
+    var pushEnvironment = "auto"
+    var pushStatus = ""
+    var pushStatusAt = 0.0
+    var pushSending = false
     /// Where Claude's questions are answered: on (only while another app is in front),
     /// always, off.
     var macAsk = "on"
@@ -92,6 +101,11 @@ struct RuleRow: Identifiable, Equatable {
     var outputs: [SoundOutput] = []
     /// How many of the user's own sound files are in the folder.
     var ownSounds = 0
+
+    /// The home session: its name (also the first wake word), its folder, how it stands.
+    var homeName = ""
+    var homeFolder = ""
+    var homeStatus = ""
 
     // Replacements
     var rules: [RuleRow] = []
@@ -119,6 +133,10 @@ struct RuleRow: Identifiable, Equatable {
     @ObservationIgnored var onSender: (RemotePeer) -> Void = { _ in }
     @ObservationIgnored var onForgetSender: (RemotePeer) -> Void = { _ in }
     @ObservationIgnored var onOpenDevices: () -> Void = {}
+    @ObservationIgnored var onPushKey: () -> Void = {}
+    @ObservationIgnored var onPushTest: () -> Void = {}
+    @ObservationIgnored var onHomeName: () -> Void = {}
+    @ObservationIgnored var onHomeFolder: (Bool) -> Void = { _ in }
     /// Which "More options" are folded open, by tab.
     var more: Set<String> = []
     /// The sheet for words the speech model gets wrong.
@@ -297,6 +315,24 @@ struct SettingsView: View {
                      : "Claude asks in its own window only.")
             }
             Section {
+                switchToggle("home_session", "Keep a home session open")
+                LabeledContent("Name") {
+                    TextField("", text: $model.homeName, prompt: Text("Home"))
+                        .onSubmit { model.onHomeName() }
+                        .accessibilityLabel(Text("Home session name"))
+                }
+                LabeledContent("Folder") {
+                    HStack(spacing: 8) {
+                        Text(model.homeFolder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head).help(model.homeFolder)
+                        Button("Choose…") { model.onHomeFolder(true) }
+                        Button("Default") { model.onHomeFolder(false) }.help("its own folder in Droid Ears' data folder")
+                    }
+                }
+                if (model.on["home_session"] ?? false), !model.homeStatus.isEmpty { note(model.homeStatus) }
+            } header: { Text("Home session") } footer: {
+                note("One Claude session that stays open in iTerm2 and talks to the others for you: it reads them, sends them messages and reports back, here and on paired computers. What you say after its name goes to it, on the Mac and on your phones; so does a phone's Talk button unless you pick another session there. The name is the first wake word. Edits and commands it wants to run itself are asked of you first. Changing the folder starts it anew there.")
+            }
+            Section {
                 more("claude") {
                     LabeledContent("Claude program") {
                         HStack(spacing: 8) {
@@ -452,12 +488,44 @@ struct SettingsView: View {
                     LabeledContent(model.devices.isEmpty ? "No phone is paired yet" : model.devices.count == 1 ? "1 phone is paired" : "\(model.devices.count) phones are paired") {
                         Button("My devices…") { model.onOpenDevices() }
                     }
+                    more("devices") { notifications }
                 } header: { Text("Phones") } footer: {
                     note("A phone with the Droid Eyes app is a screen, a voice, ears and eyes for Claude. Its camera and what it is used for are in My devices.")
                 }
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Notifications on phones whose app is not in front: sent by this Mac straight to Apple,
+    /// signed with the developer's key.
+    @ViewBuilder private var notifications: some View {
+        LabeledContent("Notification key") {
+            HStack {
+                Text(model.pushKeyName.isEmpty ? "none" : model.pushKeyName).foregroundStyle(.secondary)
+                Button("Choose…") { model.onPushKey() }
+            }
+        }
+        LabeledContent("Key ID") {
+            TextField("", text: $model.pushKeyId, prompt: Text("ABC123DEFG"))
+                .onSubmit { model.onSet("push_key_id", model.pushKeyId.trimmingCharacters(in: .whitespaces)) }
+                .accessibilityLabel(Text("Key ID"))
+        }
+        LabeledContent("Team ID") {
+            TextField("", text: $model.pushTeamId, prompt: Text("A65MHNNAZQ"))
+                .onSubmit { model.onSet("push_team_id", model.pushTeamId.trimmingCharacters(in: .whitespaces)) }
+                .accessibilityLabel(Text("Team ID"))
+        }
+        Picker("Apple's service", selection: saved(\.pushEnvironment, "push_environment") { $0 }) {
+            Text("As each phone's app was built").tag("auto")
+            Text("Development (built from Xcode)").tag("sandbox")
+            Text("Production (TestFlight, App Store)").tag("production")
+        }
+        LabeledContent(model.pushSending ? "Sending…" : "Try it") {
+            Button("Send a test notification") { model.onPushTest() }.disabled(model.pushSending)
+        }
+        note(model.pushStatusAt > 0 ? "\(model.pushStatus) (\(Date(timeIntervalSince1970: model.pushStatusAt).formatted(.relative(presentation: .named))))" : model.pushStatus)
+        note("When a phone's app is not in front, what Claude does reaches it as a notification: the same notices as on this Mac (Notices), for phones with notices on in My devices. This Mac sends them straight to Apple, signed with your key from developer.apple.com (Keys, Apple Push Notifications service); the key stays on this Mac. Return saves a typed id.")
     }
 
     // MARK: Droid — only for people who have one
@@ -714,10 +782,54 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             model.senders = remotePeers().filter { !$0.receiver }
         }
         model.onOpenDevices = { [unowned self] in ears.devicesWindow.show() }
+        model.onPushKey = { [unowned self] in
+            let panel = NSOpenPanel()
+            panel.message = "Choose the key Apple gave you for push notifications (AuthKey_….p8). A copy is kept in Droid Ears' data folder."
+            panel.prompt = "Use this key"
+            panel.canChooseDirectories = false
+            panel.beginSheetModal(for: window) { [weak self] answer in
+                guard let self, answer == .OK, let path = panel.url?.path else { return }
+                let problem = pushImportKey(path: path)
+                self.loadPush()
+                if !problem.isEmpty { self.model.pushStatus = problem; self.model.pushStatusAt = 0 }
+            }
+        }
+        model.onPushTest = { [unowned self] in
+            model.pushSending = true
+            DispatchQueue.global().async {
+                let said = pushTest()
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.model.pushSending = false
+                    self.loadPush()
+                    self.model.pushStatus = said
+                }
+            }
+        }
         model.onOpenSounds = { [unowned self] in
             try? FileManager.default.createDirectory(atPath: MacSound.folder, withIntermediateDirectories: true)
             NSWorkspace.shared.open(URL(fileURLWithPath: MacSound.folder))
             _ = self
+        }
+        model.onHomeName = { [unowned self] in
+            let names = homeSetName(name: model.homeName)
+            if !names.isEmpty { model.names = names.replacingOccurrences(of: ",", with: ", "); readNames = model.names }
+            loadHome()
+        }
+        model.onHomeFolder = { [unowned self] choose in
+            guard choose else { model.homeStatus = homeSetFolder(folder: ""); loadHome(); return }
+            let panel = NSOpenPanel()
+            panel.message = "Choose the folder the home session runs in. Its memory and history are kept there."
+            panel.prompt = "Use this folder"
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            panel.beginSheetModal(for: window) { [weak self] answer in
+                guard let self, answer == .OK, let folder = panel.url?.path else { return }
+                let problem = homeSetFolder(folder: folder)
+                self.loadHome()
+                if !problem.isEmpty { self.model.homeStatus = problem }
+            }
         }
         model.onSaveRules = { [unowned self] in saveRules() }
         model.onRevertRules = { [unowned self] in loadRules() }
@@ -746,6 +858,23 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     /// Look for Claude Code's program and at each profile, off the main thread; the rows
     /// fill in as the answers come.
+    private func loadPush() {
+        let push = pushSettings()
+        model.pushKeyName = push.keyName
+        model.pushKeyId = push.keyId
+        model.pushTeamId = push.teamId
+        model.pushEnvironment = push.environment
+        model.pushStatus = push.status
+        model.pushStatusAt = push.statusAt
+    }
+
+    private func loadHome() {
+        let home = homeSettings()
+        model.homeName = home.name
+        model.homeFolder = home.folder
+        model.homeStatus = home.status
+    }
+
     private func loadClaude() {
         let chosen = file.get(key: "claude_program") ?? ""
         let list = ClaudeCode.profiles(added: file.get(key: "claude_profiles"))
@@ -841,6 +970,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.senders = remotePeers().filter { !$0.receiver }
         model.devices = devicesList(now: Date().timeIntervalSince1970)
         model.myName = remoteComputerName()
+        loadPush()
+        loadHome()
         model.macAsk = ["always", "off"].contains(all["mac_ask"] ?? "") ? (all["mac_ask"] ?? "on") : "on"
         model.askHandover = ["30", "60", "120", "300", "never"].contains(all["ask_handover"] ?? "") ? (all["ask_handover"] ?? "never") : "never"
         model.macSoundSet = ["system", "files"].contains(all["mac_sound_set"] ?? "") ? (all["mac_sound_set"] ?? "beeps") : "beeps"

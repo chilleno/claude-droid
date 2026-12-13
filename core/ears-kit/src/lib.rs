@@ -113,6 +113,8 @@ pub enum EarsEffect {
     Paste { text: String, app: String, known: bool },
     /// "Own" mode: hand the text to the handler and answer with `handler_answered(job, …)`.
     RunHandler { job: u64, text: String },
+    /// Said after the wake word while the home session is on: send it there (`home_said`).
+    ToHome { text: String },
     /// The setup window asked for this transcription instead of a paste.
     Captured { text: String },
     /// The history has a new entry.
@@ -233,6 +235,7 @@ impl EarsCore {
                 E::Copy { text } => EarsEffect::Copy { text },
                 E::Paste { text, app, known } => EarsEffect::Paste { text, app, known },
                 E::RunHandler { job, text } => EarsEffect::RunHandler { job, text },
+                E::ToHome { text } => EarsEffect::ToHome { text },
                 E::Captured { text } => EarsEffect::Captured { text },
                 E::Log { line } => EarsEffect::Log { line },
                 E::Remember { text } => {
@@ -278,6 +281,8 @@ impl EarsCore {
             changed.push(format!("translation {}", translate.as_ref().map_or("off".to_string(), machine::Translation::word)));
             config.translate = translate;
         }
+        let to_home = settings.get_or(relay_core::home::SWITCH, "off") == "on";
+        if to_home != config.to_home { changed.push(format!("wake word to the home session {}", if to_home { "on" } else { "off" })); config.to_home = to_home }
         let own_mode = settings.get_or("ears_mode", "session") == "own";
         if own_mode != config.own_mode { changed.push(format!("mode {}", if own_mode { "own" } else { "session" })); config.own_mode = own_mode }
         let quiet = quiet_of(&settings.get_or("ears_media", "mute"));
@@ -322,12 +327,14 @@ impl EarsCore {
             own_mode: options.own_mode,
             print_only: options.print_only,
             translate: None,
+            to_home: false,
         };
         let replacements = options.replacements_path.as_deref().map_or_else(ears_core::text::Replacements::empty, ears_core::text::Replacements::load);
         let settings = options.settings_path.map(relay_core::settings::Settings::new);
         // Not among the options a start is given: read where it is kept.
         let mut config = config;
         config.translate = settings.as_ref().and_then(|s| machine::Translation::of(&s.get_or("ears_translate", "off")));
+        config.to_home = settings.as_ref().is_some_and(|s| s.get_or(relay_core::home::SWITCH, "off") == "on");
         let settings_stamp = settings.as_ref().and_then(|s| std::fs::metadata(s.path()).and_then(|m| m.modified()).ok());
         let history_keep = settings.as_ref().map_or(0, |s| ears_core::history::keep_of(&s.get_or("history_keep", "0")));
         let history = HistoryFile::open(options.history_path);

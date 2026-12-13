@@ -261,6 +261,47 @@ pub fn notify(home: &Path, event: &str, session: &relay_core::session::SessionIn
     told
 }
 
+// ---- where Apple delivers notifications to a phone ----
+//
+// A phone whose app is not in front hears nothing over its connection (iOS stops the app),
+// so what Claude did reaches it as a notification Apple delivers. The phone tells this Mac
+// the address (Apple's token for the app); it is kept in the phone's folder.
+
+/// Where Apple delivers notifications to one phone's app.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PushToken {
+    /// Apple's token for the app on that phone, hex.
+    pub token: String,
+    /// The app was built for Apple's development service, not the production one.
+    #[serde(default)]
+    pub sandbox: bool,
+}
+
+/// Apple's tokens are hex, 32 bytes today; longer ones are allowed for, nothing else is.
+pub fn token_fine(token: &str) -> bool { (16..=400).contains(&token.len()) && token.len() % 2 == 0 && token.chars().all(|c| c.is_ascii_hexdigit()) }
+
+fn push_file(home: &Path, key: &str) -> PathBuf { folder(home, key).join("push.json") }
+
+/// The token a phone gave, when it gave one.
+pub fn push_token(home: &Path, key: &str) -> Option<PushToken> {
+    std::fs::read(push_file(home, key)).ok().and_then(|bytes| serde_json::from_slice::<PushToken>(&bytes).ok()).filter(|t| token_fine(&t.token))
+}
+
+/// Keep what a phone said; an empty token means it wants no notifications. True when it
+/// changed what was kept.
+pub fn keep_push_token(home: &Path, key: &str, token: &PushToken) -> bool {
+    let was = push_token(home, key);
+    if token.token.is_empty() { forget_push_token(home, key); return was.is_some() }
+    if !token_fine(&token.token) || was.as_ref() == Some(token) { return false }
+    let file = push_file(home, key);
+    let _ = std::fs::create_dir_all(folder(home, key));
+    let beside = file.with_extension("new");
+    serde_json::to_vec(token).ok().is_some_and(|bytes| std::fs::write(&beside, bytes).is_ok() && std::fs::rename(&beside, &file).is_ok())
+}
+
+/// Apple said the token is no longer good (the app was removed, or it never was good).
+pub fn forget_push_token(home: &Path, key: &str) { let _ = std::fs::remove_file(push_file(home, key)); }
+
 /// What was said to a device, as the message for the session: the words, and where they
 /// came from, so that Claude answers there.
 pub fn said_message(text: &str, name: &str, place: &str) -> String { from_phone(text, name, place, "Said aloud to", "not typed") }
@@ -421,18 +462,21 @@ pub fn choose_session(home: &Path, key: &str, session: &str) {
     if session.is_empty() || !safe(session) { let _ = std::fs::remove_file(file); } else { let _ = std::fs::write(file, session); }
 }
 
-/// The sessions as a phone is shown them: the one heard from last first. Those of other
-/// computers (`info.computer` set) are among them; whether one waits for the user is told
-/// by the asks waiting on this Mac, which hold the other computers' too.
-pub fn briefs(sessions: &[relay_core::sessions::Session], asks: &[asks::Ask], chosen: Option<&str>) -> Vec<crate::wire::SessionBrief> {
+/// The sessions as a phone is shown them: the home session first, under its name, then the
+/// one heard from last first. Those of other computers (`info.computer` set) are among them;
+/// whether one waits for the user is told by the asks waiting on this Mac, which hold the
+/// other computers' too. `home`: the home session's id and name, when it runs.
+pub fn briefs(sessions: &[relay_core::sessions::Session], asks: &[asks::Ask], chosen: Option<&str>, home: Option<(&str, &str)>) -> Vec<crate::wire::SessionBrief> {
     let mut sorted: Vec<&relay_core::sessions::Session> = sessions.iter().collect();
-    sorted.sort_by(|a, b| b.updated.total_cmp(&a.updated));
+    let is_home = |s: &relay_core::sessions::Session| s.info.computer.is_empty() && home.is_some_and(|(id, _)| id == s.id);
+    sorted.sort_by(|a, b| is_home(b).cmp(&is_home(a)).then(b.updated.total_cmp(&a.updated)));
     sorted.into_iter().map(|s| {
         // Process numbers of another computer mean nothing here.
         let pid = if s.info.computer.is_empty() { s.pid } else { 0 };
+        let title = match home { Some((_, name)) if is_home(s) => name.to_string(), _ if s.info.title.is_empty() => s.info.folder(), _ => s.info.title.clone() };
         crate::wire::SessionBrief {
             id: s.id.clone(),
-            title: if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() },
+            title,
             line: s.info.line(),
             status: s.status.clone(),
             // Only what never passes: while Claude works, a message waits on this Mac until it
@@ -442,8 +486,55 @@ pub fn briefs(sessions: &[relay_core::sessions::Session], asks: &[asks::Ask], ch
             waiting: asks.iter().any(|a| asks::belongs_to(a, &s.id, pid)),
             since: s.updated,
             agents: s.agents,
+            home: is_home(s),
         }
     }).collect()
+}
+
+/// The home session among this Mac's sessions, when it is switched on and runs: its id and
+/// the name it is shown under.
+pub fn home_session(home: &Path, sessions: &[relay_core::sessions::Session]) -> Option<(String, String)> {
+    let settings = relay_core::settings::Settings::new(home.join("config"));
+    let id = relay_core::home::running_id(&settings, home, sessions)?;
+    Some((id, relay_core::home::Home::read(&settings, home).label()))
+}
+
+/// What became of what was said to a phone after its name: the session it went to (its
+/// title), and whether it waits there until Claude is idle.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HandedSaid { pub session: String, pub id: String, pub waits: bool }
+
+/// Hand what was said to a phone after its name (`text`) on: to the home session whenever
+/// that is switched on (waiting for it while it starts), never to another; while it is off,
+/// to the session phones talk to (`talks_to`, with the one picked on the phone or set for all
+/// of them). `home` is the data folder, `user` the user's home folder. Err: why it went nowhere.
+pub fn hand_said(home: &Path, user: &Path, key: &str, name: &str, place: &str, text: &str) -> Result<HandedSaid, String> {
+    let asks_dir = home.join("asks");
+    let sessions = relay_core::sessions::local(user, &asks_dir, relay_core::sessions::ps_procs);
+    let settings = relay_core::settings::Settings::new(home.join("config"));
+    let house = relay_core::home::Home::read(&settings, home);
+    let found = relay_core::home::find(&sessions, &house.folder).map(|s| s.id.clone());
+    let title_of = |id: &str| sessions.iter().find(|s| s.id == id).map(|s| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() }).unwrap_or_default();
+    let message = said_message(text, name, place);
+    let id = match relay_core::home::spoken_to(house.on, found.as_deref()) {
+        relay_core::home::Spoken::Home(Some(id)) => id.to_string(),
+        relay_core::home::Spoken::Home(None) => {
+            // Not running yet (it is being started): it waits on this Mac for it.
+            relay_core::home::hand(home, &sessions, &message)?;
+            return Ok(HandedSaid { session: house.label(), id: String::new(), waits: true });
+        }
+        relay_core::home::Spoken::Otherwise => {
+            // A session that is working counts: what is said waits there until it is idle.
+            let able: Vec<(String, bool, f64)> = sessions.iter().map(|s| (s.id.clone(), relay_core::sessions::view_only(s).is_none(), s.updated)).collect();
+            // The session picked on that phone itself, else the one set for all phones.
+            let chosen = chosen_session(home, key).or_else(|| settings.get("device_session"));
+            talks_to(&able, chosen.as_deref()).map(str::to_string).ok_or_else(|| "No Claude session on the Mac can take a message right now.".to_string())?
+        }
+    };
+    let title = if found.as_deref() == Some(id.as_str()) { house.label() } else { title_of(&id) };
+    // The answer is owed to the phone that asked, once it went.
+    hand_or_keep(home, key, &sessions, &asks_dir, &id, &message, text).map(|waits| HandedSaid { session: title.clone(), id, waits })
+        .map_err(|why| format!("{title}: {why}"))
 }
 
 /// The session a phone talks to: the one chosen (`device_session` in the settings) when it
@@ -764,7 +855,8 @@ impl Part for Talk {
         let list = if with.peer.listen && with.state.messages {
             let (mut sessions, asks_dir) = Talk::sessions(with);
             sessions.extend(Talk::others(with).into_iter().map(|(_, s)| s));
-            briefs(&sessions, &asks::pending(&asks_dir), chosen_session(with.home, with.key).as_deref())
+            let home = home_session(with.home, &sessions);
+            briefs(&sessions, &asks::pending(&asks_dir), chosen_session(with.home, with.key).as_deref(), home.as_ref().map(|(id, name)| (id.as_str(), name.as_str())))
         } else { vec![] };
         if self.told.as_ref() != Some(&list) {
             with.channel.send(&Message::Sessions { sessions: list.clone() })?;
@@ -920,7 +1012,7 @@ pub(crate) fn start_finished(home: &Path, key: &str, outcome: Message) {
 
 /// Set in the checks: no terminal is opened. The folder (and the first message, after a
 /// tab) is written to this file instead, and the start counts as done.
-pub const PRETEND_OPEN: &str = "DROID_PRETEND_OPEN";
+pub const PRETEND_OPEN: &str = relay_core::starting::PRETEND_OPEN;
 
 impl NewSessions {
     fn refused(with: &With) -> Option<String> {
@@ -1213,6 +1305,20 @@ impl Part for Heard {
     }
 }
 
+/// Where Apple delivers notifications to the device: kept in its folder.
+struct Push;
+
+impl Part for Push {
+    fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        let Message::PushToken { token, sandbox } = message else { return Ok(false) };
+        let token = PushToken { token: token.trim().to_ascii_lowercase(), sandbox: *sandbox };
+        if keep_push_token(with.home, with.key, &token) {
+            eprintln!("PUSH: {} {}", with.peer.name, if token.token.is_empty() { "wants no notifications" } else if token.sandbox { "gave its address (development)" } else { "gave its address" });
+        }
+        Ok(true)
+    }
+}
+
 /// Where the person is and where the device is, as it says: the last of each, in memory.
 struct Position;
 
@@ -1237,7 +1343,7 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
     let mine = folder(home, key);
     let mut parts: Vec<Box<dyn Part>> = vec![
         Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Talk::default()), Box::new(NewSessions::default()), Box::new(Answers::default()), Box::new(Outbox),
-        Box::new(Results::default()), Box::new(Heard::default()), Box::new(Position),
+        Box::new(Results::default()), Box::new(Heard::default()), Box::new(Position), Box::new(Push),
     ];
     let mut touched = Instant::now();
     let mut pinged: Option<Instant> = None;
@@ -1353,7 +1459,7 @@ mod tests {
         mark("busy");
         let sessions = local(&home, &asks, procs);
         // The phone is shown a session it can write to, though Claude works there.
-        let shown = briefs(&sessions, &[], None);
+        let shown = briefs(&sessions, &[], None, None);
         assert_eq!((shown[0].status.as_str(), shown[0].why_not.as_str()), ("busy", ""));
         assert!(relay_core::sessions::why_not(&sessions[0], &[]).is_some(), "nothing is typed into it now");
 
@@ -1524,7 +1630,7 @@ mod tests {
                            ask("r-1", "/Users/you/.claude/projects/-y/far-5.jsonl", true),
                            // Process 20 of another computer is not this Mac's session 20.
                            ask("typed-20-1", "", true)];
-        let told = briefs(&sessions, &waiting, None);
+        let told = briefs(&sessions, &waiting, None, None);
         let of = |id: &str| told.iter().find(|b| b.id == id).unwrap().clone();
         assert_eq!(told.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["far-5", "busy-1", "idle-2", "asks-3", "typed-4"], "the one heard from last first");
         assert!(!of("busy-1").waiting && of("busy-1").status == "busy");
@@ -1533,8 +1639,33 @@ mod tests {
         assert_eq!(of("far-5").line, "Mac mini · far-5", "another computer's says which");
         // Its subagents that run are counted for the phone; a phone's older Mac sends none.
         let with_agents = vec![Session { agents: 2, ..session("agents-6", 60, "busy", 70.0, "") }];
-        assert_eq!(briefs(&with_agents, &[], None)[0].agents, 2);
+        assert_eq!(briefs(&with_agents, &[], None, None)[0].agents, 2);
         let old: crate::wire::SessionBrief = serde_json::from_str(r#"{"id":"s","title":"t"}"#).unwrap();
-        assert_eq!(old.agents, 0);
+        assert_eq!((old.agents, old.home), (0, false));
+        // The home session comes first, under its name and marked; only this Mac's can be it.
+        let told = briefs(&sessions, &[], None, Some(("idle-2", "Jarvis")));
+        assert_eq!(told.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["idle-2", "far-5", "busy-1", "asks-3", "typed-4"]);
+        assert_eq!((told[0].title.as_str(), told[0].home), ("Jarvis", true));
+        assert!(told[1..].iter().all(|b| !b.home));
+        assert!(!briefs(&sessions, &[], None, Some(("far-5", "Jarvis")))[0].home, "another computer's session is never the home session");
+    }
+
+    #[test]
+    fn what_is_said_after_the_name_goes_to_the_home_session_while_it_is_on() {
+        let data = std::env::temp_dir().join(format!("phone-said-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(&data).unwrap();
+        let user = data.join("user");
+        let settings = relay_core::settings::Settings::new(data.join("config"));
+        // Off, and no session runs: nowhere to go, as before.
+        assert!(hand_said(&data, &user, "k", "Kitchen", "", "run the tests").unwrap_err().contains("No Claude session"));
+        // On, but not running yet (it is being started): it waits on this Mac for it,
+        // under its name; never to another session.
+        settings.set(relay_core::home::SWITCH, "on").unwrap();
+        settings.set(relay_core::home::NAME_KEY, "Jarvis").unwrap();
+        assert_eq!(hand_said(&data, &user, "k", "Kitchen", "", "run the tests"), Ok(HandedSaid { session: "Jarvis".into(), id: String::new(), waits: true }));
+        let kept = std::fs::read_to_string(data.join("home-waiting.json")).unwrap();
+        assert!(kept.contains("run the tests") && kept.contains("Said aloud to the phone"), "{kept}");
+        let _ = std::fs::remove_dir_all(data);
     }
 }

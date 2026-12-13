@@ -468,6 +468,26 @@ fn saying_the_name_starts_a_recording_that_ends_after_a_silence() {
 }
 
 #[test]
+fn with_the_home_session_on_the_wake_word_sends_to_it_and_the_key_still_pastes() {
+    let mut s = Sim::new(Config { names: vec!["claudito".into()], to_home: true, ..Config::default() });
+    say_the_name(&mut s, "Claudito run");
+    s.speak(1.5);
+    s.quiet(3.0);
+    let job = Sim::final_job(&s.take());
+    s.answer(job, "Claudito, run the tests in the shop", Some("com.apple.Safari"));
+    let effects = s.take();
+    assert!(has(&effects, &Effect::ToHome { text: "run the tests in the shop".into() }), "{effects:?}");
+    assert!(pastes(&effects).is_empty(), "never into the window in front");
+    assert_eq!(s.m.phase(), Phase::Idle);
+    // The key is dictation, as before: pasted where the user is typing.
+    let job = s.dictate(1.0);
+    s.answer(job, "open the file", Some("com.googlecode.iterm2"));
+    let effects = s.take();
+    assert_eq!(pastes(&effects).len(), 1);
+    assert!(!effects.iter().any(|e| matches!(e, Effect::ToHome { .. })));
+}
+
+#[test]
 fn speech_that_does_not_start_with_the_name_starts_nothing() {
     let mut s = Sim::voice();
     say_the_name(&mut s, "so anyway the meeting");

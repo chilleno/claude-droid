@@ -19,7 +19,7 @@ extension Eyes {
                 self.model.pairing = false
                 self.model.code = ""
                 self.model.pairNote = result.ok ? "" : "Not paired: \(result.text)"
-                if result.ok { self.model.mac = result.text }
+                if result.ok { self.model.mac = result.text; self.onWantsNotifications() }
             }
         }
     }

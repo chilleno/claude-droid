@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Push Notifications: Droid Ears on the Mac sends what Claude did through Apple while the
+     app is not in front. "development" for builds from Xcode; an archive for TestFlight or
+     the App Store gets "production" from its profile. -->
+<plist version="1.0">
+<dict>
+  <key>aps-environment</key><string>development</string>
+</dict>
+</plist>

@@ -81,6 +81,9 @@ pub enum Effect {
     Paste { text: String, app: String, known: bool },
     /// "Own" mode: hand the text to the handler and answer with `handler_answered(job, …)`.
     RunHandler { job: u64, text: String },
+    /// What was said after the wake word, for the home session (it is on): sent there,
+    /// never pasted into the window in front.
+    ToHome { text: String },
     /// The setup window asked for the next transcription instead of a paste.
     Captured { text: String },
     /// Keep this transcription in the history.
@@ -111,6 +114,8 @@ pub struct Config {
     pub print_only: bool,
     /// What was said in one language is put into another before it is pasted.
     pub translate: Option<Translation>,
+    /// The home session is on: what is said after the wake word goes to it.
+    pub to_home: bool,
 }
 
 /// From which language into which, as two-letter codes: "es" into "en".
@@ -133,7 +138,7 @@ impl Translation {
 impl Default for Config {
     fn default() -> Self {
         Self { names: vec![], wake: true, press: Press::Hybrid, pause: 2.5, max_length: 1200.0, quiet: Quiet::Mute,
-               paste_elsewhere: true, own_mode: false, print_only: false, translate: None }
+               paste_elsewhere: true, own_mode: false, print_only: false, translate: None, to_home: false }
     }
 }
 
@@ -649,6 +654,11 @@ impl Machine {
             // the setup window shows it instead
             effects.push(Effect::Captured { text: text.to_string() });
             self.idle_at = Some(now + 0.8);
+        } else if self.source == Source::Voice && self.config.to_home {
+            // Started by the wake word: for the home session, whatever window is in front.
+            effects.push(Effect::ToHome { text: text.to_string() });
+            effects.push(Effect::HideBox);
+            self.set_phase(Phase::Idle, effects);
         } else if self.config.own_mode {
             let job = self.job(Job::Handler { recording });
             self.handed_over = text.to_string();

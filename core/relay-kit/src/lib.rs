@@ -194,6 +194,9 @@ pub struct SessionItem {
     pub note: String,
     /// Where its record is (this computer's sessions only).
     pub transcript: String,
+    /// The home session Droid Ears keeps open (this Mac's only): listed first, with a house,
+    /// under the name the user gave it.
+    pub home: bool,
 }
 
 /// One thing said in a session.
@@ -215,6 +218,7 @@ pub fn session_item(session: relay_core::sessions::Session, key: &str, asks: &[r
         line: shown.line(), computer: session.info.computer, computer_key: key.to_string(),
         via: via.to_string(),
         id: session.id, status: session.status, agents: session.agents, place: session.place, can_send: note.is_empty(), note, transcript: session.transcript,
+        home: false,
     }
 }
 
@@ -224,8 +228,21 @@ pub fn user_home() -> std::path::PathBuf { std::path::PathBuf::from(std::env::va
 /// main thread: it asks `ps`.
 #[uniffi::export]
 pub fn sessions_local() -> Vec<SessionItem> {
-    let asks = relay_core::asks::pending(&remote_home().join("asks"));
-    relay_core::sessions::local(&user_home(), &remote_home().join("asks"), relay_core::sessions::ps_procs).into_iter().map(|s| session_item(s, "", &asks)).collect()
+    let home = remote_home();
+    let asks = relay_core::asks::pending(&home.join("asks"));
+    let sessions = relay_core::sessions::local(&user_home(), &home.join("asks"), relay_core::sessions::ps_procs);
+    let settings = relay_core::settings::Settings::new(home.join("config"));
+    let home_id = relay_core::home::running_id(&settings, &home, &sessions);
+    let label = relay_core::home::Home::read(&settings, &home).label();
+    let mut items: Vec<SessionItem> = sessions.into_iter().map(|s| {
+        let is_home = home_id.as_deref() == Some(s.id.as_str());
+        let mut item = session_item(s, "", &asks);
+        if is_home { item.home = true; item.title = label.clone(); }
+        item
+    }).collect();
+    // The home session first; the others keep their order.
+    items.sort_by_key(|item| !item.home);
+    items
 }
 
 /// The sessions other computers told of through Droid Link, by computer. Calling this says

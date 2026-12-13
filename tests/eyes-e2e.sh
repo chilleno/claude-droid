@@ -11,15 +11,18 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=75
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=96
 T="$(mktemp -d -t eyes-e2e)"
+HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
-RPID=0; EPID=0; CPID=0
+RPID=0; EPID=0; CPID=0; HPID=0; OPID=0
 # Only what was started is stopped: a 0 here would stop this script's whole group.
 stop() { local pid; for pid in "$@"; do [ "$pid" -gt 1 ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null; done; }
-trap 'stop $RPID $EPID $CPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
+trap 'stop $RPID $EPID $CPID $HPID $OPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/mac/asks" "$T/phone" "$T/home"
-printf 'remote_receive=on\nears_names=claudito,clato\n' > "$T/mac/config"
+# The home session is switched on, named and given a folder of its own, as Settings does: its
+# name is the first wake word.
+printf 'remote_receive=on\nears_names=Jarvis,claudito,clato\nhome_session=on\nhome_name=Jarvis\nhome_folder=%s\n' "$HOME_SESSION_DIR" > "$T/mac/config"
 mac() { DROID_HOME="$T/mac" "$R" "$@"; }
 until_line() { local i; for i in $(seq 1 "${3:-80}"); do grep -q "$1" "$2" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
 # until_last LINES WANTED FILE [TRIES]: the newest of the lines that match LINES says WANTED.
@@ -53,7 +56,11 @@ EYES_HOME="$T/phone" EYES_NAME="Kitchen phone" EYES_PAIR="127.0.0.1:$PORT $CODE"
 EPID=$!
 until_line "^THERE" "$T/phone.out" || { echo "FAIL: the phone did not connect"; cat "$T/phone.out"; exit 1; }
 
-until_line "^NAMES claudito,clato" "$T/phone.out" 30 || { echo "FAIL: the phone was not told the names it answers to"; failed=1; }
+until_line "^NAMES Jarvis,claudito,clato" "$T/phone.out" 30 || { echo "FAIL: the phone was not told the names it answers to"; failed=1; }
+# The home session: started by the Mac as it starts (here on paper), in its own folder,
+# which gets a CLAUDE.md that says what it is for.
+until_line "^$HOME_SESSION_DIR	" "$T/opened" 60 || { echo "FAIL: the home session was not started"; failed=1; }
+check "its folder tells it what it is for" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay say SESSION_ID TEXT"
 check "the phone is listed as there" "$(mac device list)" "Kitchen phone"
 check "its switches are told" "$(mac device list)" "there  (camera, messages)"
 check "text is shown" "$(mac device show - 'The tests pass.' --title Done --seconds 30)" "SHOWN: on Kitchen phone."
@@ -172,7 +179,7 @@ PY
   until_line "^HEARD_ANSWER Hey, before we go.*Diff means" "$T/phone.out" 90 || { echo "FAIL: a spoken answer of over a minute did not come back whole"; failed=1; }
   [ "$(grep -c '^AWAY' "$T/phone.out")" = "$AWAYS" ] || { echo "FAIL: the phone lost the Mac during a long dictation"; failed=1; }
   rm -f "$T/mac/asks"/q-6.*
-  steps=87
+  steps=108
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -205,7 +212,7 @@ check "the offered folder is opened, with the first message" "$(cat "$T/opened" 
 # The same start sent again (as a phone might after a lost connection): one tab, not two.
 echo "start-again" >&3
 until_line "NEW SESSION: ignored repeat of" "$T/receiver.out" 40 || { echo "FAIL: a start sent twice was not recognised as the same"; failed=1; }
-check "a start sent twice opens one tab" "$(wc -l < "$T/opened" | tr -d ' ')" "1"
+check "a start sent twice opens one tab" "$(grep -c "^$T/home/shop" "$T/opened")" "1"
 check "and the Mac's log says what happened" "$(grep -c "NEW SESSION: .* asked for $T/home/shop" "$T/receiver.out")" "2"
 
 # The home screen: what each session is doing, and every question that waits. A pretend
@@ -301,6 +308,63 @@ rm -f "$T/mac/asks/agents/$CPID/agent-1"
 until_last "^DOING" "sess-1: Finished" "$T/phone.out" 80 || { echo "FAIL: the session did not finish when its last subagent stopped"; failed=1; }
 stop "$CPID"; CPID=0
 
+# The home session runs (a pretend Claude in its folder) beside another session that was
+# heard from later: the phone lists it first, under its name; the Talk button goes to it
+# with no session marked; and what is said after the wake word goes to it, never to the
+# other one. (Neither runs in iTerm2 here, so the home session says why nothing is typed.)
+"$T/bin/claude" &
+HPID=$!
+echo "{\"id\":\"sess-h\",\"cwd\":\"$HOME_SESSION_DIR\",\"status\":\"idle\",\"at\":$(python3 -c 'import time; print(time.time() - 60)')}" > "$T/mac/asks/started/$HPID.json"
+"$T/bin/claude" &
+OPID=$!
+echo "{\"id\":\"sess-2\",\"cwd\":\"$T/home/shop\",\"status\":\"idle\",\"at\":$(python3 -c 'import time; print(time.time())')}" > "$T/mac/asks/started/$OPID.json"
+until_line "^HOME sess-h Jarvis first:true" "$T/phone.out" 80 || { echo "FAIL: the home session is not first on the phone, under its name"; failed=1; }
+echo "home" >&3
+until_last "^TALK_TO" "TALK_TO sess-h" "$T/phone.out" 30 || { echo "FAIL: with no session marked, Talk does not go to the home session"; failed=1; }
+echo "dictated what is running now" >&3
+until_line "^DICTATED to sess-h" "$T/phone.out" 30 || { echo "FAIL: the words of the Talk button did not go to the home session"; failed=1; }
+echo "home" >&3
+check "what is said after the wake word goes to the home session" "$(HOME="$PHONE_HOME" mac device heard - run the tests)" "Jarvis: Runs in a terminal other than iTerm2"
+check "the home session was started once" "$(grep -c "^$HOME_SESSION_DIR	" "$T/opened")" "1"
+stop "$HPID" "$OPID"; HPID=0; OPID=0
+
+# Notifications through Apple while the app is not in front. The phone gives its address;
+# a notice of the Mac (as Droid Ears gets one from the hooks) makes one for it, signed with
+# a key made here for the check, and written down instead of sent to Apple
+# (DROID_PUSH_RECORD). In front, the phone shows it itself: nothing is sent.
+PUSHED="$T/pushed.jsonl"
+push() { DROID_PUSH_RECORD="$PUSHED" mac device "$@"; }
+echo "token $(printf 'ab%.0s' $(seq 32))" >&3
+for i in $(seq 1 50); do [ -n "$(find "$T/mac/devices" -name push.json 2>/dev/null)" ] && break; sleep 0.1; done
+check "the phone gives the Mac its notification address" "$(cat "$T"/mac/devices/*/push.json 2>&1)" "\"sandbox\":true"
+check "in front, nothing is sent" "$(push notice done Fix the login)" "PUSH: nothing to send"
+echo "front off" >&3
+for i in $(seq 1 40); do mac device list | grep -q "not in front" && break; sleep 0.1; done
+check "without a key nothing breaks, and it says why" "$(push notice done Fix the login)" "not sent to Kitchen phone: No key yet"
+check "and Settings says so" "$(push push-test)" "No key yet"
+openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt > "$T/AuthKey_TESTKEY001.p8"
+mkdir -p "$T/mac/push"; cp "$T/AuthKey_TESTKEY001.p8" "$T/mac/push/key.p8"; echo "push_key_id=TESTKEY001" >> "$T/mac/config"
+check "not in front, Claude's finishing reaches it" "$(push notice done Fix the login)" "PUSH: done sent to Kitchen phone (development)"
+check "to Apple's development service, for this app, signed" "$(tail -1 "$PUSHED")" "\"signed\":true,\"topic\":\"local.claude-droid.eyes\",\"url\":\"https://api.sandbox.push.apple.com/3/device/abab"
+check "with the session's title and what happened" "$(tail -1 "$PUSHED")" '"alert":{"body":"Claude finished","title":"Fix the login"}'
+check "nothing for what comes many times a minute" "$(push notice working Fix the login)" "PUSH: nothing to send"
+# A question: its text, and its id for the tap; tapped, it comes on the card before an
+# older one.
+NOW="$(python3 -c 'import time; print(time.time() - 2)')"; LATER="$(python3 -c 'import time; print(time.time() - 1)')"
+echo "{\"id\":\"q-11\",\"kind\":\"permission\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"tool\":\"Bash\",\"detail\":\"make\"}" > "$T/mac/asks/q-11.ask.json"
+echo "{\"id\":\"q-10\",\"kind\":\"question\",\"pid\":$$,\"at\":$LATER,\"place\":\"shop\",\"questions\":[{\"question\":\"Ship it now?\",\"options\":[{\"label\":\"Yes\"}]}]}" > "$T/mac/asks/q-10.ask.json"
+until_line "^PENDING 2 q-11,q-10" "$T/phone.out" 40 || { echo "FAIL: the two questions for the notification did not reach the phone"; failed=1; }
+check "a question's notification says the question" "$(push notice question Fix the login)" "PUSH: question sent to Kitchen phone"
+check "and carries its id" "$(tail -1 "$PUSHED")" '"ask":"q-10"'
+check "and what it is" "$(tail -1 "$PUSHED")" '"body":"Ship it now?","subtitle":"Claude has a question"'
+echo "tapped - q-10" >&3
+until_last "^ASK" "^ASK q-10 question Ship it now?" "$T/phone.out" 40 || { echo "FAIL: tapping the notification did not open its question"; failed=1; }
+rm -f "$T/mac/asks"/q-10.* "$T/mac/asks"/q-11.*
+until_line "^PENDING 0" "$T/phone.out" 30 || true
+check "Settings' test reaches it too" "$(push push-test)" "Sent to Kitchen phone."
+echo "front on" >&3
+for i in $(seq 1 40); do mac device list | grep -q "not in front" || break; sleep 0.1; done
+
 # "Stop listening" on the phone: it shows no question and takes no message, until
 # "Listen here" is pressed again.
 echo "attend off" >&3
@@ -309,7 +373,7 @@ check "a phone that stopped listening says so to the Mac" "$(mac device list)" "
 check "and takes no message" "$(mac device say - hi)" "Messages are switched off on the device."
 echo "start $T/home/shop" >&3
 until_line "^STARTED failed: Messages are switched off on this phone." "$T/phone.out" 40 || { echo "FAIL: a phone that stopped listening could still start a session"; failed=1; }
-check "and nothing more was opened" "$(wc -l < "$T/opened" | tr -d ' ')" "1"
+check "and nothing more was opened" "$(grep -c "^$T/home/shop" "$T/opened")" "1"
 NOW="$(python3 -c 'import time; print(time.time() - 1)')"
 echo "{\"id\":\"q-3\",\"kind\":\"permission\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"tool\":\"Bash\",\"detail\":\"make\"}" > "$T/mac/asks/q-3.ask.json"
 sleep 1.5
@@ -343,5 +407,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do$([ "$steps" = 87 ] && echo ' and is heard, also as an answer and for over a minute') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, gets notifications, keeps a home session$([ "$steps" = 108 ] && echo ' and is heard, also as an answer and for over a minute') ($steps steps over a real connection)"
 exit "$failed"

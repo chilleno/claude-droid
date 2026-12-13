@@ -40,6 +40,12 @@ public final class Eyes: NSObject {
     public var findsPeople = true
     /// What to do when Claude wants to be heard: the app may play a sound of its own.
     public var onNotice: () -> Void = {}
+    /// The moment to ask for notifications (once paired, and when "Listen here" is
+    /// pressed): the user has just shown that this phone is to hear from the Mac.
+    public var onWantsNotifications: () -> Void = {}
+    /// The question a tapped notification was about, and when it was tapped: it comes on
+    /// the card once the Mac has sent it.
+    var tappedAsk: (String, Date)?
 
     /// `home`: the app's own folder. `store`: where the switches are kept.
     public init(home: String, platform: Platform, store: UserDefaults = .standard, camera: Camera = Camera(), viewCamera: ViewCamera = ViewCamera()) {
@@ -84,6 +90,7 @@ public final class Eyes: NSObject {
         model.onAttend = { [unowned self] on in
             model.attending = on
             store.set(on, forKey: "attending")
+            if on { onWantsNotifications() }
             if !on {
                 if model.talking { endTalk(wanted: false) }
                 model.asks = []; model.shown = nil; model.sessions = []; model.sessionsOpen = false; model.words = ""; voice.hush()
@@ -189,8 +196,8 @@ public final class Eyes: NSObject {
 
     /// The words of the Talk button land where they are read before they are sent, as on the
     /// Mac: on the page that is open (a session's, or a new session's first message), and
-    /// from the home screen with the session the button names — or, with none chosen, as the
-    /// first message of a new session. (They used to open the list with nothing picked when
+    /// from the home screen with the session the button names (the one chosen, else the home
+    /// session) — or, with neither, as the first message of a new session. (They used to open the list with nothing picked when
     /// several sessions ran and none was chosen: the words were then nowhere to be seen.)
     func land(_ text: String) {
         func joined(_ was: String) -> String { was.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text : was + " " + text }
@@ -254,6 +261,7 @@ public final class Eyes: NSObject {
                 // said or started there; then its banner says a question waits.
                 if model.sessionsOpen, !model.asksAside, !busyInSessions { model.sessionsOpen = false }
             }
+            showTappedAsk()
         case .cancel(let id):
             // Answered somewhere (the notch, another phone, Pending, the terminal): gone here too.
             model.asks.removeAll { $0.id == id }

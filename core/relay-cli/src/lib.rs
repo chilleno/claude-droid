@@ -157,6 +157,7 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
         "remote" => remote(&args[1..]),
         // claude-relay sessions [ID]   the Claude Code sessions running here; with an id, what was last said
         "sessions" => sessions(argument(1)),
+        "say" => say(argument(1), &args.get(2..).unwrap_or(&[]).join(" ")),
         "config" => config(&args[1..]),
         _ => return false,
     }
@@ -242,25 +243,82 @@ fn settle_relayed(name: &str, input: Option<&serde_json::Value>) {
     }
 }
 
-/// `claude-relay sessions [ID]`: what the app's Sessions window lists, and reads of one session.
-/// Only looks; a message is sent from the window.
+/// `claude-relay sessions [ID]`: the sessions of this Mac and of the paired computers (as
+/// they last told), and what was last said in one. Only looks; `say` sends.
 fn sessions(id: &str) {
     use relay_core::sessions;
     let user_home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
-    let running = sessions::local(&user_home, &home().join("asks"), sessions::ps_procs);
+    let asks_dir = home().join("asks");
+    let running = sessions::local(&user_home, &asks_dir, sessions::ps_procs);
+    let others = sessions::remote(&home(), now());
+    let home_id = relay_core::home::running_id(&settings(), &home(), &running);
+    let title = |s: &sessions::Session| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() };
     if id.is_empty() {
-        if running.is_empty() { println!("no Claude Code session is running") }
-        let asks = relay_core::asks::pending(&home().join("asks"));
+        if running.is_empty() && others.iter().all(|(_, r)| r.sessions.is_empty()) { println!("no Claude Code session is running") }
+        let asks = relay_core::asks::pending(&asks_dir);
         for s in &running {
-            let title = if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() };
-            println!("{}  {}  {}  {}  [{}]\n    {}", s.id, s.status, s.place, title, s.info.line(),
-                     sessions::why_not(s, &asks).unwrap_or_else(|| format!("a message can be sent from Droid Ears > Claude sessions ({})", if s.channel { "through the channel" } else { "typed into iTerm2" })));
+            let home = if home_id.as_deref() == Some(s.id.as_str()) {
+                format!("  (the home session \"{}\")", relay_core::home::Home::read(&settings(), &home()).label())
+            } else { String::new() };
+            println!("{}  {}  {}  {}  [{}]{home}\n    {}", s.id, s.status, s.place, title(s), s.info.line(),
+                     sessions::why_not(s, &asks).unwrap_or_else(|| format!("a message can be sent: claude-relay say {} TEXT ({})", s.id, if s.channel { "through the channel" } else { "typed into iTerm2" })));
+        }
+        for (_, report) in &others {
+            for s in &report.sessions {
+                println!("{}  {}  on {}  {}  [{}]\n    {}", s.id, s.status, report.computer, title(s), s.info.line(),
+                         sessions::why_not(s, &[]).unwrap_or_else(|| format!("a message can be sent: claude-relay say {} TEXT (through its channel on {})", s.id, report.computer)));
+            }
         }
         return;
     }
-    let Some(session) = running.iter().find(|s| s.id == id) else { println!("no running session with that id (droidctl sessions)"); std::process::exit(1) };
-    for line in sessions::recent(&session.transcript, 5) {
+    let lines = if let Some(session) = running.iter().find(|s| s.id == id) { sessions::recent(&session.transcript, 5) }
+    else if let Some((key, report)) = others.iter().find(|(_, r)| r.sessions.iter().any(|s| s.id == id)) {
+        // Another computer tells what was last said while it is asked to: from now on.
+        sessions::watch(&home());
+        let lines = sessions::remote_lines(&home(), key, id);
+        if lines.is_empty() { println!("nothing told yet by {}: look again in a few seconds", report.computer) }
+        lines
+    } else { println!("no running session with that id (claude-relay sessions)"); std::process::exit(1) };
+    for line in lines {
         println!("--- {} {}\n{}", if line.user { "you" } else { "claude" }, line.at, line.text);
+    }
+}
+
+fn now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) }
+
+/// How a message reaches a session: on this Mac, or through the paired computer with this key.
+#[derive(Debug, PartialEq)]
+pub enum Route { Here, Computer(String) }
+
+/// Where the session with this id runs: this Mac's first, then those other computers told of.
+pub fn route(running: &[relay_core::sessions::Session], others: &[(String, relay_core::sessions::Report)], id: &str) -> Option<Route> {
+    if running.iter().any(|s| s.id == id) { return Some(Route::Here) }
+    others.iter().find(|(_, r)| r.sessions.iter().any(|s| s.id == id)).map(|(key, _)| Route::Computer(key.clone()))
+}
+
+/// `claude-relay say ID TEXT`: send a message to a session, as the Sessions window does: on
+/// this Mac typed into its iTerm2 tab or handed to its channel, on another computer handed
+/// to its channel when that computer next tells of its sessions.
+fn say(id: &str, text: &str) {
+    use relay_core::sessions;
+    if id.is_empty() || text.trim().is_empty() { println!("usage: claude-relay say SESSION_ID TEXT"); std::process::exit(64) }
+    let user_home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let asks_dir = home().join("asks");
+    let running = sessions::local(&user_home, &asks_dir, sessions::ps_procs);
+    let others = sessions::remote(&home(), now());
+    let outcome = match route(&running, &others, id) {
+        None => Err("No running session has that id (claude-relay sessions).".to_string()),
+        Some(Route::Here) => sessions::send(&running, &asks_dir, id, text).map(|()| "this Mac".to_string()),
+        Some(Route::Computer(key)) => {
+            // Asked to tell often while this waits, so that it goes within seconds.
+            sessions::watch(&home());
+            let computer = others.iter().find(|(k, _)| *k == key).map(|(_, r)| r.computer.clone()).unwrap_or_default();
+            sessions::send_remote(&home(), &key, id, text, now(), 20.0).map(|()| computer)
+        }
+    };
+    match outcome {
+        Ok(place) => println!("SENT: to {id} on {place}. Look with `claude-relay sessions {id}` once it is idle."),
+        Err(why) => { println!("NOT_SENT: {why}"); std::process::exit(1) }
     }
 }
 
@@ -460,6 +518,11 @@ fn config(args: &[String]) {
         println!("mac_events={}   (which ones; chosen in Droid Ears > Settings > Droid)", relay_core::hooks::mac_events(settings.get("mac_events").as_deref()).join(","));
         println!("ears_mode={}   (session: what you say is typed into the Claude window in front; own: a separate Claude answers)", value("ears_mode", "session"));
         println!();
+        on_off("home_session");
+        let home_now = relay_core::home::Home::read(&settings, &home());
+        println!("home_name={}   (shown on the Mac and the phones, and the first wake word)", home_now.label());
+        println!("home_folder={}   (where it runs and keeps its memory)", home_now.folder.display());
+        println!();
         for key in ["voice_banner", "voice_speak"] { on_off(key) }
         println!("muted={}   (single reactions switched off: droidctl mute EVENT / unmute EVENT)", value("muted", "none"));
         println!();
@@ -480,6 +543,21 @@ fn config(args: &[String]) {
             let _ = settings.set(key, wanted);
         }
         println!("{key}={wanted}");
+        return;
+    }
+    if key == relay_core::home::NAME_KEY {
+        // The name is also the first wake word.
+        match relay_core::home::set_name(&settings, &args[1..].join(" ")) {
+            Ok(names) => println!("{key}={}   (wake words: {names})", args[1..].join(" ").trim()),
+            Err(e) => { println!("NOT_SAVED: {e}"); std::process::exit(1) }
+        }
+        return;
+    }
+    if key == relay_core::home::FOLDER_KEY {
+        match relay_core::home::set_folder(&settings, &args[1..].join(" ")) {
+            Ok(()) => println!("{key}={}", relay_core::home::Home::read(&settings, &home()).folder.display()),
+            Err(why) => { println!("NOT_SAVED: {why}"); std::process::exit(64) }
+        }
         return;
     }
     if key == "remote_name" {
@@ -510,7 +588,7 @@ fn config(args: &[String]) {
             std::process::exit(64);
         }
     } else if !relay_core::settings::SWITCHES.iter().any(|s| s.key == key) {
-        println!("usage: droidctl config [notifications|autostart|yesno|working|mac_sounds|mac_notch|mac_ask|remote_receive|voice_banner|voice_speak|updates on|off] | ears_mode session|own | update_feed https://ADDRESS|none");
+        println!("usage: droidctl config [notifications|autostart|yesno|working|mac_sounds|mac_notch|mac_ask|remote_receive|voice_banner|voice_speak|home_session|updates on|off] | ears_mode session|own | home_name NAME | home_folder PATH | update_feed https://ADDRESS|none");
         std::process::exit(64);
     } else if !["on", "off"].contains(&argument(1)) {
         println!("usage: droidctl config {key} on|off");
@@ -524,7 +602,20 @@ fn config(args: &[String]) {
 
 #[cfg(test)]
 mod tests {
-    use super::status_after;
+    use super::{route, status_after, Route};
+    use relay_core::sessions::{Report, Session};
+
+    #[test]
+    fn say_goes_to_this_mac_or_through_the_computer_the_session_runs_on() {
+        let session = |id: &str| Session { id: id.into(), ..Default::default() };
+        let here = [session("a")];
+        let others = vec![("k1".to_string(), Report { computer: "Studio".into(), at: 0.0, sessions: vec![session("b")] }),
+                          ("k2".to_string(), Report { computer: "Mini".into(), at: 0.0, sessions: vec![session("c"), session("a")] })];
+        assert_eq!(route(&here, &others, "a"), Some(Route::Here), "this Mac's first");
+        assert_eq!(route(&here, &others, "b"), Some(Route::Computer("k1".into())));
+        assert_eq!(route(&here, &others, "c"), Some(Route::Computer("k2".into())));
+        assert_eq!(route(&here, &others, "gone"), None);
+    }
 
     #[test]
     fn a_session_is_idle_at_its_start_and_after_each_turn() {

@@ -1162,6 +1162,11 @@ public struct SessionItem: Equatable, Hashable {
      * Where its record is (this computer's sessions only).
      */
     public var transcript: String
+    /**
+     * The home session Droid Ears keeps open (this Mac's only): listed first, with a house,
+     * under the name the user gave it.
+     */
+    public var home: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1202,7 +1207,11 @@ public struct SessionItem: Equatable, Hashable {
          */note: String, 
         /**
          * Where its record is (this computer's sessions only).
-         */transcript: String) {
+         */transcript: String, 
+        /**
+         * The home session Droid Ears keeps open (this Mac's only): listed first, with a house,
+         * under the name the user gave it.
+         */home: Bool) {
         self.id = id
         self.computerKey = computerKey
         self.computer = computer
@@ -1215,6 +1224,7 @@ public struct SessionItem: Equatable, Hashable {
         self.canSend = canSend
         self.note = note
         self.transcript = transcript
+        self.home = home
     }
 
     
@@ -1244,7 +1254,8 @@ public struct FfiConverterTypeSessionItem: FfiConverterRustBuffer {
                 via: FfiConverterString.read(from: &buf), 
                 canSend: FfiConverterBool.read(from: &buf), 
                 note: FfiConverterString.read(from: &buf), 
-                transcript: FfiConverterString.read(from: &buf)
+                transcript: FfiConverterString.read(from: &buf), 
+                home: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -1261,6 +1272,7 @@ public struct FfiConverterTypeSessionItem: FfiConverterRustBuffer {
         FfiConverterBool.write(value.canSend, into: &buf)
         FfiConverterString.write(value.note, into: &buf)
         FfiConverterString.write(value.transcript, into: &buf)
+        FfiConverterBool.write(value.home, into: &buf)
     }
 }
 

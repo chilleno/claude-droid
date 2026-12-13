@@ -9,6 +9,7 @@
 //! and none of them is needed to use this one.
 
 pub mod asks;
+pub mod home;
 pub mod hooks;
 pub mod notices;
 pub mod prompts;

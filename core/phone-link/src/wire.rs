@@ -94,6 +94,11 @@ pub enum Message {
     /// To the device: what became of a `Start`: the new session (its id, once Claude runs,
     /// and its folder's name), or why there is none.
     Started { id: String, #[serde(default)] session: String, #[serde(default)] title: String, #[serde(default)] problem: String },
+    /// From the device: where Apple delivers notifications to its app (the token Apple gave
+    /// it, hex), and whether the app was built for Apple's development service (`sandbox`).
+    /// Sent at every connection and whenever it changes; an empty token: it wants none. The
+    /// Mac uses it to tell the phone what Claude did while the app is not in front.
+    PushToken { token: String, #[serde(default)] sandbox: bool },
 }
 
 impl Message {
@@ -131,6 +136,10 @@ pub struct SessionBrief {
     /// Its subagents that still run: it is busy while any does.
     #[serde(default)]
     pub agents: u32,
+    /// The home session: what is said after the wake word goes to it, and the Talk button
+    /// too unless another was picked. Its title is the name the user gave it.
+    #[serde(default)]
+    pub home: bool,
 }
 
 /// What a device says of itself.
@@ -191,7 +200,7 @@ mod tests {
             Message::Unwatch,
             Message::Dictate { id: "d".into() },
             Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
-            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2 }] },
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true }] },
             Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into() },
             Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new(), waits: true },
             Message::Choose { session: "s1".into() },
@@ -201,10 +210,13 @@ mod tests {
             Message::Folders { folders: vec![relay_core::starting::Project { path: "/Users/me/shop".into(), name: "shop".into() }], problem: String::new() },
             Message::Start { id: "n".into(), folder: "/Users/me/shop".into(), text: "run the tests".into() },
             Message::Started { id: "n".into(), session: "s2".into(), title: "shop".into(), problem: String::new() },
+            Message::PushToken { token: "ab".repeat(32), sandbox: true },
         ];
         for message in all { assert_eq!(Message::from_bytes(&message.to_bytes()).unwrap(), message) }
         assert!(Message::from_bytes(b"{\"kind\":\"format_disk\"}").is_err());
         assert!(Message::from_bytes(b"not json").is_err());
+        // A phone that does not say which service it was built for: the production one.
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"push_token\",\"token\":\"ab\"}").unwrap(), Message::PushToken { token: "ab".into(), sandbox: false });
         // What computers say to each other is not a phone's message.
         assert!(Message::from_bytes(b"{\"kind\":\"watching\",\"on\":true}").is_err());
         // The largest piece, as hex with everything around it, fits a frame with room to spare.

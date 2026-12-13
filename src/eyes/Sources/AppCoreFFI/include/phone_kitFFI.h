@@ -318,6 +318,11 @@ void uniffi_phone_kit_fn_method_devicelink_photo(uint64_t ptr, RustBuffer id, Ru
 void uniffi_phone_kit_fn_method_devicelink_pose(uint64_t ptr, float x, float y, float heading, float tilt, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_PUSH_TOKEN
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_PUSH_TOKEN
+void uniffi_phone_kit_fn_method_devicelink_push_token(uint64_t ptr, RustBuffer token, int8_t sandbox, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_REPLY
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_REPLY
 void uniffi_phone_kit_fn_method_devicelink_reply(uint64_t ptr, RustBuffer id, RustBuffer reply, RustCallStatus *_Nonnull out_status
@@ -867,6 +872,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_photo(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_POSE
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_POSE
 uint16_t uniffi_phone_kit_checksum_method_devicelink_pose(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_PUSH_TOKEN
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_PUSH_TOKEN
+uint16_t uniffi_phone_kit_checksum_method_devicelink_push_token(void
     
 );
 #endif

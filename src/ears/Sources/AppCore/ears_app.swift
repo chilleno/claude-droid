@@ -939,6 +939,190 @@ public func FfiConverterTypeReceiving_lift(_ handle: UInt64) throws -> Receiving
 
 
 /**
+ * What Settings shows of the home session.
+ */
+public struct HomeSettings: Equatable, Hashable {
+    public var on: Bool
+    /**
+     * As the user gave it; empty: none.
+     */
+    public var name: String
+    /**
+     * What it is shown as: its name, or "Home".
+     */
+    public var label: String
+    public var folder: String
+    /**
+     * How it stands now, in a sentence.
+     */
+    public var status: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(on: Bool, 
+        /**
+         * As the user gave it; empty: none.
+         */name: String, 
+        /**
+         * What it is shown as: its name, or "Home".
+         */label: String, folder: String, 
+        /**
+         * How it stands now, in a sentence.
+         */status: String) {
+        self.on = on
+        self.name = name
+        self.label = label
+        self.folder = folder
+        self.status = status
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HomeSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHomeSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HomeSettings {
+        return
+            try HomeSettings(
+                on: FfiConverterBool.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
+                folder: FfiConverterString.read(from: &buf), 
+                status: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HomeSettings, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.on, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterString.write(value.folder, into: &buf)
+        FfiConverterString.write(value.status, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHomeSettings_lift(_ buf: RustBuffer) throws -> HomeSettings {
+    return try FfiConverterTypeHomeSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeHomeSettings_lower(_ value: HomeSettings) -> RustBuffer {
+    return FfiConverterTypeHomeSettings.lower(value)
+}
+
+
+/**
+ * What Settings shows of the notifications on phones.
+ */
+public struct PushSettings: Equatable, Hashable {
+    /**
+     * The name of the key file chosen; empty while there is none.
+     */
+    public var keyName: String
+    public var keyId: String
+    public var teamId: String
+    /**
+     * "auto", "sandbox" or "production".
+     */
+    public var environment: String
+    /**
+     * What became of the last notification, or why none can go.
+     */
+    public var status: String
+    /**
+     * When that was, seconds since 1970; 0: never.
+     */
+    public var statusAt: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The name of the key file chosen; empty while there is none.
+         */keyName: String, keyId: String, teamId: String, 
+        /**
+         * "auto", "sandbox" or "production".
+         */environment: String, 
+        /**
+         * What became of the last notification, or why none can go.
+         */status: String, 
+        /**
+         * When that was, seconds since 1970; 0: never.
+         */statusAt: Double) {
+        self.keyName = keyName
+        self.keyId = keyId
+        self.teamId = teamId
+        self.environment = environment
+        self.status = status
+        self.statusAt = statusAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PushSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePushSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PushSettings {
+        return
+            try PushSettings(
+                keyName: FfiConverterString.read(from: &buf), 
+                keyId: FfiConverterString.read(from: &buf), 
+                teamId: FfiConverterString.read(from: &buf), 
+                environment: FfiConverterString.read(from: &buf), 
+                status: FfiConverterString.read(from: &buf), 
+                statusAt: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PushSettings, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.keyName, into: &buf)
+        FfiConverterString.write(value.keyId, into: &buf)
+        FfiConverterString.write(value.teamId, into: &buf)
+        FfiConverterString.write(value.environment, into: &buf)
+        FfiConverterString.write(value.status, into: &buf)
+        FfiConverterDouble.write(value.statusAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePushSettings_lift(_ buf: RustBuffer) throws -> PushSettings {
+    return try FfiConverterTypePushSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePushSettings_lower(_ value: PushSettings) -> RustBuffer {
+    return FfiConverterTypePushSettings.lower(value)
+}
+
+
+/**
  * What the update feed said.
  */
 
@@ -1083,6 +1267,99 @@ public func coreVersion() -> String  {
 })
 }
 /**
+ * Start keeping the home session running: a thread that looks every few seconds and does
+ * nothing while the setting is off. Once per app; asking again changes nothing.
+ */
+public func homeKeep()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_home_keep(uniffiCallStatus
+    )
+}
+}
+/**
+ * What was said at the Mac after the wake word: for the home session, at once when it can
+ * take it, else once it can. Not for the main thread.
+ */
+public func homeSaid(text: String) -> DeviceHanded  {
+    return try!  FfiConverterTypeDeviceHanded_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_home_said(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * Move it to another folder ("": the default one). The session in the old folder is ended
+ * when it is idle; the folder itself is left as it is. Answers "" or why not.
+ */
+public func homeSetFolder(folder: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_home_set_folder(
+        FfiConverterString.lower(folder),uniffiCallStatus
+    )
+})
+}
+/**
+ * Name it; the name becomes the first wake word. Answers the wake words now ("" when it
+ * could not be saved).
+ */
+public func homeSetName(name: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_home_set_name(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+public func homeSettings() -> HomeSettings  {
+    return try!  FfiConverterTypeHomeSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_home_settings(uniffiCallStatus
+    )
+})
+}
+/**
+ * One of the Mac's notices: the phones that are not showing it themselves get a
+ * notification. Returns at once; Apple is asked meanwhile.
+ */
+public func devicesPush(event: String, session: SessionLabel)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_devices_push(
+        FfiConverterString.lower(event),
+        FfiConverterTypeSessionLabel_lower(session),uniffiCallStatus
+    )
+}
+}
+/**
+ * Take the .p8 key the user chose. Answers "" or what is wrong with it.
+ */
+public func pushImportKey(path: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_push_import_key(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+public func pushSettings() -> PushSettings  {
+    return try!  FfiConverterTypePushSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_push_settings(uniffiCallStatus
+    )
+})
+}
+/**
+ * "Send a test notification". Answers what became of it. Not for the main thread.
+ */
+public func pushTest() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_push_test(uniffiCallStatus
+    )
+})
+}
+/**
  * Is it time for an automatic check? `automatic` and `last` are the `updates` and
  * `update_last` settings, `now` seconds since 1970.
  */
@@ -1141,6 +1418,33 @@ private let initializationResult: InitializationResult = {
     if (uniffi_ears_app_checksum_func_core_version() != 4793) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_ears_app_checksum_func_home_keep() != 43923) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_home_said() != 10314) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_home_set_folder() != 64597) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_home_set_name() != 35901) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_home_settings() != 42065) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_devices_push() != 64764) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_push_import_key() != 56813) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_push_settings() != 44433) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_push_test() != 6739) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_ears_app_checksum_func_update_due() != 38719) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1179,6 +1483,8 @@ private let initializationResult: InitializationResult = {
     }
 
     uniffiEnsureDroidKitInitialized()
+    uniffiEnsurePhoneKitInitialized()
+    uniffiEnsureRelayKitInitialized()
     return InitializationResult.ok
 }()
 

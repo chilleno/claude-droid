@@ -1981,6 +1981,11 @@ public enum EarsEffect: Equatable, Hashable {
     case runHandler(job: UInt64, text: String
     )
     /**
+     * Said after the wake word while the home session is on: send it there (`home_said`).
+     */
+    case toHome(text: String
+    )
+    /**
      * The setup window asked for this transcription instead of a paste.
      */
     case captured(text: String
@@ -2066,23 +2071,26 @@ public struct FfiConverterTypeEarsEffect: FfiConverterRustBuffer {
         case 12: return .runHandler(job: try FfiConverterUInt64.read(from: &buf), text: try FfiConverterString.read(from: &buf)
         )
         
-        case 13: return .captured(text: try FfiConverterString.read(from: &buf)
+        case 13: return .toHome(text: try FfiConverterString.read(from: &buf)
         )
         
-        case 14: return .historyChanged
-        
-        case 15: return .applyKey(name: try FfiConverterString.read(from: &buf)
+        case 14: return .captured(text: try FfiConverterString.read(from: &buf)
         )
         
-        case 16: return .applyModel(id: try FfiConverterString.read(from: &buf)
+        case 15: return .historyChanged
+        
+        case 16: return .applyKey(name: try FfiConverterString.read(from: &buf)
         )
         
-        case 17: return .settingsChanged
-        
-        case 18: return .log(line: try FfiConverterString.read(from: &buf)
+        case 17: return .applyModel(id: try FfiConverterString.read(from: &buf)
         )
         
-        case 19: return .react(event: try FfiConverterString.read(from: &buf)
+        case 18: return .settingsChanged
+        
+        case 19: return .log(line: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 20: return .react(event: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -2162,36 +2170,41 @@ public struct FfiConverterTypeEarsEffect: FfiConverterRustBuffer {
             FfiConverterString.write(text, into: &buf)
             
         
-        case let .captured(text):
+        case let .toHome(text):
             writeInt(&buf, Int32(13))
             FfiConverterString.write(text, into: &buf)
             
         
-        case .historyChanged:
+        case let .captured(text):
             writeInt(&buf, Int32(14))
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case .historyChanged:
+            writeInt(&buf, Int32(15))
         
         
         case let .applyKey(name):
-            writeInt(&buf, Int32(15))
+            writeInt(&buf, Int32(16))
             FfiConverterString.write(name, into: &buf)
             
         
         case let .applyModel(id):
-            writeInt(&buf, Int32(16))
+            writeInt(&buf, Int32(17))
             FfiConverterString.write(id, into: &buf)
             
         
         case .settingsChanged:
-            writeInt(&buf, Int32(17))
+            writeInt(&buf, Int32(18))
         
         
         case let .log(line):
-            writeInt(&buf, Int32(18))
+            writeInt(&buf, Int32(19))
             FfiConverterString.write(line, into: &buf)
             
         
         case let .react(event):
-            writeInt(&buf, Int32(19))
+            writeInt(&buf, Int32(20))
             FfiConverterString.write(event, into: &buf)
             
         }

@@ -16,6 +16,7 @@ relay-core = { path = "../relay-core" }
 pair-net = { path = "../pair-net" }
 relay-net = { path = "../relay-net" }
 phone-link = { path = "../phone-link" }
+phone-push = { path = "../phone-push" }
 droid-core = { path = "../droid-core" }
 update-check = { path = "../update-check" }
 relay-kit = { path = "../relay-kit" }

@@ -61,6 +61,10 @@ struct Shared {
     /// Where a Mac of the paired one's name was seen on the network: tried when the kept
     /// address does not answer. A name proves nothing; the handshake does.
     seen_at: Mutex<Option<(String, u16)>>,
+    /// Where Apple delivers notifications to this app (token, development build): told at
+    /// every connection, and again when it changes.
+    push: Mutex<Option<(String, bool)>>,
+    push_changed: AtomicBool,
 }
 
 pub struct Link { shared: Arc<Shared> }
@@ -83,7 +87,7 @@ impl Link {
         let shared = Arc::new(Shared {
             home: home.to_path_buf(), name: name.to_string(), stop: AtomicBool::new(false), there: AtomicBool::new(false),
             state: Mutex::new(state), state_changed: AtomicBool::new(false), out: Mutex::new(VecDeque::new()), events: Mutex::new(VecDeque::new()),
-            seen_at: Mutex::new(None),
+            seen_at: Mutex::new(None), push: Mutex::new(None), push_changed: AtomicBool::new(false),
         });
         let running = shared.clone();
         std::thread::spawn(move || run(&running));
@@ -114,6 +118,15 @@ impl Link {
         let mut out = self.shared.out.lock().unwrap();
         if out.len() >= MOST_WAITING { out.pop_front(); }
         out.push_back(message);
+    }
+
+    /// Where Apple delivers notifications to this app: Apple's token (hex; empty: none
+    /// wanted), and whether the app was built for Apple's development service. The Mac is
+    /// told now when connected, and at every connection after.
+    pub fn push_token(&self, token: &str, sandbox: bool) {
+        let mut kept = self.shared.push.lock().unwrap();
+        let new = Some((token.to_string(), sandbox));
+        if *kept != new { *kept = new; self.shared.push_changed.store(true, Ordering::SeqCst); }
     }
 
     /// The user answered a question or permission here.
@@ -223,6 +236,8 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
     shared.state_changed.store(false, Ordering::SeqCst);
     channel.send(&Message::Device { state })?;
     shared.there.store(true, Ordering::SeqCst);
+    // Every connection: the Mac may have lost it, or be another install since.
+    shared.push_changed.store(true, Ordering::SeqCst);
     tell(shared, Event::Connected { mac: peer.name.clone() });
     let mut heard_from = Instant::now();
     let mut asked = Instant::now();
@@ -230,6 +245,10 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
         if shared.state_changed.swap(false, Ordering::SeqCst) {
             let state = shared.state.lock().unwrap().clone();
             channel.send(&Message::Device { state })?;
+        }
+        if shared.push_changed.swap(false, Ordering::SeqCst) {
+            let push = shared.push.lock().unwrap().clone();
+            if let Some((token, sandbox)) = push { channel.send(&Message::PushToken { token, sandbox })?; }
         }
         loop {
             let Some(message) = shared.out.lock().unwrap().pop_front() else { break };
@@ -373,6 +392,36 @@ mod tests {
         link.stop();
         wait("the device away", || (!devices::list(&mac, now())[0].here).then_some(()));
         assert!(devices::find(&mac, "kitchen", now()).unwrap_err().contains("not there"));
+        receiver.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    /// Where Apple delivers notifications to the phone reaches the Mac, is kept in the
+    /// phone's folder, follows a change, and is told again over a new connection.
+    #[test]
+    fn a_phone_tells_the_mac_where_its_notifications_go() {
+        let (mac, phone, receiver) = paired("push");
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        let token = "ab".repeat(32);
+        link.push_token(&token, true);
+        let device = wait("the device in the list", || devices::list(&mac, now()).into_iter().find(|d| d.here));
+        let kept = wait("the token on the Mac", || devices::push_token(&mac, &device.key));
+        assert_eq!(kept, devices::PushToken { token: token.clone(), sandbox: true });
+        // A new token (iOS gives one now and then) replaces the old one.
+        link.push_token(&"cd".repeat(32), false);
+        wait("the new token", || devices::push_token(&mac, &device.key).filter(|t| t.token == "cd".repeat(32) && !t.sandbox));
+        // Lost on the Mac, it is there again after the phone connects again.
+        link.stop();
+        wait("the device away", || (!devices::list(&mac, now())[0].here).then_some(()));
+        devices::forget_push_token(&mac, &device.key);
+        let again = Link::start(&phone, "Kitchen phone", all_on());
+        again.push_token(&"cd".repeat(32), false);
+        wait("the token told again", || devices::push_token(&mac, &device.key));
+        // Not hex, or empty: nothing kept, the good one forgotten when it is empty.
+        assert!(!devices::keep_push_token(&mac, &device.key, &devices::PushToken { token: "../../x".into(), sandbox: false }));
+        again.push_token("", false);
+        wait("no token wanted", || devices::push_token(&mac, &device.key).is_none().then_some(()));
+        again.stop();
         receiver.stop();
         for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
     }

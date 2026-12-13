@@ -107,8 +107,9 @@ public struct ShownText: Equatable {
     public var sessions: [DeviceSession] = []
     public var sessionsOpen = false { didSet { if sessionsOpen != oldValue { lines = []; onOpen(sessionsOpen ? picked ?? "" : "") } } }
     /// The session the Talk button of the home screen talks to: the one marked with the mic
-    /// (`chosen`). None: what is said there starts a new session.
-    public var talkTarget: DeviceSession? { sessions.first { $0.chosen } }
+    /// (`chosen`), else the home session when the Mac keeps one. None: what is said there
+    /// starts a new session.
+    public var talkTarget: DeviceSession? { sessions.first { $0.chosen } ?? sessions.first { $0.home } }
     /// The session picked in the list, by its id.
     public var picked: String? { didSet { if picked != oldValue { lines = []; onOpen(sessionsOpen ? picked ?? "" : "") } } }
     /// What was last said in the session picked, oldest first.
@@ -243,6 +244,8 @@ public extension DeviceSession {
 public func byNeed(_ sessions: [DeviceSession]) -> [DeviceSession] {
     let rank: [SessionState: Int] = [.waiting: 0, .finished: 1, .working: 2, .other: 3]
     return sessions.enumerated().sorted { a, b in
+        // The home session, which the user talks to, always first.
+        if a.element.home != b.element.home { return a.element.home }
         let (x, y) = (rank[a.element.state] ?? 3, rank[b.element.state] ?? 3)
         if x != y { return x < y }
         if a.element.since != b.element.since { return a.element.since > b.element.since }

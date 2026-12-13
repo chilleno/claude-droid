@@ -116,6 +116,10 @@ pub fn pick<'a>(offered: &'a [Project], wanted: &str) -> Result<&'a Project, Str
     Ok(project)
 }
 
+/// Set in the checks: no terminal is opened. What would have been opened is written to the
+/// file it names instead (the folder, a tab, the first message), and the start counts as done.
+pub const PRETEND_OPEN: &str = "DROID_PRETEND_OPEN";
+
 /// What is typed into the new tab: into the folder, and Claude Code.
 pub fn shell_line(project: &Project) -> String { shell_line_with(project, "claude", &[]) }
 

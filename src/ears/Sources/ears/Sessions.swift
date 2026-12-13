@@ -247,7 +247,9 @@ struct SessionsView: View {
             Circle().fill(session.status == "idle" ? Theme.connected : Theme.accent).frame(width: 8, height: 8)
                 .help(session.agents > 0 ? session.agentWords : session.status == "idle" ? "Idle" : session.status == "busy" ? "Working" : session.status)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.title).font(Theme.rowTitle).lineLimit(1)
+                // The home session: with a house, under the name the user gave it.
+                if session.home { Label(session.title, systemImage: "house.fill").font(Theme.rowTitle).lineLimit(1) }
+                else { Text(session.title).font(Theme.rowTitle).lineLimit(1) }
                 if !session.line.isEmpty { Text(session.line).font(Theme.tiny).foregroundStyle(.secondary).lineLimit(1) }
                 // Its own turn may be over: it still works while its subagents do.
                 if session.agents > 0 { Text(session.agentWords).font(Theme.tiny).foregroundStyle(Theme.accent).lineLimit(1) }
@@ -266,7 +268,8 @@ struct SessionsView: View {
         if let session = model.picked {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(session.title).font(Theme.rowTitle)
+                    if session.home { Label(session.title, systemImage: "house.fill").font(Theme.rowTitle) }
+                    else { Text(session.title).font(Theme.rowTitle) }
                     Text(([session.computer, session.line].filter { !$0.isEmpty } + [session.agents > 0 ? session.agentWords : session.status == "idle" ? "idle" : session.status == "busy" ? "working" : session.status])
                         .filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(Theme.tiny).foregroundStyle(.secondary)

@@ -102,6 +102,33 @@ pub fn device(args: &[String]) {
             if devices::set(&home, &found.key, |p| p.place = place.trim().to_string()) { println!("{} now stands: {}", found.name, place.trim()) }
             else { failed("it could not be kept".into()) }
         }
+        // What Droid Ears does with what was said to a phone after its name, once it is
+        // understood, without the app (the checks): handed to the home session while that
+        // is on, else to the session phones talk to.
+        "heard" => {
+            if args.len() < 3 { usage() }
+            let device = match devices::find(&home, which(1), now) { Ok(device) => device, Err(why) => failed(why) };
+            let user = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default());
+            match devices::hand_said(&home, &user, &device.key, &device.name, &device.place, &args[2..].join(" ")) {
+                Ok(handed) => println!("HANDED: to {} {}{}", handed.session, handed.id, if handed.waits { " (it waits until Claude is idle there)" } else { "" }),
+                Err(why) => failed(why),
+            }
+        }
+        // What Droid Ears does for one of the Mac's notices, without the app (the checks):
+        // the phones that are not showing it themselves get a notification through Apple.
+        // `push-test` is Settings' "Send a test notification".
+        "notice" => {
+            if args.len() < 2 { usage() }
+            let session = relay_core::session::SessionInfo { title: args[2..].join(" "), ..Default::default() };
+            let lines = phone_push::notice(&home, argument(1), &session, now);
+            if lines.is_empty() { println!("PUSH: nothing to send") }
+            for line in lines { println!("{line}") }
+        }
+        "push-test" => {
+            let (said, lines) = phone_push::test(&home, now);
+            for line in lines { println!("{line}") }
+            println!("{said}");
+        }
         _ => usage(),
     }
 }
@@ -115,6 +142,10 @@ pub fn receive(port: u16) {
     let name = caller::computer_name(settings().get("remote_name").as_deref());
     let guests: Vec<std::sync::Arc<dyn pair_net::receiver::Guest>> = vec![std::sync::Arc::new(relay_net::guest::Computers), std::sync::Arc::new(phone_link::devices::Phones)];
     let receiver = Receiver::start(&home, me, &name, port, guests).expect("listening");
+    // The home session is kept running here as in the app, when it is switched on (in the
+    // checks no tab is opened: DROID_PRETEND_OPEN).
+    let (data, user) = (home.clone(), std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()));
+    std::thread::spawn(move || relay_core::home::keep(&data, &user, &|| false));
     println!("PORT {}", receiver.address.port());
     println!("CODE {}", receiver.open_pairing().expect("a code"));
     loop {

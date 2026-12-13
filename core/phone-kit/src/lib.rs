@@ -144,23 +144,12 @@ pub struct DeviceHanded {
     pub waits: bool,
 }
 
-/// Hand what was said to a phone to the session phones talk to. Not for the main thread.
+/// Hand what was said to a phone after its name on: to the home session while it is on,
+/// else to the session phones talk to. Not for the main thread.
 #[uniffi::export]
 pub fn device_said(key: String, name: String, place: String, text: String) -> DeviceHanded {
-    let home = remote_home();
-    let asks_dir = home.join("asks");
-    let sessions = relay_core::sessions::local(&user_home(), &asks_dir, relay_core::sessions::ps_procs);
-    // A session that is working counts: what is said waits there until it is idle.
-    let able: Vec<(String, bool, f64)> = sessions.iter().map(|s| (s.id.clone(), relay_core::sessions::view_only(s).is_none(), s.updated)).collect();
-    // The session picked on that phone itself, else the one set for all phones.
-    let chosen = phone_link::devices::chosen_session(&home, &key).or_else(|| relay_core::settings::Settings::new(home.join("config")).get("device_session"));
-    let Some(id) = phone_link::devices::talks_to(&able, chosen.as_deref()).map(str::to_string) else {
-        return DeviceHanded { session: String::new(), problem: "No Claude session on the Mac can take a message right now.".into(), waits: false };
-    };
-    let title = sessions.iter().find(|s| s.id == id).map(|s| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() }).unwrap_or_default();
-    // The answer is owed to the phone that asked, once it went.
-    match phone_link::devices::hand_or_keep(&home, &key, &sessions, &asks_dir, &id, &phone_link::devices::said_message(&text, &name, &place), &text) {
-        Ok(waits) => DeviceHanded { session: title, problem: String::new(), waits },
+    match phone_link::devices::hand_said(&remote_home(), &user_home(), &key, &name, &place, &text) {
+        Ok(handed) => DeviceHanded { session: handed.session, problem: String::new(), waits: handed.waits },
         Err(problem) => DeviceHanded { session: String::new(), problem, waits: false },
     }
 }
@@ -223,6 +212,9 @@ pub struct DeviceSession {
     pub since: f64,
     /// Its subagents that still run: it is busy while any does.
     pub agents: u32,
+    /// The home session: shown first, with a house, under the name the user gave it. The
+    /// Talk button goes to it unless another session was picked.
+    pub home: bool,
 }
 
 /// One picture of what a device's camera sees, for the window on the Mac.
@@ -325,7 +317,7 @@ impl DeviceLink {
             Event::Names { names } => DeviceEvent::Names { names },
             Event::Watch { on } => DeviceEvent::Watch { on },
             Event::Sessions { sessions } => DeviceEvent::Sessions { sessions: sessions.into_iter().map(|s| DeviceSession {
-                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents }).collect() },
+                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home }).collect() },
             Event::Told { id, session, problem, waits } => DeviceEvent::Told { id, session, problem, waits },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
             Event::Lines { session, lines } => DeviceEvent::Lines { session, lines: lines.into_iter().map(|l| DeviceLine { user: l.user, text: l.text }).collect() },
@@ -335,6 +327,9 @@ impl DeviceLink {
     }
 
     pub fn set_status(&self, status: DeviceStatus) { self.link.set_state(status.into()) }
+    /// Where Apple delivers notifications to this app: Apple's token (hex; empty: none
+    /// wanted), and whether the app was built for Apple's development service.
+    pub fn push_token(&self, token: String, sandbox: bool) { self.link.push_token(&token, sandbox) }
     pub fn reply(&self, id: String, reply: AskReply) { self.link.reply(&id, ask_reply(reply)) }
     /// It was shown or said (`problem` empty), or could not be.
     pub fn done(&self, id: String, problem: String) { self.link.done(&id, &problem) }
