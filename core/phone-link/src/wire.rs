@@ -86,13 +86,28 @@ pub enum Message {
     /// hand the words to the home session as they are; the phone offers no pick then).
     /// `terminal`: this Mac runs the home session in a terminal of its own, which the phone
     /// can show (`TermOpen`); false: an older Mac, and the phone shows its conversation only.
+    /// `lenses`: this Mac rewrites what is written for the home session with lenses
+    /// (`Rewrite`, `relay_core::lenses`); false: an older one, and the phone offers none.
     Sessions { sessions: Vec<SessionBrief>, #[serde(default)] home: String, #[serde(default)] relays: bool,
-               #[serde(default, skip_serializing_if = "std::ops::Not::not")] terminal: bool },
+               #[serde(default, skip_serializing_if = "std::ops::Not::not")] terminal: bool,
+               #[serde(default, skip_serializing_if = "std::ops::Not::not")] lenses: bool },
     /// From the device: text written there for one session (`id` is new each time).
     /// `relay`: written in the home session's conversation (`session`) for another session,
     /// by its id: the Mac wraps it so that the home session passes it on
     /// (`relay_core::home::relay_request`); empty: for `session` itself.
-    Tell { id: String, session: String, text: String, #[serde(default)] relay: String },
+    /// `language`, `expert`: the lenses that rewrote `text` (their ids; empty: none), which
+    /// the Mac notes after it (`relay_core::lenses::marked`) for the conversations to show.
+    Tell { id: String, session: String, text: String, #[serde(default)] relay: String,
+           #[serde(default, skip_serializing_if = "String::is_empty")] language: String,
+           #[serde(default, skip_serializing_if = "String::is_empty")] expert: String },
+    /// From the device: rewrite `text` with these lenses (ids; "off" or empty: that row is
+    /// off) before it is sent (`id` is new each time). Only to a Mac that said `lenses`.
+    Rewrite { id: String, text: String, #[serde(default)] language: String, #[serde(default)] expert: String },
+    /// To the device: what came of a `Rewrite`: the text after the language lens (empty
+    /// without one) and the text to send; or, in `error`, why nothing came of it (the
+    /// device still has the words, and offers to send them as they were).
+    Rewritten { id: String, #[serde(default)] language: String, #[serde(default, rename = "final")] last: String,
+                #[serde(default)] error: String },
     /// To the device: what became of a `Tell`: the session it went to, or why it did not.
     /// `waits`: Claude was working there, so it waits on the Mac and goes once it is idle.
     Told { id: String, #[serde(default)] session: String, #[serde(default)] problem: String, #[serde(default)] waits: bool },
@@ -311,14 +326,18 @@ mod tests {
             Message::Unwatch,
             Message::Dictate { id: "d".into() },
             Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
-            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }], home: "Jarvis".into(), relays: true, terminal: true },
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }], home: "Jarvis".into(), relays: true, terminal: true, lenses: true },
             Message::TermOpen { cols: 48, rows: 30 }, Message::TermClose, Message::TermInput { data: "1b5b41".into() },
             Message::TermOutput { reset: true, data: "1b5b324a".into(), running: true, cols: 48, rows: 30 },
-            Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into(), relay: "s2".into() },
+            Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into(), relay: "s2".into(), language: String::new(), expert: String::new() },
+            Message::Tell { id: "t2".into(), session: "s1".into(), text: "Run the tests.".into(), relay: String::new(), language: "en".into(), expert: "software".into() },
+            Message::Rewrite { id: "r".into(), text: "quiero que arregles el login".into(), language: "en".into(), expert: "off".into() },
+            Message::Rewritten { id: "r".into(), language: "I want you to fix the login.".into(), last: "Fix the login.".into(), error: String::new() },
+            Message::Rewritten { id: "r2".into(), language: String::new(), last: String::new(), error: "it took longer than 60 s".into() },
             Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new(), waits: true },
             Message::Choose { session: "s1".into() },
             Message::Open { session: "s1".into() },
-            Message::Lines { session: "s1".into(), lines: vec![relay_core::sessions::Line { user: true, text: "run the tests".into(), at: String::new() }] },
+            Message::Lines { session: "s1".into(), lines: vec![relay_core::sessions::Line { user: true, text: "run the tests".into(), at: String::new(), lenses: String::new() }] },
             Message::WantFolders,
             Message::Folders { folders: vec![relay_core::starting::Project { path: "/Users/me/shop".into(), name: "shop".into() }], problem: String::new() },
             Message::Start { id: "n".into(), folder: "/Users/me/shop".into(), text: "run the tests".into() },
@@ -332,12 +351,21 @@ mod tests {
         // A phone that does not say which service it was built for: the production one.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"push_token\",\"token\":\"ab\"}").unwrap(), Message::PushToken { token: "ab".into(), sandbox: false });
         // An older Mac does not name the home session beside the list.
-        assert_eq!(Message::from_bytes(b"{\"kind\":\"sessions\",\"sessions\":[]}").unwrap(), Message::Sessions { sessions: vec![], home: String::new(), relays: false, terminal: false });
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"sessions\",\"sessions\":[]}").unwrap(), Message::Sessions { sessions: vec![], home: String::new(), relays: false, terminal: false, lenses: false });
         // And a Mac without the home session's terminal says nothing of it: an older phone reads it as before.
-        assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: false }.to_bytes()).unwrap().contains("terminal"));
+        assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: false, lenses: false }.to_bytes()).unwrap().contains("terminal"));
+        // Nor of lenses: and an older phone lets the field pass when it is there.
+        assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: true, lenses: false }.to_bytes()).unwrap().contains("lenses"));
+        // A phone without lenses sends a Tell as before, and a Mac reads one without them.
+        assert_eq!(String::from_utf8(Message::Tell { id: "t".into(), session: "s".into(), text: "hi".into(), relay: String::new(), language: String::new(), expert: String::new() }.to_bytes()).unwrap(),
+                   "{\"kind\":\"tell\",\"id\":\"t\",\"session\":\"s\",\"text\":\"hi\",\"relay\":\"\"}");
+        // The text to send is "final" between the two sides.
+        assert!(String::from_utf8(Message::Rewritten { id: "r".into(), language: String::new(), last: "x".into(), error: String::new() }.to_bytes()).unwrap().contains("\"final\":\"x\""));
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"rewrite\",\"id\":\"r\",\"text\":\"hi\"}").unwrap(),
+                   Message::Rewrite { id: "r".into(), text: "hi".into(), language: String::new(), expert: String::new() });
         // An older phone writes for the session itself only.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"tell\",\"id\":\"t\",\"session\":\"s1\",\"text\":\"hi\"}").unwrap(),
-                   Message::Tell { id: "t".into(), session: "s1".into(), text: "hi".into(), relay: String::new() });
+                   Message::Tell { id: "t".into(), session: "s1".into(), text: "hi".into(), relay: String::new(), language: String::new(), expert: String::new() });
         // An older Mac sends no notice: its text is shown in place, as before.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"show\",\"id\":\"s\",\"title\":\"Claude finished\",\"text\":\"shop\",\"seconds\":60}").unwrap(),
                    Message::Show { id: "s".into(), title: "Claude finished".into(), text: "shop".into(), seconds: 60, notice: String::new(), session: String::new() });

@@ -11,6 +11,7 @@
 pub mod asks;
 pub mod attention;
 pub mod home;
+pub mod lenses;
 pub mod hooks;
 pub mod notices;
 pub mod owed;

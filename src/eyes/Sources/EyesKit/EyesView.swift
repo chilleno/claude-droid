@@ -959,20 +959,32 @@ public struct SessionsSheet: View {
         }
         // The question waits on the home screen, which this sheet covers.
         if session.waiting { answerIt("Claude asks you something here. Answer it") }
-        if session.whyNot.isEmpty {
+        if session.whyNot.isEmpty, session.home, let preview = model.lensPreview {
+            // What the lenses made, in place of the box, until it is sent, edited or let go.
+            LensPreviewCard(model: model, preview: preview)
+        } else if session.whyNot.isEmpty {
             let via = session.home && model.offersRelay ? model.relayTarget : nil
             if let via {
                 Label("To: \(via.title) via \(session.title)", systemImage: "arrow.turn.up.right")
                     .font(.callout.weight(.semibold)).foregroundStyle(Look.accent).lineLimit(1)
             }
+            if session.home, model.lensesShown { LensRow(model: model) }
             WordsField(model: model, placeholder: via.map { "Write to \($0.title)…" } ?? "Write to Claude…", text: $model.writing, spoken: $model.writingSpoken, lines: 1...5,
                        label: via.map { "Message for \($0.title), passed on by \(session.title)" } ?? "Message for \(session.title)")
             if !model.talkNote.isEmpty { Text(model.talkNote).font(.callout).foregroundStyle(Look.bad) }
             HStack(spacing: 12) {
                 TalkButton(model: model)
-                Button { model.onTell() } label: { Label(model.telling ? "Sending…" : "Send", systemImage: "paperplane.fill") }
+                Button { model.onTell() } label: {
+                    Label(model.rewriting ? "Rewriting…" : model.telling ? "Sending…" : "Send", systemImage: "paperplane.fill")
+                }
                     .buttonStyle(Big(colour: Look.accent))
-                    .disabled(model.telling || model.talking || model.writing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(model.telling || model.talking || model.rewriting || model.writing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            // The lenses that rewrite it when it is sent (or rewrote it already: Edit).
+            if session.home, model.lensesShown, let lensed = model.writingLensed?.lenses ?? (model.lensesOn ? model.lenses : nil) {
+                Label(model.writingLensed != nil ? "\(lensed.tag) · sent as it is" : "Send rewrites it first: \(lensed.tag)", systemImage: "camera.filters")
+                    .font(.footnote.weight(.medium)).foregroundStyle(Look.accent).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         } else {
             Text(session.whyNot).font(.callout).foregroundStyle(Look.quiet).padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -1005,10 +1017,28 @@ public struct SessionsSheet: View {
                     ForEach(Array(model.lines.enumerated()), id: \.offset) { index, line in
                         HStack {
                             if line.user { Spacer(minLength: 40) }
-                            Text(Words.format(line.text)).font(.callout)
-                                .padding(.horizontal, 12).padding(.vertical, 9)
-                                .background(line.user ? Look.accent.opacity(0.55) : Look.card, in: RoundedRectangle(cornerRadius: 12))
-                                .textSelection(.enabled)
+                            VStack(alignment: line.user ? .trailing : .leading, spacing: 4) {
+                                // Rewritten with lenses: their tag; a tap shows the words as
+                                // written, when this phone kept them.
+                                if line.user, !line.lenses.isEmpty {
+                                    let original = model.original(of: line)
+                                    Button { model.originalShown = model.originalShown == index ? nil : index } label: {
+                                        Label(line.lenses, systemImage: "camera.filters").font(.caption.weight(.semibold))
+                                            .foregroundStyle(Look.accent)
+                                    }
+                                    .buttonStyle(.plain).disabled(original == nil)
+                                    .accessibilityHint(Text(original == nil ? "Rewritten by \(model.lensKinds.name)" : "Shows what you wrote"))
+                                    if model.originalShown == index, let original {
+                                        Text(original).font(.footnote).foregroundStyle(Look.quiet)
+                                            .padding(.horizontal, 10).padding(.vertical, 6)
+                                            .background(Look.card, in: RoundedRectangle(cornerRadius: 10))
+                                    }
+                                }
+                                Text(Words.format(line.text)).font(.callout)
+                                    .padding(.horizontal, 12).padding(.vertical, 9)
+                                    .background(line.user ? Look.accent.opacity(0.55) : Look.card, in: RoundedRectangle(cornerRadius: 12))
+                                    .textSelection(.enabled)
+                            }
                             if !line.user { Spacer(minLength: 40) }
                         }
                         .id(index)
@@ -1020,6 +1050,98 @@ public struct SessionsSheet: View {
             .onAppear { if !model.lines.isEmpty { reader.scrollTo(model.lines.count - 1, anchor: .bottom) } }
         }
         .frame(maxHeight: .infinity)
+    }
+}
+
+/// Above the home session's writing box: the lenses, one language and one expert (each may be
+/// off), as two menus in one row; and whether what they make is shown before it is sent.
+struct LensRow: View {
+    let model: EyesModel
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "camera.filters").font(.footnote.weight(.semibold)).foregroundStyle(model.lensesOn ? Look.accent : Look.quiet)
+                .accessibilityLabel(Text(model.lensKinds.name))
+            menu("Language", model.lenses.language, model.lensKinds.languages) { model.lenses.language = $0 }
+            menu("Expert", model.lenses.expert, model.lensKinds.experts) { model.lenses.expert = $0 }
+            Spacer(minLength: 0)
+            Menu {
+                Toggle("Check before sending", isOn: Binding(get: { model.lensCheck }, set: { model.lensCheck = $0; model.onLensChoose() }))
+            } label: {
+                Image(systemName: model.lensCheck ? "eye" : "eye.slash").font(.footnote.weight(.semibold)).foregroundStyle(Look.quiet)
+                    .padding(6).contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel(Text(model.lensCheck ? "Check before sending: on" : "Check before sending: off"))
+        }
+        .disabled(model.rewriting)
+    }
+
+    private func menu(_ row: String, _ chosen: String, _ all: [LensItem], _ pick: @escaping (String) -> Void) -> some View {
+        let label = all.first { $0.id == chosen }?.label
+        return Menu {
+            Picker(row, selection: Binding(get: { chosen }, set: { pick($0); model.onLensChoose() })) {
+                Text("Off").tag(model.lensKinds.off)
+                ForEach(all, id: \.id) { lens in Text(lens.label).tag(lens.id) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(label ?? "\(row): Off").font(.footnote.weight(.semibold)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+            }
+            .foregroundStyle(label == nil ? Look.quiet : Color.white)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(label == nil ? Look.card : Look.accent.opacity(0.35), in: Capsule())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel(Text("\(model.lensKinds.name), \(row.lowercased()): \(label ?? "off")"))
+    }
+}
+
+/// What the lenses made of what was written, in place of the box until it is decided: the
+/// text to send, the words as written (folded), and Send, Edit, Send original. Or why
+/// nothing came of it, and the words as written, to send as they are.
+struct LensPreviewCard: View {
+    let model: EyesModel
+    let preview: LensPreview
+    @State private var original = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("\(model.lensKinds.name): \(preview.lenses.tag)", systemImage: "camera.filters")
+                .font(.callout.weight(.semibold)).foregroundStyle(Look.accent).lineLimit(1)
+            if !preview.error.isEmpty {
+                Text("\(model.lensKinds.name) couldn’t run: \(preview.error).").font(.callout).foregroundStyle(Look.bad)
+                Text("Nothing was sent. What you wrote:").font(.footnote).foregroundStyle(Look.quiet)
+                Text(preview.original).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12).background(Look.ground.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+                HStack(spacing: 12) {
+                    Button("Cancel") { model.onLensDecide(.cancel) }.buttonStyle(Big(colour: Look.card))
+                    Button("Send original") { model.onLensDecide(.original) }.buttonStyle(Big(colour: Look.accent))
+                }
+            } else {
+                ScrollView {
+                    Text(Words.format(preview.last)).font(.callout).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                }
+                .frame(maxHeight: 240).fixedSize(horizontal: false, vertical: true)
+                .background(Look.ground.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+                Button { original.toggle() } label: {
+                    Label(original ? "Hide what you wrote" : "What you wrote", systemImage: original ? "chevron.down" : "chevron.right")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Look.quiet)
+                }
+                .buttonStyle(.plain)
+                if original { Text(preview.original).font(.footnote).foregroundStyle(Look.quiet).frame(maxWidth: .infinity, alignment: .leading) }
+                Button { model.onLensDecide(.send) } label: { Label("Send", systemImage: "paperplane.fill") }.buttonStyle(Big(colour: Look.accent))
+                HStack(spacing: 12) {
+                    Button("Edit") { model.onLensDecide(.edit) }.buttonStyle(Big(colour: Look.card))
+                    Button("Send original") { model.onLensDecide(.original) }.buttonStyle(Big(colour: Look.card))
+                }
+                Button("Cancel") { model.onLensDecide(.cancel) }.buttonStyle(.plain).foregroundStyle(Look.quiet).font(.callout.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(14)
+        .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Look.accent.opacity(0.6), lineWidth: 1.5))
     }
 }
 

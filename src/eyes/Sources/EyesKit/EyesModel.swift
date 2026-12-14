@@ -48,6 +48,34 @@ public struct Toast: Equatable {
     public var spoken: String { [title, text].filter { !$0.isEmpty }.joined(separator: ". ") }
 }
 
+/// Two lenses, one of each row (their ids; "off": that row is off).
+public struct LensPair: Equatable {
+    public var language: String
+    public var expert: String
+    public init(language: String, expert: String) { self.language = language; self.expert = expert }
+    /// "English · Software engineer"; empty when both are off.
+    public var tag: String { lensTag(language: language, expert: expert) }
+}
+
+/// What the lenses made of what was written, shown before it is sent: the words as written,
+/// after the language lens, and the text to send; or why nothing came of it.
+public struct LensPreview: Equatable {
+    /// The session it is for (the home session), by its id.
+    public var session: String
+    public var original: String
+    public var language: String
+    public var last: String
+    public var lenses: LensPair
+    public var error: String
+    public init(session: String, original: String, language: String = "", last: String = "", lenses: LensPair, error: String = "") {
+        self.session = session; self.original = original; self.language = language; self.last = last; self.lenses = lenses; self.error = error
+    }
+}
+
+/// What is done with a preview: send what the lenses made, put it in the box to change it,
+/// send the words as written, or neither.
+public enum LensDecision { case send, edit, original, cancel }
+
 /// An answer in the making: which of several questions is on, what was answered so far,
 /// what is ticked and typed for this one.
 @Observable public final class AskDraft {
@@ -131,7 +159,7 @@ public struct Toast: Equatable {
 
     // Talking to Claude from here: the sessions on the Mac, the one picked, what is written.
     public var sessions: [DeviceSession] = []
-    public var sessionsOpen = false { didSet { if sessionsOpen != oldValue { lines = []; relayTo = nil; onOpen(sessionsOpen ? picked ?? "" : "") } } }
+    public var sessionsOpen = false { didSet { if sessionsOpen != oldValue { lines = []; relayTo = nil; lensPreview = nil; originalShown = nil; onOpen(sessionsOpen ? picked ?? "" : "") } } }
     /// The session the Talk button of the home screen talks to: the one marked with the mic
     /// (`chosen`), else the home session when the Mac keeps one. None: what is said there
     /// starts a new session.
@@ -149,7 +177,7 @@ public struct Toast: Equatable {
     /// The sessions other than the home session: the regular list.
     public var otherSessions: [DeviceSession] { sessions.filter { !$0.home } }
     /// The session picked in the list, by its id.
-    public var picked: String? { didSet { if picked != oldValue { lines = []; relayTo = nil; onOpen(sessionsOpen ? picked ?? "" : "") } } }
+    public var picked: String? { didSet { if picked != oldValue { lines = []; relayTo = nil; lensPreview = nil; originalShown = nil; onOpen(sessionsOpen ? picked ?? "" : "") } } }
     /// The Mac passes on what is written through the home session (false: an older Mac, and
     /// no other session is offered in the home session's conversation).
     public var relays = false
@@ -187,11 +215,38 @@ public struct Toast: Equatable {
     public var answering = false
     /// A finger is on the Talk button.
     @ObservationIgnored public var talkPressed = false
-    public var writing = "" { didSet { if writing.isEmpty { writingSpoken = false } } }
+    public var writing = "" { didSet { if writing.isEmpty { writingSpoken = false; writingLensed = nil } } }
     /// What is in the writing box came by voice: it is shown, not edited, until it is tapped
     /// (so no keyboard comes up by itself). The same for a new session's first message.
     public var writingSpoken = false
     public var firstSpoken = false
+    // Lenses, in the home session's conversation only, on a Mac that rewrites with them: one
+    // choice in each row (their ids), kept on this phone until changed; whether what they make
+    // is shown before it is sent.
+    @ObservationIgnored public let lensKinds = lensCatalog()
+    public var lensesOffered = false
+    public var lenses = LensPair(language: "off", expert: "off")
+    public var lensCheck = true
+    /// The lens rows are shown: the home session's conversation, on a Mac that has them.
+    public var lensesShown: Bool { lensesOffered && homeOpen }
+    /// A lens is on there: Send has the Mac rewrite the words first.
+    public var lensesOn: Bool { lensesShown && !lenses.tag.isEmpty }
+    /// The Mac rewrites now; and what came of it, shown before it is sent.
+    public var rewriting = false
+    public var lensPreview: LensPreview?
+    /// What is in the box was rewritten already (Edit on a preview): Send sends it as it is,
+    /// noted with these lenses. The words as they were first written are kept with it.
+    public var writingLensed: (lenses: LensPair, original: String)?
+    /// The words as written of what the lenses rewrote, by the text that was sent (in memory
+    /// only: gone when the app ends). A tap on a message's tag shows them.
+    public var originals: [String: String] = [:]
+    /// The message whose words as written are shown, by its place in `lines`.
+    public var originalShown: Int?
+    /// The key a sent text is known by in `originals`: its words, however they were wrapped.
+    public static func originalKey(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    /// The words as written of a message the lenses rewrote, when this phone kept them.
+    public func original(of line: DeviceLine) -> String? { line.lenses.isEmpty ? nil : originals[Self.originalKey(line.text)] }
+
     /// What became of the last thing written: where it went, or why it did not.
     public var toldNote = ""
     public var toldFailed = false
@@ -260,6 +315,10 @@ public struct Toast: Equatable {
     @ObservationIgnored public var onTryVoice: () -> Void = {}
     /// Send what is written to the session picked.
     @ObservationIgnored public var onTell: () -> Void = {}
+    /// The lenses or "Check before sending" were changed: they are kept on this phone.
+    @ObservationIgnored public var onLensChoose: () -> Void = {}
+    /// What is done with the preview of what the lenses made.
+    @ObservationIgnored public var onLensDecide: (LensDecision) -> Void = { _ in }
     /// The page for a new session opens: the Mac's folders are asked for.
     @ObservationIgnored public var onNewSession: () -> Void = {}
     /// Start a new session in the folder picked, with the first message when there is one.

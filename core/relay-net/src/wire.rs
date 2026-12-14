@@ -57,7 +57,7 @@ mod tests {
             Message::Watching { on: true, say: 2 },
             Message::Say { id: "17-0".into(), session: "s-1".into(), text: "Run the tests.".into() },
             Message::Said { id: "17-0".into(), problem: String::new() },
-            Message::SessionLines { id: "s-1".into(), lines: vec![Line { user: true, text: "hi".into(), at: String::new() }] },
+            Message::SessionLines { id: "s-1".into(), lines: vec![Line { user: true, text: "hi".into(), at: String::new(), lenses: String::new() }] },
             Message::Refused { reason: "not paired".into() },
         ];
         for message in all { assert_eq!(serde_json::from_slice::<Message>(&serde_json::to_vec(&message).unwrap()).unwrap(), message) }

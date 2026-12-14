@@ -338,6 +338,38 @@ RustBuffer uniffi_relay_kit_fn_func_attention_what(RustBuffer ask, RustCallStatu
 RustBuffer uniffi_relay_kit_fn_func_attention_words(RustBuffer state, uint32_t agents, double since, double now, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_CATALOG
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_CATALOG
+RustBuffer uniffi_relay_kit_fn_func_lens_catalog(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_CHOICE
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_CHOICE
+RustBuffer uniffi_relay_kit_fn_func_lens_choice(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_CHOOSE
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_CHOOSE
+int8_t uniffi_relay_kit_fn_func_lens_choose(RustBuffer choice, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_MARKED
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_MARKED
+RustBuffer uniffi_relay_kit_fn_func_lens_marked(RustBuffer text, RustBuffer language, RustBuffer expert, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_REWRITE
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_REWRITE
+RustBuffer uniffi_relay_kit_fn_func_lens_rewrite(RustBuffer text, RustBuffer language, RustBuffer expert, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_TAG
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_LENS_TAG
+RustBuffer uniffi_relay_kit_fn_func_lens_tag(RustBuffer language, RustBuffer expert, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_MAC_EVENTS_AFTER
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_MAC_EVENTS_AFTER
 RustBuffer uniffi_relay_kit_fn_func_mac_events_after(RustBuffer setting, RustBuffer event, int8_t on, RustCallStatus *_Nonnull out_status
@@ -759,6 +791,42 @@ uint16_t uniffi_relay_kit_checksum_func_attention_what(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_WORDS
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_ATTENTION_WORDS
 uint16_t uniffi_relay_kit_checksum_func_attention_words(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_CATALOG
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_CATALOG
+uint16_t uniffi_relay_kit_checksum_func_lens_catalog(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_CHOICE
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_CHOICE
+uint16_t uniffi_relay_kit_checksum_func_lens_choice(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_CHOOSE
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_CHOOSE
+uint16_t uniffi_relay_kit_checksum_func_lens_choose(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_MARKED
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_MARKED
+uint16_t uniffi_relay_kit_checksum_func_lens_marked(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_REWRITE
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_REWRITE
+uint16_t uniffi_relay_kit_checksum_func_lens_rewrite(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_TAG
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_LENS_TAG
+uint16_t uniffi_relay_kit_checksum_func_lens_tag(void
     
 );
 #endif

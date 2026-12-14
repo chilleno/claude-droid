@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=156
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=175
 T="$(mktemp -d -t eyes-e2e)"
 HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
@@ -66,9 +66,22 @@ done
 FAKE
 chmod +x "$T/fake/claude"
 mkdir -p "$T/mac/asks/started"
+# Lenses rewrite with a pretend Claude too (DROID_LENS_PROGRAM): it writes down where it ran,
+# how it was called and what it was given, and answers as \`claude -p --output-format json\`
+# does; with "fail" in a file it answers as a Claude that is not signed in.
+cat > "$T/fake/lens" <<'FAKE'
+#!/bin/bash
+{ echo "$PWD"; printf '%s\n' "$@"; } > "$E2E_LENS/args"
+cat > "$E2E_LENS/in"
+if [ "$(cat "$E2E_LENS/mode" 2>/dev/null)" = fail ]; then
+  echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}'; exit 1
+fi
+echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"language\": \"I want you to fix the login bug.\", \"final\": \"Fix the login bug: after signing in, send the user back to the page they came from.\"}"}'
+FAKE
+chmod +x "$T/fake/lens"; mkdir -p "$T/lens"
 # The Mac's voice is a pretend one, named in a file (see below): no model, no network.
 HOME="$T/home" DROID_HOME="$T/mac" DROID_PRETEND_OPEN="$T/opened" DROID_FAKE_VOICE="$T/voice" DROID_HOME_PROGRAM="$T/fake/claude" \
-  E2E_STARTED="$T/started-once" E2E_MARKS="$T/mac/asks/started" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
+  DROID_LENS_PROGRAM="$T/fake/lens" E2E_LENS="$T/lens" E2E_STARTED="$T/started-once" E2E_MARKS="$T/mac/asks/started" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
 RPID=$!
 until_line "^CODE" "$T/receiver.out" || { echo "FAIL: the receiver did not start"; exit 1; }
 PORT="$(awk '/^PORT/{print $2}' "$T/receiver.out")"; CODE="$(awk '/^CODE/{print $2}' "$T/receiver.out")"
@@ -248,7 +261,7 @@ PY
   echo "talk $RECORDING" >&3
   check "with Talk, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
   sed -i '' '/^ears_translate=/d' "$T/mac/config"
-  steps=177
+  steps=196
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -520,6 +533,48 @@ check "and where it was written, for the answer" "$RELAYED" '[Written on the pho
 stop "$OPID"; OPID=0
 until_line "^TOLD failed: shop is no longer running: what you write goes to Jarvis again." "$T/phone.out" 60 || { echo "FAIL: the picked session ended, and the pick did not fall back to the home session in words"; failed=1; }
 until_last "^RELAY_TO" "RELAY_TO none" "$T/phone.out" 30 || { echo "FAIL: with no other session left, a pick is still offered"; failed=1; }
+# Lenses in the home session's conversation: offered by this Mac, both off at first. With
+# English and Software engineer on, Send has the Mac rewrite the words (a pretend Claude, in a
+# folder of its own, no tools, no hooks); the phone shows what came of it, and Send there
+# gives the home session the rewritten text, noted with the lenses. When the rewriting fails,
+# nothing is lost: the phone says why and sends the words as they were written.
+until_last "^LENSES" "LENSES off check:true" "$T/phone.out" 30 || { echo "FAIL: the home session's conversation does not offer lenses, off at first"; failed=1; }
+echo "lenses en software check" >&3
+until_last "^LENSES" "LENSES English · Software engineer check:true" "$T/phone.out" 30 || { echo "FAIL: the lenses could not be chosen"; failed=1; }
+echo "dictated quiero que arregles el bug del login" >&3
+until_line "^WRITING quiero que arregles el bug del login" "$T/phone.out" 30 || { echo "FAIL: the words for the lenses did not land in the box"; failed=1; }
+echo "send" >&3
+until_line "^LENS_PREVIEW Fix the login bug: after signing in, send the user back to the page they came from." "$T/phone.out" 60 || { echo "FAIL: the phone did not show what the lenses made"; failed=1; }
+check "the rewriting was given the words as written" "$(cat "$T/lens/in" 2>&1)" "<message>
+quiero que arregles el bug del login
+</message>"
+check "in a folder of its own on the Mac" "$(head -1 "$T/lens/args" 2>&1)" "/mac/lenses"
+check "with the fast model, no tools, no hooks, none of the user's customisations" "$(tr '\n' ' ' < "$T/lens/args" 2>&1)" "-p --model sonnet --output-format json --tools  --no-session-persistence --strict-mcp-config --disable-slash-commands --settings {\"disableAllHooks\":true} --safe-mode --system-prompt"
+check "asked for both lenses" "$(cat "$T/lens/args" 2>&1)" "Step 2, expert (Software engineer)"
+check "and nothing was sent yet" "$(ls "$T/mac/asks/say/" 2>/dev/null | grep -c "^$HPID-")" "0"
+( for i in $(seq 1 300); do for f in "$T/mac/asks/say/$HPID"-*.say; do [ -f "$f" ] && { cat "$f" > "$T/home-got"; rm -f "$f"; exit 0; }; done; sleep 0.1; done ) &
+SAYPID=$!
+echo "lens send" >&3
+until_last "^TOLD" "^TOLD ok: Sent to Jarvis$" "$T/phone.out" 60 || { echo "FAIL: the rewritten text did not go to the home session"; failed=1; }
+stop "$SAYPID"; SAYPID=0
+LENSED="$(cat "$T/home-got" 2>&1)"
+check "the home session gets the rewritten text" "$LENSED" "Fix the login bug: after signing in, send the user back to the page they came from."
+check "noted with the lenses that rewrote it" "$LENSED" "[Lenses: English · Software engineer (rewritten by Droid Ears before sending)]"
+check "and not the words as written" "$(echo "$LENSED" | grep -c 'quiero')" "0"
+echo fail > "$T/lens/mode"
+echo "dictated otra cosa por favor" >&3
+until_line "^WRITING otra cosa por favor" "$T/phone.out" 30 || { echo "FAIL: the words did not land in the box"; failed=1; }
+echo "send" >&3
+until_line "^LENS_FAILED Claude is not signed in for use without a window (claude -p)" "$T/phone.out" 60 || { echo "FAIL: a rewriting that failed did not say why on the phone"; failed=1; }
+( for i in $(seq 1 300); do for f in "$T/mac/asks/say/$HPID"-*.say; do [ -f "$f" ] && { cat "$f" > "$T/home-got"; rm -f "$f"; exit 0; }; done; sleep 0.1; done ) &
+SAYPID=$!
+echo "lens original" >&3
+until_last "^TOLD" "^TOLD ok: Sent to Jarvis$" "$T/phone.out" 60 || true
+for i in $(seq 1 50); do grep -q "otra cosa" "$T/home-got" 2>/dev/null && break; sleep 0.1; done
+stop "$SAYPID"; SAYPID=0
+check "then the words as written go, when the user says so" "$(cat "$T/home-got" 2>&1)" "otra cosa por favor"
+check "without a note of lenses" "$(grep -c 'Lenses:' "$T/home-got")" "0"
+check "and the Mac's log says how long each took" "$(grep -c 'DEVICE: Lenses rewrote a message in' "$T/receiver.out")" "2"
 echo "home" >&3
 stop "$HPID"; HPID=0
 
@@ -602,5 +657,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session in a terminal of its own that it shows and types into, and that passes messages on$([ "$steps" = 177 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session in a terminal of its own that it shows and types into, and that passes messages on, rewritten with lenses when asked$([ "$steps" = 196 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

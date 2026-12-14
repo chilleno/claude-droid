@@ -328,6 +328,11 @@ void uniffi_phone_kit_fn_method_devicelink_push_token(uint64_t ptr, RustBuffer t
 void uniffi_phone_kit_fn_method_devicelink_reply(uint64_t ptr, RustBuffer id, RustBuffer reply, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_REWRITE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_REWRITE
+void uniffi_phone_kit_fn_method_devicelink_rewrite(uint64_t ptr, RustBuffer id, RustBuffer text, RustBuffer language, RustBuffer expert, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_SEEN_AT
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_SEEN_AT
 void uniffi_phone_kit_fn_method_devicelink_seen_at(uint64_t ptr, RustBuffer host, uint16_t port, RustCallStatus *_Nonnull out_status
@@ -361,6 +366,11 @@ void uniffi_phone_kit_fn_method_devicelink_target(uint64_t ptr, float bearing, f
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TELL
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TELL
 void uniffi_phone_kit_fn_method_devicelink_tell(uint64_t ptr, RustBuffer id, RustBuffer session, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TELL_LENSED
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TELL_LENSED
+void uniffi_phone_kit_fn_method_devicelink_tell_lensed(uint64_t ptr, RustBuffer id, RustBuffer session, RustBuffer target, RustBuffer text, RustBuffer language, RustBuffer expert, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TELL_VIA_HOME
@@ -941,6 +951,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_reply(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_REWRITE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_REWRITE
+uint16_t uniffi_phone_kit_checksum_method_devicelink_rewrite(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_SEEN_AT
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_SEEN_AT
 uint16_t uniffi_phone_kit_checksum_method_devicelink_seen_at(void
@@ -980,6 +996,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_target(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL
 uint16_t uniffi_phone_kit_checksum_method_devicelink_tell(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL_LENSED
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL_LENSED
+uint16_t uniffi_phone_kit_checksum_method_devicelink_tell_lensed(void
     
 );
 #endif

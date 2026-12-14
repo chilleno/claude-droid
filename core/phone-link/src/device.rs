@@ -43,7 +43,11 @@ pub enum Event {
     /// The Claude sessions on the Mac that this device may talk to, and the home session's
     /// name while it is switched on there (empty: off, or not told).
     /// `relays`: the Mac passes on what is written through the home session (`tell_via_home`).
-    Sessions { sessions: Vec<crate::wire::SessionBrief>, home: String, relays: bool, terminal: bool },
+    /// `lenses`: it rewrites what is written for the home session with lenses (`rewrite`).
+    Sessions { sessions: Vec<crate::wire::SessionBrief>, home: String, relays: bool, terminal: bool, lenses: bool },
+    /// What came of a `rewrite`: the text after the language lens, the text to send; or why
+    /// nothing came of it (`error`).
+    Rewritten { id: String, language: String, last: String, error: String },
     /// What the home session's terminal wrote, while it is open here (`Link::terminal_open`).
     Terminal { reset: bool, data: Vec<u8>, running: bool, cols: u16, rows: u16 },
     /// What the Mac understood of what was said with the Talk button, or why nothing.
@@ -226,12 +230,23 @@ impl Link {
     /// each time; a `Dictated` answers with the words.
     pub fn dictate(&self, id: &str) { self.begin(Message::Dictate { id: id.into() }, id) }
     /// Text written here for one session of the Mac. `id` is new each time; a `Told` answers.
-    pub fn tell(&self, id: &str, session: &str, text: &str) { self.send(Message::Tell { id: id.into(), session: session.into(), text: text.into(), relay: String::new() }) }
+    pub fn tell(&self, id: &str, session: &str, text: &str) { self.tell_lensed(id, session, "", text, "", "") }
+    /// As `tell` (`target` empty) or `tell_via_home` (`target`: the session the home session
+    /// `session` passes it on to), for text the lenses `language` and `expert` rewrote: the
+    /// Mac notes them after it.
+    pub fn tell_lensed(&self, id: &str, session: &str, target: &str, text: &str, language: &str, expert: &str) {
+        self.send(Message::Tell { id: id.into(), session: session.into(), text: text.into(), relay: target.into(), language: language.into(), expert: expert.into() })
+    }
+    /// Have the Mac rewrite `text` with these lenses before it is sent; a `Rewritten` answers
+    /// with the same id.
+    pub fn rewrite(&self, id: &str, text: &str, language: &str, expert: &str) {
+        self.send(Message::Rewrite { id: id.into(), text: text.into(), language: language.into(), expert: expert.into() })
+    }
     /// Text written in the home session's conversation (`home`, its id) for another session
     /// (`target`): it goes to the home session, wrapped by the Mac so that it passes it on.
     /// A `Told` answers, as for `tell`.
     pub fn tell_via_home(&self, id: &str, home: &str, target: &str, text: &str) {
-        self.send(Message::Tell { id: id.into(), session: home.into(), text: text.into(), relay: target.into() })
+        self.tell_lensed(id, home, target, text, "", "")
     }
     /// The folders a new session can be started in are wanted; a `Folders` answers.
     pub fn want_folders(&self) { self.send(Message::WantFolders) }
@@ -443,7 +458,8 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Follow { on } => tell(shared, Event::Follow { on }),
             Message::Names { names, pause } => tell(shared, Event::Names { names, pause }),
             Message::Watch { on } => tell(shared, Event::Watch { on }),
-            Message::Sessions { sessions, home, relays, terminal } => tell(shared, Event::Sessions { sessions, home, relays, terminal }),
+            Message::Sessions { sessions, home, relays, terminal, lenses } => tell(shared, Event::Sessions { sessions, home, relays, terminal, lenses }),
+            Message::Rewritten { id, language, last, error } => tell(shared, Event::Rewritten { id, language, last, error }),
             Message::TermOutput { reset, data, running, cols, rows } => {
                 if let Some(data) = pair_net::keys::unhex(&data) { tell(shared, Event::Terminal { reset, data, running, cols, rows }) }
             }

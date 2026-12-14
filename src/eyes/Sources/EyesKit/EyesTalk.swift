@@ -38,17 +38,35 @@ extension Eyes {
         }
         model.onTell = { [unowned self] in
             let text = model.writing.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let session = model.picked, !text.isEmpty, !model.telling else { return }
-            model.telling = true; model.toldNote = ""; model.toldFailed = false
-            telling = UUID().uuidString
-            // In the home session's conversation, for another session picked there: the home
-            // session gets it, and passes it on word for word.
-            if model.homeOpen, model.relays, let target = model.relayTarget {
-                tellingVia = target.title
-                link.tellViaHome(id: telling, home: session, target: target.id, text: text)
-            } else {
-                tellingVia = ""
-                link.tell(id: telling, session: session, text: text)
+            guard let session = model.picked, !text.isEmpty, !model.telling, !model.rewriting else { return }
+            // In the home session's conversation with a lens on: the Mac rewrites it first
+            // (unless it did already: Edit on a preview), and it is shown here, or sent, as
+            // "Check before sending" says.
+            if model.lensesOn, model.writingLensed == nil { rewrite(session, text); return }
+            let lensed = model.homeOpen ? model.writingLensed : nil
+            tell(session, text, lenses: lensed?.lenses, original: lensed?.original ?? "")
+        }
+        model.onLensChoose = { [unowned self] in
+            store.set(model.lenses.language, forKey: "lensLanguage")
+            store.set(model.lenses.expert, forKey: "lensExpert")
+            store.set(model.lensCheck, forKey: "lensCheck")
+        }
+        model.onLensDecide = { [unowned self] how in
+            guard let preview = model.lensPreview else { return }
+            model.lensPreview = nil
+            switch how {
+            case .cancel: break
+            case .edit:
+                // The rewritten text in the box, to change; Send then sends it without
+                // rewriting it again.
+                model.writing = preview.last; model.writingSpoken = false
+                model.writingLensed = (preview.lenses, preview.original)
+            case .send, .original:
+                guard model.sessions.contains(where: { $0.id == preview.session }) else {
+                    model.toldFailed = true; model.toldNote = "Not sent: that session is no longer running."; return
+                }
+                if how == .send { tell(preview.session, preview.last, lenses: preview.lenses, original: preview.original) }
+                else { tell(preview.session, preview.original, lenses: nil, original: "") }
             }
         }
         model.onNewSession = { [unowned self] in
@@ -80,6 +98,50 @@ extension Eyes {
             link.choose(session: session)
             for index in model.sessions.indices { model.sessions[index].chosen = model.sessions[index].id == session }
         }
+    }
+
+    /// Send it to the session: in the home session's conversation, for another session picked
+    /// there, the home session gets it and passes it on word for word. `lenses`: the ones that
+    /// rewrote it (the Mac notes them after it), and the words as written (`original`), kept
+    /// here to be shown on a tap.
+    func tell(_ session: String, _ text: String, lenses: LensPair?, original: String) {
+        model.telling = true; model.toldNote = ""; model.toldFailed = false
+        telling = UUID().uuidString
+        if let lenses, !original.isEmpty { model.originals[EyesModel.originalKey(text)] = original }
+        let target = model.homeOpen && model.relays ? model.relayTarget : nil
+        tellingVia = target?.title ?? ""
+        if let lenses {
+            link.tellLensed(id: telling, session: session, target: target?.id ?? "", text: text, language: lenses.language, expert: lenses.expert)
+        } else if let target {
+            link.tellViaHome(id: telling, home: session, target: target.id, text: text)
+        } else {
+            link.tell(id: telling, session: session, text: text)
+        }
+    }
+
+    /// Have the Mac rewrite it with the lenses chosen. Nothing is lost when that fails: the
+    /// preview says why and offers the words as they were written.
+    func rewrite(_ session: String, _ text: String) {
+        let lenses = model.lenses
+        let id = UUID().uuidString
+        rewritingFor = (id, session, text, lenses)
+        model.rewriting = true; model.lensPreview = nil; model.toldNote = ""; model.toldFailed = false
+        link.rewrite(id: id, text: text, language: lenses.language, expert: lenses.expert)
+        // The Mac gives up after a minute; past that its answer was lost (or the connection).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 75) { [weak self] in
+            guard let self, self.rewritingFor?.id == id else { return }
+            self.rewritten(id: id, language: "", last: "", error: "the Mac did not answer")
+        }
+    }
+
+    /// What came of a rewriting: shown before it is sent; sent at once when "Check before
+    /// sending" is off and it worked.
+    func rewritten(id: String, language: String, last: String, error: String) {
+        guard let asked = rewritingFor, asked.id == id else { return }
+        rewritingFor = nil
+        model.rewriting = false
+        let preview = LensPreview(session: asked.session, original: asked.text, language: language, last: last, lenses: asked.lenses, error: error)
+        if error.isEmpty, !model.lensCheck { model.lensPreview = preview; model.onLensDecide(.send) } else { model.lensPreview = preview }
     }
 
     /// The recording begins, for the writing box or (`answer`: the ask's id) for a question.

@@ -190,7 +190,12 @@ pub enum DeviceEvent {
     /// false: an older Mac, and the pick of another session is not offered.
     /// `terminal`: the Mac runs the home session in a terminal of its own, which can be shown
     /// here (`terminal_open`); false: an older Mac, and only its conversation is shown.
-    Sessions { sessions: Vec<DeviceSession>, home: String, relays: bool, terminal: bool },
+    /// `lenses`: the Mac rewrites what is written for the home session with lenses
+    /// (`rewrite`); false: an older Mac, and none is offered.
+    Sessions { sessions: Vec<DeviceSession>, home: String, relays: bool, terminal: bool, lenses: bool },
+    /// What came of a `rewrite`: the text after the language lens (empty without one) and
+    /// the text to send (`last`); or, in `error`, why nothing came of it.
+    Rewritten { id: String, language: String, last: String, error: String },
     /// What the home session's terminal wrote, while it is open here: bytes for the terminal
     /// to show as they are. `reset`: clear the screen first. `running`: its Claude runs.
     /// `cols`, `rows`: the terminal's size on the Mac now.
@@ -223,6 +228,8 @@ pub struct DeviceFolder {
 pub struct DeviceLine {
     pub user: bool,
     pub text: String,
+    /// The lenses that rewrote the user's words ("English · Software engineer"); empty: none.
+    pub lenses: String,
 }
 
 /// One Claude session on the Mac, as a phone shows it.
@@ -353,11 +360,12 @@ impl DeviceLink {
             Event::Lost { id, why } => DeviceEvent::Lost { id, why },
             Event::Watch { on } => DeviceEvent::Watch { on },
             Event::Terminal { reset, data, running, cols, rows } => DeviceEvent::Terminal { reset, data, running, cols, rows },
-            Event::Sessions { sessions, home, relays, terminal } => DeviceEvent::Sessions { home, relays, terminal, sessions: sessions.into_iter().map(|s| DeviceSession {
+            Event::Rewritten { id, language, last, error } => DeviceEvent::Rewritten { id, language, last, error },
+            Event::Sessions { sessions, home, relays, terminal, lenses } => DeviceEvent::Sessions { home, relays, terminal, lenses, sessions: sessions.into_iter().map(|s| DeviceSession {
                 id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home, asks: s.asks }).collect() },
             Event::Told { id, session, problem, waits } => DeviceEvent::Told { id, session, problem, waits },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
-            Event::Lines { session, lines } => DeviceEvent::Lines { session, lines: lines.into_iter().map(|l| DeviceLine { user: l.user, text: l.text }).collect() },
+            Event::Lines { session, lines } => DeviceEvent::Lines { session, lines: lines.into_iter().map(|l| DeviceLine { user: l.user, text: l.text, lenses: l.lenses }).collect() },
             Event::Folders { folders, problem } => DeviceEvent::Folders { folders: folders.into_iter().map(|f| DeviceFolder { path: f.path, name: f.name }).collect(), problem },
             Event::Started { id, session, title, problem } => DeviceEvent::Started { id, session, title, problem },
             Event::Mac { protocol, app } => DeviceEvent::Mac { banner: phone_link::wire::phone_banner(protocol), protocol, app },
@@ -392,6 +400,14 @@ impl DeviceLink {
     /// (`target`): the home session gets it, wrapped by the Mac so that it passes it on word
     /// for word. A `Told` event answers with the same id.
     pub fn tell_via_home(&self, id: String, home: String, target: String, text: String) { self.link.tell_via_home(&id, &home, &target, &text) }
+    /// As `tell` (`target` empty) or `tell_via_home` (`target`: the session the home session
+    /// passes it on to), for text that the lenses `language` and `expert` (ids) rewrote.
+    pub fn tell_lensed(&self, id: String, session: String, target: String, text: String, language: String, expert: String) {
+        self.link.tell_lensed(&id, &session, &target, &text, &language, &expert)
+    }
+    /// Have the Mac rewrite `text` with these lenses (ids; "off": that row is off) before it
+    /// is sent; a `Rewritten` event answers with the same id.
+    pub fn rewrite(&self, id: String, text: String, language: String, expert: String) { self.link.rewrite(&id, &text, &language, &expert) }
     /// The Mac's recent project folders are wanted; a `Folders` event answers.
     pub fn want_folders(&self) { self.link.want_folders() }
     /// Start a new session in one of those folders (by its path), with `text` first when

@@ -73,6 +73,10 @@ pub struct Line {
     /// When, as the record has it ("2026-12-03T10:15:00.000Z"); may be empty.
     #[serde(default)]
     pub at: String,
+    /// The lenses that rewrote the user's words before they were sent ("English · Software
+    /// engineer", `lenses::tag_of`); empty: none did (and always for Claude's).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lenses: String,
 }
 
 /// What `ps` knows of a process.
@@ -430,7 +434,7 @@ fn said(entry: &Value) -> Option<Line> {
     if entry["type"] == "attachment" && entry["attachment"]["type"] == "queued_command" && entry["isSidechain"] != true {
         let text = entry["attachment"]["prompt"].as_str()?.trim();
         if text.is_empty() || text.starts_with('<') || text.starts_with('/') { return None }
-        return Some(Line { user: true, text: crate::home::shown_words(text), at: entry["timestamp"].as_str().unwrap_or("").to_string() });
+        return Some(Line { user: true, text: crate::home::shown_words(text), at: entry["timestamp"].as_str().unwrap_or("").to_string(), lenses: crate::lenses::tag_of(text) });
     }
     let user = match entry["type"].as_str()? { "user" => true, "assistant" => false, _ => return None };
     // What came through a channel (a message from the Sessions window) is the user's too,
@@ -459,8 +463,9 @@ fn said(entry: &Value) -> Option<Line> {
     // A user entry that starts with a tag is Claude Code's own (a command, a reminder).
     if text.is_empty() || (user && (text.starts_with('<') || text.starts_with("[Request interrupted"))) { return None }
     // The user's own words, without what the Mac and the home session wrap them in.
+    let lenses = if user { crate::lenses::tag_of(text) } else { String::new() };
     let text = if user { crate::home::shown_words(text) } else { text.to_string() };
-    Some(Line { user, text, at: entry["timestamp"].as_str().unwrap_or("").to_string() })
+    Some(Line { user, text, at: entry["timestamp"].as_str().unwrap_or("").to_string(), lenses })
 }
 
 /// The last `count` things said, oldest first, from the text of a record's end.
@@ -844,7 +849,17 @@ mod tests {
     #[test]
     fn a_message_that_came_through_the_channel_is_the_users() {
         let entry = r#"{"type":"user","isMeta":true,"origin":{"kind":"channel","server":"plugin:claude-droid:notch"},"message":{"role":"user","content":"<channel source=\"plugin:claude-droid:notch\" from=\"droid-ears-sessions-window\">\nAlso check the phone layout.\n</channel>"}}"#;
-        assert_eq!(recent_in(entry, 5), vec![Line { user: true, text: "Also check the phone layout.".into(), at: String::new() }]);
+        assert_eq!(recent_in(entry, 5), vec![Line { user: true, text: "Also check the phone layout.".into(), at: String::new(), lenses: String::new() }]);
+    }
+
+    #[test]
+    fn words_the_lenses_rewrote_show_without_their_note_and_with_a_tag() {
+        let entry = r#"{"type":"user","message":{"role":"user","content":"Fix the login redirect. [Lenses: English · Software engineer (rewritten by Droid Ears before sending)] [Written on the phone \"Kitchen\", by the user, who is there now. Your answer is read aloud.]"}}"#;
+        assert_eq!(recent_in(entry, 5), vec![Line { user: true, text: "Fix the login redirect.".into(), at: String::new(), lenses: "English · Software engineer".into() }]);
+        // Passed on by the home session: the same.
+        let passed = crate::home::relay_request(&crate::lenses::marked("Run the tests.", "es", "off"), "s2", "shop", "");
+        assert_eq!(crate::home::shown_words(&passed), "→ shop: Run the tests.");
+        assert_eq!(crate::lenses::tag_of(&passed), "Spanish");
     }
 
     #[test]
@@ -1136,7 +1151,7 @@ mod tests {
         let session = |id: &str| Session { id: id.into(), pid: 7, tty: "/dev/ttys001".into(), transcript: "/work/record.jsonl".into(),
                                            status: "idle".into(), place: "iterm".into(), ..Default::default() };
         store_report(&home, "ab12", "Mac mini", vec![session("s-1"), session("s-2"), session("../x")], 100.0).unwrap();
-        let line = Line { user: false, text: "Done.".into(), at: String::new() };
+        let line = Line { user: false, text: "Done.".into(), at: String::new(), lenses: String::new() };
         store_lines(&home, "ab12", "s-1", std::slice::from_ref(&line)).unwrap();
         store_lines(&home, "ab12", "s-2", std::slice::from_ref(&line)).unwrap();
         assert!(store_lines(&home, "ab12", "../x", &[]).is_err() && store_report(&home, "../k", "x", vec![], 0.0).is_err());
@@ -1162,7 +1177,7 @@ mod tests {
 
     #[test]
     fn long_answers_are_cut_to_fit_one_message() {
-        let lines = vec![Line { user: false, text: "é".repeat(30_000), at: String::new() }, Line { user: true, text: "short".into(), at: String::new() }];
+        let lines = vec![Line { user: false, text: "é".repeat(30_000), at: String::new(), lenses: String::new() }, Line { user: true, text: "short".into(), at: String::new(), lenses: String::new() }];
         let cut = fitted(&lines, 60_000);
         assert!(serde_json::to_string(&cut).unwrap().len() <= 60_000);
         assert!(cut[0].text.starts_with('…') && cut[0].text.ends_with('é'));

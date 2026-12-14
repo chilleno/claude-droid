@@ -465,7 +465,9 @@ const NOTES: [&str; 3] = ["[Written on the phone \"", "[Said aloud to the phone 
 fn without_note(text: &str) -> String {
     let text = text.trim();
     let cut = NOTES.iter().filter_map(|note| text.rfind(note)).filter(|at| *at > 0).min();
-    match cut { Some(at) if text.ends_with(']') => text[..at].trim().to_string(), _ => text.to_string() }
+    let words = match cut { Some(at) if text.ends_with(']') => text[..at].trim().to_string(), _ => text.to_string() };
+    // And without the note of the lenses that rewrote them (`lenses::note`): shown as a tag.
+    crate::lenses::without_note(&words)
 }
 
 /// A message to a session as a conversation shows it (the Mac's Sessions window, a phone's

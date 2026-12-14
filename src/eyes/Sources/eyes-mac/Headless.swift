@@ -54,6 +54,8 @@ final class PretendViewCamera: ViewCamera {
 ///   tell SESSION TEXT               write TEXT to the session with that id
 ///   choose SESSION                  what is said aloud goes to that session
 ///   relay SESSION|-                 in the home session's conversation: write to that session through it ("-": to it)
+///   lenses LANGUAGE EXPERT [check|nocheck]   the lenses there (ids, "off"), and "Check before sending"
+///   lens send|edit|original|cancel  a button of the preview of what the lenses made
 ///   folders                         the New session button: the Mac's folders are asked for
 ///   start PATH [TEXT]               start a new session in that folder, TEXT said first
 ///   start-again                     the last start sent once more, with the same id
@@ -129,6 +131,10 @@ enum Headless {
                  + " apart:\(!model.regularRows(Date()).contains { $0.home } && !model.otherSessions.contains { $0.home })")
             // In the home session's conversation: whom what is written goes to.
             tell("relay", !model.homeOpen ? "" : "RELAY_TO \(model.offersRelay ? model.relayTarget?.id ?? "home" : "none")")
+            // The lenses in the home session's conversation, the Mac rewriting, and what it made.
+            tell("lenses", !model.lensesShown ? "" : "LENSES \(model.lenses.tag.isEmpty ? "off" : model.lenses.tag) check:\(model.lensCheck)")
+            tell("rewriting", model.rewriting ? "REWRITING" : "")
+            tell("preview", model.lensPreview.map { $0.error.isEmpty ? "LENS_PREVIEW \($0.last)" : "LENS_FAILED \($0.error)" } ?? (said["preview"] == nil ? "" : "NO_PREVIEW"))
             tell("terminal", model.homeTerminal ? "TERMINAL_OFFERED running:\(model.terminalRunning)" : "")
             tell("first", model.firstMessage.isEmpty ? "" : "FIRST_MESSAGE \(model.firstMessage)")
             tell("ask", model.current.map { ask in
@@ -249,6 +255,15 @@ enum Headless {
                     case "relay":
                         let target = words.count > 1 ? model.otherSessions.first { $0.id == words[1] } : nil
                         model.relay(to: target); print("RELAY \(target?.id ?? "-")")
+                    case "lenses":
+                        guard words.count >= 3 else { return }
+                        model.lenses = LensPair(language: words[1], expert: words[2])
+                        if words.count > 3 { model.lensCheck = words[3] != "nocheck" }
+                        model.onLensChoose(); print("LENSES_CHOSEN \(words.dropFirst().joined(separator: " "))")
+                    case "lens":
+                        guard model.lensPreview != nil else { print("NO_PREVIEW_TO_DECIDE"); return }
+                        let how: LensDecision = switch words.last { case "send": .send; case "edit": .edit; case "original": .original; default: .cancel }
+                        print("LENS_DECIDED \(words.last ?? "")"); model.onLensDecide(how)
                     case "choose": model.onChoose(words.count > 1 ? words[1] : ""); print("CHOSE \(words.count > 1 ? words[1] : "-")")
                     case "unwatch": model.onStopWatching(); print("STOPPED_WATCHING")
                     case "token":

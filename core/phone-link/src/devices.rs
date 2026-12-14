@@ -941,7 +941,7 @@ impl Part for Talk {
              home_name(with.home))
         } else { (vec![], String::new()) };
         if self.told.as_ref() != Some(&told) {
-            with.channel.send(&Message::Sessions { sessions: told.0.clone(), home: told.1.clone(), relays: true, terminal: true })?;
+            with.channel.send(&Message::Sessions { sessions: told.0.clone(), home: told.1.clone(), relays: true, terminal: true, lenses: true })?;
             self.told = Some(told);
         }
         Ok(())
@@ -958,7 +958,29 @@ impl Part for Talk {
                 self.read = None;
                 if self.open.is_some() { with.channel.send(&Message::Lines { session: session.clone(), lines: vec![] })?; }
             }
-            Message::Tell { id, session, text, relay } if relay.is_empty() && with.peer.listen && Talk::computer_of(with, session).is_some() => {
+            // Rewritten with lenses before it is sent: in a call of its own to Claude, which takes
+            // a few seconds; the connection does not wait for it. Nothing is sent anywhere: the
+            // phone shows what came of it, and sends what the user then picks with a `Tell`.
+            Message::Rewrite { id, text, language, expert } => {
+                if !with.peer.listen {
+                    with.channel.send(&Message::Rewritten { id: id.clone(), language: String::new(), last: String::new(),
+                                                            error: "Talking to Claude from this phone is switched off on the Mac (My devices › Listening).".into() })?;
+                } else {
+                    let (home, due, id, text, language, expert) = (with.home.to_path_buf(), self.due.clone(), id.clone(), text.clone(), language.clone(), expert.clone());
+                    std::thread::spawn(move || {
+                        let began = Instant::now();
+                        let outcome = relay_core::lenses::rewrite(&home, &text, &language, &expert);
+                        eprintln!("DEVICE: {} rewrote a message in {:.1} s{}", relay_core::lenses::NAME, began.elapsed().as_secs_f64(),
+                                  outcome.as_ref().err().map(|e| format!(", or could not: {e}")).unwrap_or_default());
+                        due.lock().unwrap().push(match outcome {
+                            Ok(done) => Message::Rewritten { id, language: done.language, last: done.last, error: String::new() },
+                            Err(error) => Message::Rewritten { id, language: String::new(), last: String::new(), error },
+                        });
+                    });
+                }
+            }
+            Message::Tell { id, session, text, relay, language, expert } if relay.is_empty() && with.peer.listen && Talk::computer_of(with, session).is_some() => {
+                let text = &relay_core::lenses::marked(text, language, expert);
                 // Another computer's session: handed over when that computer next reports,
                 // which may take a few seconds; the connection does not wait for it.
                 let key = Talk::computer_of(with, session).unwrap_or_default();
@@ -974,7 +996,9 @@ impl Part for Talk {
                     due.lock().unwrap().push(told);
                 });
             }
-            Message::Tell { id, session, text, relay } => {
+            Message::Tell { id, session, text, relay, language, expert } => {
+                // Rewritten with lenses on the phone: noted after the words, for the conversations.
+                let text = &relay_core::lenses::marked(text, language, expert);
                 let outcome = if !with.peer.listen { Err("Talking to Claude from this phone is switched off on the Mac (My devices › Listening).".to_string()) } else {
                     let (sessions, asks_dir) = Talk::sessions(with);
                     // The home session under its name, as the phone shows it.
@@ -1784,7 +1808,7 @@ mod tests {
         assert!(written.starts_with("run them\n\n[Written on the phone \"Kitchen phone\" (kitchen), by the user"));
         assert!(!written.contains("phonectl"), "Claude needs no command to answer there");
         // A long conversation still fits one message to the phone.
-        let long: Vec<relay_core::sessions::Line> = (0..30).map(|i| relay_core::sessions::Line { user: i % 2 == 0, text: "word ".repeat(4000), at: String::new() }).collect();
+        let long: Vec<relay_core::sessions::Line> = (0..30).map(|i| relay_core::sessions::Line { user: i % 2 == 0, text: "word ".repeat(4000), at: String::new(), lenses: String::new() }).collect();
         let sent = Message::Lines { session: "s".into(), lines: lines_for_phone(&long) };
         assert!(sent.to_bytes().len() < pair_net::frame::MAX_FRAME - 1024);
         assert_eq!(lines_for_phone(&long).len(), 30);
@@ -1793,7 +1817,7 @@ mod tests {
     #[test]
     fn the_answer_to_what_a_phone_asked_is_found_and_its_beginning_said() {
         use relay_core::sessions::Line;
-        let line = |user: bool, text: &str| Line { user, text: text.into(), at: String::new() };
+        let line = |user: bool, text: &str| Line { user, text: text.into(), at: String::new(), lenses: String::new() };
         let asked = written_message("run the tests", "Kitchen phone", "kitchen");
         // Nothing said after it yet; then Claude speaks twice, and the last counts.
         let mut lines = vec![line(true, "something earlier"), line(false, "Earlier answer."), line(true, &asked)];

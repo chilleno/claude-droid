@@ -212,6 +212,8 @@ pub struct SessionLine {
     pub text: String,
     /// "2026-12-03T10:15:00.000Z", or empty.
     pub at: String,
+    /// The lenses that rewrote the user's words ("English · Software engineer"); empty: none.
+    pub lenses: String,
 }
 
 pub fn session_item(session: relay_core::sessions::Session, key: &str, asks: &[relay_core::asks::Ask]) -> SessionItem {
@@ -402,7 +404,95 @@ pub fn session_lines(session: SessionItem, count: u32) -> Vec<SessionLine> {
     let lines = if session.computer_key.is_empty() { relay_core::sessions::recent(&session.transcript, count as usize) }
                 else { relay_core::sessions::remote_lines(&remote_home(), &session.computer_key, &session.id) };
     let skip = lines.len().saturating_sub(count as usize);
-    lines.into_iter().skip(skip).map(|l| SessionLine { from_user: l.user, text: l.text, at: l.at }).collect()
+    lines.into_iter().skip(skip).map(|l| SessionLine { from_user: l.user, text: l.text, at: l.at, lenses: l.lenses }).collect()
+}
+
+// ---- lenses: what is written for the home session, rewritten before it is sent ----
+
+/// One lens, as the apps list it.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct LensItem {
+    /// Kept and sent between the phone and the Mac.
+    pub id: String,
+    pub label: String,
+}
+
+/// Every lens, as the apps offer them: the feature's name, "off", and each row's choices.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct LensCatalog {
+    /// What the feature is called ("Lenses").
+    pub name: String,
+    /// The id of "Off" in either row.
+    pub off: String,
+    pub languages: Vec<LensItem>,
+    pub experts: Vec<LensItem>,
+}
+
+#[uniffi::export]
+pub fn lens_catalog() -> LensCatalog {
+    let items = |all: &[relay_core::lenses::Lens]| all.iter().map(|l| LensItem { id: l.id.into(), label: l.label.into() }).collect();
+    LensCatalog { name: relay_core::lenses::NAME.into(), off: relay_core::lenses::OFF.into(),
+                  languages: items(&relay_core::lenses::LANGUAGES), experts: items(&relay_core::lenses::EXPERTS) }
+}
+
+/// The lenses that are on, as a tag ("English · Software engineer"); empty when none is.
+#[uniffi::export]
+pub fn lens_tag(language: String, expert: String) -> String { relay_core::lenses::tag(&language, &expert) }
+
+/// `text` with the note of the lenses that rewrote it after it, as it goes to a session.
+#[uniffi::export]
+pub fn lens_marked(text: String, language: String, expert: String) -> String { relay_core::lenses::marked(&text, &language, &expert) }
+
+/// What came of rewriting with lenses: the text after the language lens (empty without one)
+/// and the text to send; or why nothing came of it (`error`), and how long it took.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct LensRewritten {
+    pub language: String,
+    pub last: String,
+    pub error: String,
+    pub seconds: f64,
+}
+
+/// Rewrite `text` with these lenses, on this Mac (a short call to Claude of its own). Not for
+/// the main thread: it takes a few seconds, a minute at most.
+#[uniffi::export]
+pub fn lens_rewrite(text: String, language: String, expert: String) -> LensRewritten {
+    let began = std::time::Instant::now();
+    let outcome = relay_core::lenses::rewrite(&remote_home(), &text, &language, &expert);
+    let seconds = began.elapsed().as_secs_f64();
+    eprintln!("LENSES: rewrote a message in {seconds:.1} s{}", outcome.as_ref().err().map(|e| format!(", or could not: {e}")).unwrap_or_default());
+    match outcome {
+        Ok(done) => LensRewritten { language: done.language, last: done.last, error: String::new(), seconds },
+        Err(error) => LensRewritten { language: String::new(), last: String::new(), error, seconds },
+    }
+}
+
+/// The lenses chosen on this Mac, and whether their result is shown before it is sent.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct LensChoice {
+    pub language: String,
+    pub expert: String,
+    pub check: bool,
+}
+
+#[uniffi::export]
+pub fn lens_choice() -> LensChoice {
+    let settings = relay_core::settings::Settings::new(remote_home().join("config"));
+    let known = |id: String, ok: fn(&str) -> bool| if ok(&id) { id } else { relay_core::lenses::OFF.to_string() };
+    LensChoice {
+        language: known(settings.get_or(relay_core::lenses::LANGUAGE_KEY, relay_core::lenses::OFF), |id| relay_core::lenses::language(id).is_some()),
+        expert: known(settings.get_or(relay_core::lenses::EXPERT_KEY, relay_core::lenses::OFF), |id| relay_core::lenses::expert(id).is_some()),
+        check: settings.get_or(relay_core::lenses::CHECK_KEY, "on") != "off",
+    }
+}
+
+/// Keep the lenses chosen on this Mac until they are changed. False: they could not be kept.
+#[uniffi::export]
+pub fn lens_choose(choice: LensChoice) -> bool {
+    let settings = relay_core::settings::Settings::new(remote_home().join("config"));
+    settings.set(relay_core::lenses::LANGUAGE_KEY, &choice.language).is_ok()
+        && settings.set(relay_core::lenses::EXPERT_KEY, &choice.expert).is_ok()
+        && settings.set(relay_core::lenses::CHECK_KEY, if choice.check { "on" } else { "off" }).is_ok()
 }
 
 /// Send a message to a session of this Mac: through its channel, else typed into its iTerm2 tab with Enter. Answers "" when it was typed,

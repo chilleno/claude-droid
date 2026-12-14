@@ -36,6 +36,9 @@ public final class Eyes: NSObject {
     var telling = ""
     /// The session what is being sent is passed on to by the home session ("": none).
     var tellingVia = ""
+    /// What the Mac is rewriting with lenses, while it is: its id, the session, the words as
+    /// written and the lenses.
+    var rewritingFor: (id: String, session: String, text: String, lenses: LensPair)?
     /// The id of the new session being started, while the Mac has not answered. Kept over a
     /// lost connection: the Mac sends the outcome on the next one, and the Start itself is
     /// never sent again (a second one could open a second tab).
@@ -67,6 +70,9 @@ public final class Eyes: NSObject {
         model.messagesOn = store.object(forKey: "messages") as? Bool ?? true
         // Idle until someone here says "listen here": a phone in every room does not ring.
         model.attending = store.object(forKey: "attending") as? Bool ?? false
+        // The lenses chosen here, until they are changed.
+        model.lenses = LensPair(language: store.string(forKey: "lensLanguage") ?? "off", expert: store.string(forKey: "lensExpert") ?? "off")
+        model.lensCheck = store.object(forKey: "lensCheck") as? Bool ?? true
         let (battery, charging) = platform.battery()
         let first = DeviceStatus(model: platform.model, battery: battery, charging: charging, front: platform.front(),
                                  camera: model.cameraOn, microphone: model.microphoneOn && model.attending, messages: model.messagesOn && model.attending, following: false)
@@ -418,10 +424,11 @@ public final class Eyes: NSObject {
             // The screen says so for as long as it lasts.
             model.watched = on && model.cameraOn
             applyWatching()
-        case .sessions(let sessions, let home, let relays, let terminal):
+        case .sessions(let sessions, let home, let relays, let terminal, let lenses):
             model.sessions = takesMessages ? sessions : []
             model.homeName = takesMessages ? home : ""
             model.relays = relays
+            if model.lensesOffered != lenses { model.lensesOffered = lenses }
             if model.homeTerminal != terminal { model.homeTerminal = terminal }
             model.keepRelay()
             if let picked = model.picked, !sessions.contains(where: { $0.id == picked }) { model.picked = nil }
@@ -441,6 +448,8 @@ public final class Eyes: NSObject {
             }
             guard !text.isEmpty else { model.talkNote = problem.isEmpty ? "Nothing was understood. Try again." : problem; return }
             land(text)
+        case .rewritten(let id, let language, let last, let error):
+            rewritten(id: id, language: language, last: last, error: error)
         case .lines(let session, let lines):
             if session == model.picked { model.lines = lines }
         case .told(let id, let session, let problem, let waits):

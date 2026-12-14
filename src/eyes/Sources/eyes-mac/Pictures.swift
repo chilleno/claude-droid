@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast", "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -51,28 +51,47 @@ enum Pictures {
                              DeviceFolder(path: "/Users/me/Documents/GitHub/claude-droid", name: "claude-droid"), DeviceFolder(path: "/Users/me/notes", name: "notes")]
             model.newFolder = "/Users/me/work/shop-api"
             model.firstMessage = "Look at why the orders endpoint is slow."
-        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home", "session-home-relay", "session-toast", "session-home-terminal":
+        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home", "session-home-relay", "session-toast", "session-home-terminal",
+             "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed":
             model.names = ["claudito"]
             model.sessions = [
                 DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "idle", whyNot: "", chosen: true, waiting: false, since: 0, agents: 0, home: false, asks: []),
                 DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main", status: "busy", whyNot: "", chosen: false, waiting: name == "session-busy", since: 0, agents: name == "sessions" ? 1 : 0, home: false, asks: []),
                 DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0, home: false, asks: [])]
             // The Mac keeps a home session: its card first, apart from the others, working.
-            if name == "sessions-home" || name == "session-home-relay" || name == "session-home-terminal" {
+            if name == "sessions-home" || name == "session-home-relay" || name == "session-home-terminal" || name.hasPrefix("session-home-lens") {
                 model.names = ["Jarvis", "claudito"]; model.homeName = "Jarvis"; model.sessions[0].chosen = false
                 model.sessions.insert(DeviceSession(id: "h", title: "Jarvis", line: "home · Opus 5.5", status: "busy", whyNot: "", chosen: false, waiting: false, since: 0, agents: 2, home: true, asks: []), at: 0)
             }
-            let said = [DeviceLine(user: true, text: "Why does the login send people back to the start page?"),
-                        DeviceLine(user: false, text: "`onLogin` moves on before the session is saved, so the next page finds nobody logged in and sends them back.\n\nI can make it **wait for the session** first. One place to change."),
-                        DeviceLine(user: true, text: "Do it.")]
+            let said = [DeviceLine(user: true, text: "Why does the login send people back to the start page?", lenses: ""),
+                        DeviceLine(user: false, text: "`onLogin` moves on before the session is saved, so the next page finds nobody logged in and sends them back.\n\nI can make it **wait for the session** first. One place to change.", lenses: ""),
+                        DeviceLine(user: true, text: "Do it.", lenses: "")]
             // The home session's conversation, with another session picked at its top: what
             // is written goes to the home session, which passes it on.
             if name == "session-home-relay" {
                 model.relays = true; model.sessionsOpen = true; model.picked = "h"
-                model.lines = [DeviceLine(user: true, text: "What is running now?"),
-                               DeviceLine(user: false, text: "Three sessions: **Fix the login redirect** is done, the release notes are being written, shop-api is idle.")]
+                model.lines = [DeviceLine(user: true, text: "What is running now?", lenses: ""),
+                               DeviceLine(user: false, text: "Three sessions: **Fix the login redirect** is done, the release notes are being written, shop-api is idle.", lenses: "")]
                 model.relay(to: model.sessions[1])
                 model.writing = "Run the tests again and tell me what fails."
+            }
+            // Lenses in the home session's conversation: English and Software engineer chosen;
+            // a message they rewrote shows their tag, and a tap on it what was written. Then
+            // what they made of the next one, before it is sent; and when they could not run.
+            if name.hasPrefix("session-home-lens") {
+                model.relays = true; model.lensesOffered = true; model.sessionsOpen = true; model.picked = "h"
+                model.lenses = LensPair(language: "en", expert: "software")
+                model.lines = [DeviceLine(user: true, text: "Fix the post-login redirect bug: after signing in, users land on the start page instead of the page they came from.", lenses: "English · Software engineer"),
+                               DeviceLine(user: false, text: "Handed to **Fix the login redirect** as a request; it reports back here.", lenses: "")]
+                model.originals[EyesModel.originalKey(model.lines[0].text)] = "arregla el login que manda a la gente al inicio"
+                let written = "quiero que arregles el bug del login que no redirect bien despues de iniciar sesion"
+                if name == "session-home-lenses" { model.writing = written; model.writingSpoken = true; model.originalShown = 0 }
+                if name == "session-home-lens-preview" {
+                    model.lensPreview = LensPreview(session: "h", original: written, language: "I want you to fix the login bug where it doesn't redirect properly after signing in.",
+                                                    last: "Fix the post-login redirect bug.\n\n- After a successful sign-in, the user is not sent back to the page they came from.\n- Find where the redirect target is set and read after authentication, and fix it.\n- Done when signing in returns the user to the original page, with a test covering it.",
+                                                    lenses: model.lenses)
+                }
+                if name == "session-home-lens-failed" { model.lensPreview = LensPreview(session: "h", original: written, lenses: model.lenses, error: "it took longer than 60 s") }
             }
             // The home session's terminal, on a Mac that runs it in one: Claude Code as it shows
             // itself there (made up), the keys its menus need, and the writing box.
@@ -96,7 +115,7 @@ enum Pictures {
             // sends waits on the Mac until Claude is idle.
             if name == "session-busy" {
                 model.picked = "b"
-                model.lines = [DeviceLine(user: true, text: "Write the release notes for 0.17."), DeviceLine(user: false, text: "Reading the commits since 0.16.0.")]
+                model.lines = [DeviceLine(user: true, text: "Write the release notes for 0.17.", lenses: ""), DeviceLine(user: false, text: "Reading the commits since 0.16.0.", lenses: "")]
                 model.toldNote = "Claude is working in Write the release notes: it goes once Claude is idle"
             }
         case "question-speaking":

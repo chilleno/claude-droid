@@ -430,11 +430,11 @@ func pretendHomeScreen(cols: Int) -> [UInt8] {
         stamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         func at(_ minute: Int) -> String { stamp.string(from: Date(timeIntervalSince1970: exampleDate(29, 11, minute))) }
         let said = [
-            SessionLine(fromUser: true, text: "The login button does nothing on the checkout page. Can you look?", at: at(2)),
-            SessionLine(fromUser: false, text: "I'll look at the button's handler first.", at: at(2)),
-            SessionLine(fromUser: false, text: "**Found it.** The handler was attached *before* the form was drawn, so `onLogin` never ran.\n\n## What I changed\n" + (1...14).map { "- **step \($0)** of the fix, in one line" }.joined(separator: "\n"), at: at(6)),
-            SessionLine(fromUser: true, text: "Good. Run the tests too.", at: at(7)),
-            SessionLine(fromUser: false, text: "All 48 tests pass. The button now opens the login sheet.", at: at(9)),
+            SessionLine(fromUser: true, text: "The login button does nothing on the checkout page. Can you look?", at: at(2), lenses: ""),
+            SessionLine(fromUser: false, text: "I'll look at the button's handler first.", at: at(2), lenses: ""),
+            SessionLine(fromUser: false, text: "**Found it.** The handler was attached *before* the form was drawn, so `onLogin` never ran.\n\n## What I changed\n" + (1...14).map { "- **step \($0)** of the fix, in one line" }.joined(separator: "\n"), at: at(6), lenses: ""),
+            SessionLine(fromUser: true, text: "Good. Run the tests too.", at: at(7), lenses: ""),
+            SessionLine(fromUser: false, text: "All 48 tests pass. The button now opens the login sheet.", at: at(9), lenses: ""),
         ]
         model.take(lines: said, of: "/a")
         model.prompts = examplePrompts
@@ -538,6 +538,23 @@ func pretendHomeScreen(cols: Int) -> [UInt8] {
         // The home session's conversation with another session picked at its top: what is
         // written goes to the home session, which passes it on.
         ("sessions-home-relay", { sessions(home: true) { $0.pick("/h"); $0.lines = []; $0.relay(to: "/a"); $0.draft = "Run the tests again and tell me what fails." } }),
+        // Lenses in the home session's conversation: one language and one expert chosen, the
+        // tag beside Send; then what they made, shown before it is sent; and when they failed.
+        ("sessions-home-lenses", { sessions(home: true, terminal: true) {
+            $0.pick("/h"); $0.lenses = LensPair(language: "en", expert: "software")
+            $0.draft = "quiero que arregles el bug del login que no redirect bien despues de iniciar sesion"
+        } }),
+        ("sessions-lens-preview", {
+            let model = SessionsModel()
+            model.lensPreview = examplePreview
+            return draw(LensPreviewView(model: model, preview: examplePreview), width: 540, height: 380, dark: false)
+        }),
+        ("sessions-lens-failed", {
+            let model = SessionsModel()
+            var failed = examplePreview
+            failed.last = ""; failed.language = ""; failed.error = "it took longer than 60 s"
+            return draw(LensPreviewView(model: model, preview: failed), width: 540, height: 240, dark: false)
+        }),
         ("droid-view", { droidView(following: true) }),
         ("droid-view-idle", { droidView(following: false) }),
         ("devices", { devices(nil) }),
@@ -660,3 +677,10 @@ func pretendHomeScreen(cols: Int) -> [UInt8] {
     }
     return bad == 0 ? 0 : 1
 }
+
+/// What the lenses made of a message, for the pictures: made-up words.
+private let examplePreview = LensPreview(
+    session: "/h", original: "quiero que arregles el bug del login que no redirect bien despues de iniciar sesion",
+    language: "I want you to fix the login bug where it doesn't redirect properly after signing in.",
+    last: "Fix the post-login redirect bug.\n\n- After a successful sign-in, the user is not redirected to the page they came from.\n- Find where the redirect target is set and read after authentication, and fix it.\n- Done when signing in returns the user to the original page, with a test covering it.",
+    lenses: LensPair(language: "en", expert: "software"), seconds: 4.2)

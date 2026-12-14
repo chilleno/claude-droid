@@ -21,6 +21,8 @@ struct SaidLine: Identifiable, Equatable {
     let text: String
     /// The time of day; empty when the record has none.
     let when: String
+    /// The lenses that rewrote the user's words before they were sent; empty: none.
+    var lenses = ""
     /// Longer than the window shows at first.
     var long: Bool { text.count > 900 || text.split(separator: "\n", omittingEmptySubsequences: false).count > 12 }
 }
@@ -78,6 +80,30 @@ struct PromptDraft: Identifiable, Equatable {
     var problem = ""
 }
 
+/// Two lenses, one of each row (their ids): what rewrote, or rewrites, a message.
+struct LensPair: Equatable {
+    var language: String
+    var expert: String
+    var tag: String { lensTag(language: language, expert: expert) }
+}
+
+/// What the lenses made of a message, shown before it is sent: the words as written, after
+/// the language lens, and the text to send; or why nothing came of it.
+struct LensPreview: Identifiable, Equatable {
+    let id = UUID()
+    /// The session it is for, by its key.
+    var session: String
+    var original: String
+    var language = ""
+    var last = ""
+    var lenses: LensPair
+    var error = ""
+    var seconds = 0.0
+}
+
+/// What is done with a preview.
+enum LensDecision { case send, edit, original, cancel }
+
 /// What the Sessions window shows. The sessions and their records are read by the core.
 @Observable final class SessionsModel {
     /// How many things said are shown of a session.
@@ -92,7 +118,7 @@ struct PromptDraft: Identifiable, Equatable {
     var lines: [SaidLine] = []
     /// The lines shown in full.
     var expanded: Set<Int> = []
-    var draft = ""
+    var draft = "" { didSet { if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draftLenses = nil } } }
     var sending = false
     /// The last thing that happened: "Sent", or why it could not be.
     var status = ""
@@ -110,7 +136,25 @@ struct PromptDraft: Identifiable, Equatable {
     /// The name of the one the user is asked about deleting.
     var removing: String?
 
+    // Lenses, in the home session's conversation only: one choice in each row (their ids),
+    // kept in the settings until changed; whether what they make is shown before it is sent.
+    @ObservationIgnored let lensKinds = lensCatalog()
+    var lenses = LensPair(language: "off", expert: "off")
+    var lensCheck = true
+    /// A lens is on: Send has them rewrite the message first.
+    var lensesOn: Bool { !lenses.tag.isEmpty }
+    /// Rewriting now; and what came of it, shown before it is sent.
+    var rewriting = false
+    var lensPreview: LensPreview?
+    /// What is in the box was rewritten already (Edit on a preview): Send sends it as it is,
+    /// noted with these lenses. Nil again once the box is emptied or another session picked.
+    var draftLenses: LensPair?
+
     @ObservationIgnored var onSend: (SessionItem, String) -> Void = { _, _ in }
+    /// A preview's text goes (true: the rewritten one; false: the words as written).
+    @ObservationIgnored var onDeliver: (LensPreview, Bool) -> Void = { _, _ in }
+    /// The lenses or "Check before sending" were changed: they are kept.
+    @ObservationIgnored var onLensChoose: () -> Void = {}
     /// Save a prompt (the name it had, its name, its text): "" or what stood in the way.
     @ObservationIgnored var onSavePrompt: (String, String, String) -> String = { _, _, _ in "" }
     @ObservationIgnored var onRemovePrompt: (String) -> Void = { _ in }
@@ -201,7 +245,7 @@ struct PromptDraft: Identifiable, Equatable {
         guard key == selected else { return }
         let shown = said.enumerated().map { index, line in
             SaidLine(id: index, fromUser: line.fromUser, text: line.text,
-                     when: stamp.date(from: line.at).map(clock.string(from:)) ?? "")
+                     when: stamp.date(from: line.at).map(clock.string(from:)) ?? "", lenses: line.lenses)
         }
         if shown != lines {
             // Other words: what was opened in full belongs to the old ones.
@@ -225,6 +269,20 @@ struct PromptDraft: Identifiable, Equatable {
         editing = draft.problem.isEmpty ? nil : draft
     }
 
+    /// What is done with the preview of what the lenses made.
+    func decide(_ how: LensDecision) {
+        guard let preview = lensPreview else { return }
+        lensPreview = nil
+        switch how {
+        case .cancel: status = ""
+        case .edit:
+            // The rewritten text in the box, to change; Send then sends it without rewriting it again.
+            draft = preview.last; draftLenses = preview.lenses; status = ""
+        case .send: onDeliver(preview, true)
+        case .original: onDeliver(preview, false)
+        }
+    }
+
     func pick(_ key: String?) {
         // A click on a line that is no session (a computer's name) picks nothing new.
         guard let key, key != selected, all.contains(where: { $0.key == key }) || (key == Self.homeTerminalKey && homeOn) else { return }
@@ -233,6 +291,7 @@ struct PromptDraft: Identifiable, Equatable {
         expanded = []
         status = ""
         relayTo = nil
+        draftLenses = nil
         onPick()
     }
 }
@@ -249,6 +308,7 @@ struct SessionsView: View {
         }
         .frame(minWidth: 720, minHeight: 420)
         .sheet(item: $model.editing) { _ in PromptEditor(model: model) }
+        .sheet(item: $model.lensPreview) { preview in LensPreviewView(model: model, preview: preview) }
         .confirmationDialog("Delete the prompt “\(model.removing ?? "")”?",
                             isPresented: Binding(get: { model.removing != nil }, set: { if !$0 { model.removing = nil } })) {
             Button("Delete", role: .destructive) {
@@ -458,6 +518,10 @@ struct SessionsView: View {
             HStack(spacing: 6) {
                 Text(line.fromUser ? "You" : "Claude").font(Theme.hint)
                 Text(line.when).font(Theme.tiny).foregroundStyle(.secondary)
+                if !line.lenses.isEmpty {
+                    Label(line.lenses, systemImage: "camera.filters").font(Theme.tiny).foregroundStyle(Theme.accent)
+                        .help("Rewritten by \(model.lensKinds.name) before it was sent")
+                }
                 Spacer()
                 if line.long {
                     Button(open ? "Show less" : "Show all") {
@@ -483,6 +547,7 @@ struct SessionsView: View {
         let via = session.home ? model.relayTarget : nil
         VStack(alignment: .leading, spacing: 8) {
             prompts(session)
+            if session.home, session.reachable { lensRow }
             if let via {
                 Label("To: \(via.title) via \(session.title)", systemImage: "arrow.turn.up.right")
                     .font(Theme.hint).foregroundStyle(Theme.accent).lineLimit(1)
@@ -508,14 +573,22 @@ struct SessionsView: View {
                         Image(systemName: model.speaking ? "stop.circle.fill" : "mic")
                     }
                     .help(model.speaking ? "Stop: the words go into the message" : "Dictate the message")
+                    // The lenses that rewrite it before it goes (or rewrote it: Edit on a preview).
+                    if session.home, let tag = (model.draftLenses ?? (model.lensesOn ? model.lenses : nil))?.tag {
+                        Text(tag).font(Theme.tiny).lineLimit(1).padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Theme.accent.opacity(0.16), in: Capsule()).foregroundStyle(Theme.accent)
+                            .help(model.draftLenses != nil ? "Rewritten by \(model.lensKinds.name): sent as it is" : "\(model.lensKinds.name) rewrite the message when you send it")
+                    }
                     // Not for the home session's terminal: Return there is Claude's.
-                    Button("Send") { send(session) }
+                    Button(model.rewriting ? "Rewriting…" : "Send") { send(session) }
                         .keyboardShortcut(session.via == "droid" ? nil : .defaultAction)
-                        .disabled(!session.canSend || model.sending || model.speaking
+                        .disabled(!session.canSend || model.sending || model.speaking || model.rewriting
                                   || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 Text(!model.status.isEmpty ? model.status
                      : !session.canSend ? session.note
+                     : session.home && model.draftLenses == nil && model.lensesOn
+                        ? "Send has \(model.lensKinds.name) (\(model.lenses.tag)) rewrite the message first\(model.lensCheck ? ", and shows it to you before it goes" : ", then sends it")."
                      : via != nil ? "Send hands the message to \(session.title), which passes it on to \(via?.title ?? "") as a request: it works on it in a subagent and reports back to \(session.title)."
                      : session.via == "remote" ? "Send hands the message to \(session.computer), which gives it to this session through the plugin's channel. Nothing is typed."
                      : session.via == "channel" ? "Send hands the message to this session through the plugin's channel. Nothing is typed."
@@ -528,6 +601,33 @@ struct SessionsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    // MARK: lenses
+
+    /// Above the home session's writing box: one language and one expert lens (each may be
+    /// off), and whether what they make is shown before it is sent.
+    private var lensRow: some View {
+        HStack(spacing: 8) {
+            Label(model.lensKinds.name, systemImage: "camera.filters").font(Theme.hint).foregroundStyle(.secondary)
+            Picker("Language", selection: Binding(get: { model.lenses.language }, set: { model.lenses.language = $0; model.onLensChoose() })) {
+                Text("Language: Off").tag(model.lensKinds.off)
+                Divider()
+                ForEach(model.lensKinds.languages, id: \.id) { lens in Text("Language: \(lens.label)").tag(lens.id) }
+            }
+            .labelsHidden().fixedSize()
+            Picker("Expert", selection: Binding(get: { model.lenses.expert }, set: { model.lenses.expert = $0; model.onLensChoose() })) {
+                Text("Expert: Off").tag(model.lensKinds.off)
+                Divider()
+                ForEach(model.lensKinds.experts, id: \.id) { lens in Text("Expert: \(lens.label)").tag(lens.id) }
+            }
+            .labelsHidden().fixedSize()
+            Toggle("Check before sending", isOn: Binding(get: { model.lensCheck }, set: { model.lensCheck = $0; model.onLensChoose() }))
+                .toggleStyle(.checkbox).font(Theme.tiny).disabled(!model.lensesOn)
+            Spacer(minLength: 0)
+        }
+        .controlSize(.small)
+        .disabled(model.rewriting)
     }
 
     // MARK: the saved prompts
@@ -584,9 +684,61 @@ struct SessionsView: View {
     }
 
     private func send(_ session: SessionItem) {
-        guard session.canSend, !model.sending, !model.speaking else { return }
+        guard session.canSend, !model.sending, !model.speaking, !model.rewriting else { return }
         let text = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { model.onSend(session, text) }
+    }
+}
+
+/// What the lenses made of a message, before it is sent: the words as written (folded), the
+/// text to send; Send, Edit (the text into the box), Send original. Or why nothing came of
+/// it, and the words as written, to send as they are.
+struct LensPreviewView: View {
+    @Bindable var model: SessionsModel
+    let preview: LensPreview
+    @State private var original = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("\(model.lensKinds.name): \(preview.lenses.tag)", systemImage: "camera.filters").font(Theme.rowTitle)
+            if !preview.error.isEmpty {
+                Text("\(model.lensKinds.name) couldn’t run: \(preview.error).").font(Theme.note).foregroundStyle(Theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Nothing was sent. Your message, as you wrote it:").font(Theme.tiny).foregroundStyle(.secondary)
+                box(preview.original, height: 140)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { model.decide(.cancel) }.keyboardShortcut(.cancelAction)
+                    Button("Send original") { model.decide(.original) }.keyboardShortcut(.defaultAction)
+                }
+            } else {
+                DisclosureGroup(isExpanded: $original) {
+                    box(preview.original, height: 110)
+                } label: {
+                    Text("Original").font(Theme.hint).foregroundStyle(.secondary)
+                }
+                Text(preview.seconds > 0 ? String(format: "To send (rewritten in %.1f s)", preview.seconds) : "To send").font(Theme.hint).foregroundStyle(.secondary)
+                box(preview.last, height: 260)
+                HStack {
+                    Button("Cancel") { model.decide(.cancel) }.keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Button("Send original") { model.decide(.original) }
+                    Button("Edit") { model.decide(.edit) }.help("Puts the rewritten text into the box, to change it before you send it")
+                    Button("Send") { model.decide(.send) }.keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 540)
+    }
+
+    private func box(_ text: String, height: CGFloat) -> some View {
+        ScrollView {
+            Text(saidFormat(text)).font(Theme.words).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+        }
+        .frame(maxHeight: height).fixedSize(horizontal: false, vertical: true)
+        .background(Theme.saidByClaude, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -654,6 +806,15 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
         model.terminal.onRunning = { [weak model] running in model?.terminalRunning = running }
         model.onSpeak = { [unowned self] in speak() }
         model.onSend = { [unowned self] session, text in send(session, text) }
+        model.onDeliver = { [unowned self] preview, rewritten in
+            guard let session = model.all.first(where: { $0.key == preview.session }) else { model.status = "Not sent: that session is no longer running."; return }
+            deliver(session, rewritten ? preview.last : preview.original, lenses: rewritten ? preview.lenses : nil)
+        }
+        model.onLensChoose = { [unowned self] in
+            if !lensChoose(choice: LensChoice(language: model.lenses.language, expert: model.lenses.expert, check: model.lensCheck)) {
+                model.status = "The lenses could not be kept in the settings."
+            }
+        }
         model.onSavePrompt = { [unowned self] was, name, text in
             let problem = promptSave(was: was, name: name, text: text)
             if problem.isEmpty { print("SESSIONS: a prompt was saved"); model.prompts = promptsList() }
@@ -679,6 +840,8 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         model.prompts = promptsList()
+        let lenses = lensChoice()
+        model.lenses = LensPair(language: lenses.language, expert: lenses.expert); model.lensCheck = lenses.check
         look()
         if timer == nil {
             let every = Timer(timeInterval: 3, repeats: true) { [weak self] _ in self?.look() }
@@ -720,6 +883,36 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
     }
 
     private func send(_ session: SessionItem, _ text: String) {
+        // In the home session's conversation with a lens on: rewritten first (unless it was
+        // already, Edit on a preview), then shown, or sent, as "Check before sending" says.
+        if session.home, model.lensesOn, model.draftLenses == nil { rewrite(session, text); return }
+        deliver(session, text, lenses: session.home ? model.draftLenses : nil)
+    }
+
+    /// Rewrite with the lenses chosen, off the main thread and away from the looks (it takes
+    /// a few seconds). Nothing is lost when it fails: the preview says why and offers the
+    /// words as they were written.
+    private func rewrite(_ session: SessionItem, _ text: String) {
+        let lenses = model.lenses
+        model.rewriting = true
+        model.status = "\(model.lensKinds.name) (\(lenses.tag)) are rewriting the message…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let made = lensRewrite(text: text, language: lenses.language, expert: lenses.expert)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.model.rewriting = false
+                self.model.status = ""
+                let preview = LensPreview(session: session.key, original: text, language: made.language, last: made.last,
+                                          lenses: lenses, error: made.error, seconds: made.seconds)
+                print("SESSIONS: \(self.model.lensKinds.name) rewrote a message in \(String(format: "%.1f", made.seconds)) s\(made.error.isEmpty ? "" : ", or could not: \(made.error)")")
+                if made.error.isEmpty, !self.model.lensCheck { self.deliver(session, made.last, lenses: lenses) } else { self.model.lensPreview = preview }
+            }
+        }
+    }
+
+    /// Send it as it is; `lenses`: the ones that rewrote it, noted after it.
+    private func deliver(_ session: SessionItem, _ written: String, lenses: LensPair?) {
+        let text = lenses.map { lensMarked(text: written, language: $0.language, expert: $0.expert) } ?? written
         model.sending = true
         model.status = session.via == "remote" ? "Sending… waiting for \(session.computer) to take it." : "Sending…"
         // In the home session's conversation, for another session picked there: the home

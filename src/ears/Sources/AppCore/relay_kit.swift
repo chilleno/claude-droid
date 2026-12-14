@@ -1222,6 +1222,273 @@ public func FfiConverterTypeAttentionSession_lift(_ buf: RustBuffer) throws -> A
 
 
 /**
+ * Every lens, as the apps offer them: the feature's name, "off", and each row's choices.
+ */
+public struct LensCatalog: Equatable, Hashable {
+    /**
+     * What the feature is called ("Lenses").
+     */
+    public var name: String
+    /**
+     * The id of "Off" in either row.
+     */
+    public var off: String
+    public var languages: [LensItem]
+    public var experts: [LensItem]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * What the feature is called ("Lenses").
+         */name: String, 
+        /**
+         * The id of "Off" in either row.
+         */off: String, languages: [LensItem], experts: [LensItem]) {
+        self.name = name
+        self.off = off
+        self.languages = languages
+        self.experts = experts
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LensCatalog: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLensCatalog: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LensCatalog {
+        return
+            try LensCatalog(
+                name: FfiConverterString.read(from: &buf), 
+                off: FfiConverterString.read(from: &buf), 
+                languages: FfiConverterSequenceTypeLensItem.read(from: &buf), 
+                experts: FfiConverterSequenceTypeLensItem.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LensCatalog, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.off, into: &buf)
+        FfiConverterSequenceTypeLensItem.write(value.languages, into: &buf)
+        FfiConverterSequenceTypeLensItem.write(value.experts, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLensCatalog_lift(_ buf: RustBuffer) throws -> LensCatalog {
+    return try FfiConverterTypeLensCatalog.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLensCatalog_lower(_ value: LensCatalog) -> RustBuffer {
+    return FfiConverterTypeLensCatalog.lower(value)
+}
+
+
+/**
+ * The lenses chosen on this Mac, and whether their result is shown before it is sent.
+ */
+public struct LensChoice: Equatable, Hashable {
+    public var language: String
+    public var expert: String
+    public var check: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(language: String, expert: String, check: Bool) {
+        self.language = language
+        self.expert = expert
+        self.check = check
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LensChoice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLensChoice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LensChoice {
+        return
+            try LensChoice(
+                language: FfiConverterString.read(from: &buf), 
+                expert: FfiConverterString.read(from: &buf), 
+                check: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LensChoice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.language, into: &buf)
+        FfiConverterString.write(value.expert, into: &buf)
+        FfiConverterBool.write(value.check, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLensChoice_lift(_ buf: RustBuffer) throws -> LensChoice {
+    return try FfiConverterTypeLensChoice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLensChoice_lower(_ value: LensChoice) -> RustBuffer {
+    return FfiConverterTypeLensChoice.lower(value)
+}
+
+
+/**
+ * One lens, as the apps list it.
+ */
+public struct LensItem: Equatable, Hashable {
+    /**
+     * Kept and sent between the phone and the Mac.
+     */
+    public var id: String
+    public var label: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Kept and sent between the phone and the Mac.
+         */id: String, label: String) {
+        self.id = id
+        self.label = label
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LensItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLensItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LensItem {
+        return
+            try LensItem(
+                id: FfiConverterString.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LensItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLensItem_lift(_ buf: RustBuffer) throws -> LensItem {
+    return try FfiConverterTypeLensItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLensItem_lower(_ value: LensItem) -> RustBuffer {
+    return FfiConverterTypeLensItem.lower(value)
+}
+
+
+/**
+ * What came of rewriting with lenses: the text after the language lens (empty without one)
+ * and the text to send; or why nothing came of it (`error`), and how long it took.
+ */
+public struct LensRewritten: Equatable, Hashable {
+    public var language: String
+    public var last: String
+    public var error: String
+    public var seconds: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(language: String, last: String, error: String, seconds: Double) {
+        self.language = language
+        self.last = last
+        self.error = error
+        self.seconds = seconds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LensRewritten: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLensRewritten: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LensRewritten {
+        return
+            try LensRewritten(
+                language: FfiConverterString.read(from: &buf), 
+                last: FfiConverterString.read(from: &buf), 
+                error: FfiConverterString.read(from: &buf), 
+                seconds: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LensRewritten, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.language, into: &buf)
+        FfiConverterString.write(value.last, into: &buf)
+        FfiConverterString.write(value.error, into: &buf)
+        FfiConverterDouble.write(value.seconds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLensRewritten_lift(_ buf: RustBuffer) throws -> LensRewritten {
+    return try FfiConverterTypeLensRewritten.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLensRewritten_lower(_ value: LensRewritten) -> RustBuffer {
+    return FfiConverterTypeLensRewritten.lower(value)
+}
+
+
+/**
  * One reaction the hook left for the Mac: its sound and/or the droid at the notch.
  */
 public struct MacReactionItem: Equatable, Hashable {
@@ -1641,16 +1908,24 @@ public struct SessionLine: Equatable, Hashable {
      * "2026-12-03T10:15:00.000Z", or empty.
      */
     public var at: String
+    /**
+     * The lenses that rewrote the user's words ("English · Software engineer"); empty: none.
+     */
+    public var lenses: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(fromUser: Bool, text: String, 
         /**
          * "2026-12-03T10:15:00.000Z", or empty.
-         */at: String) {
+         */at: String, 
+        /**
+         * The lenses that rewrote the user's words ("English · Software engineer"); empty: none.
+         */lenses: String) {
         self.fromUser = fromUser
         self.text = text
         self.at = at
+        self.lenses = lenses
     }
 
     
@@ -1671,7 +1946,8 @@ public struct FfiConverterTypeSessionLine: FfiConverterRustBuffer {
             try SessionLine(
                 fromUser: FfiConverterBool.read(from: &buf), 
                 text: FfiConverterString.read(from: &buf), 
-                at: FfiConverterString.read(from: &buf)
+                at: FfiConverterString.read(from: &buf), 
+                lenses: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -1679,6 +1955,7 @@ public struct FfiConverterTypeSessionLine: FfiConverterRustBuffer {
         FfiConverterBool.write(value.fromUser, into: &buf)
         FfiConverterString.write(value.text, into: &buf)
         FfiConverterString.write(value.at, into: &buf)
+        FfiConverterString.write(value.lenses, into: &buf)
     }
 }
 
@@ -2254,6 +2531,31 @@ fileprivate struct FfiConverterSequenceTypeAttentionSession: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLensItem: FfiConverterRustBuffer {
+    typealias SwiftType = [LensItem]
+
+    public static func write(_ value: [LensItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLensItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LensItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LensItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLensItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeMacReactionItem: FfiConverterRustBuffer {
     typealias SwiftType = [MacReactionItem]
 
@@ -2560,6 +2862,70 @@ public func attentionWords(state: AttentionState, agents: UInt32, since: Double,
     )
 })
 }
+public func lensCatalog() -> LensCatalog  {
+    return try!  FfiConverterTypeLensCatalog_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_lens_catalog(uniffiCallStatus
+    )
+})
+}
+public func lensChoice() -> LensChoice  {
+    return try!  FfiConverterTypeLensChoice_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_lens_choice(uniffiCallStatus
+    )
+})
+}
+/**
+ * Keep the lenses chosen on this Mac until they are changed. False: they could not be kept.
+ */
+public func lensChoose(choice: LensChoice) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_lens_choose(
+        FfiConverterTypeLensChoice_lower(choice),uniffiCallStatus
+    )
+})
+}
+/**
+ * `text` with the note of the lenses that rewrote it after it, as it goes to a session.
+ */
+public func lensMarked(text: String, language: String, expert: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_lens_marked(
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(language),
+        FfiConverterString.lower(expert),uniffiCallStatus
+    )
+})
+}
+/**
+ * Rewrite `text` with these lenses, on this Mac (a short call to Claude of its own). Not for
+ * the main thread: it takes a few seconds, a minute at most.
+ */
+public func lensRewrite(text: String, language: String, expert: String) -> LensRewritten  {
+    return try!  FfiConverterTypeLensRewritten_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_lens_rewrite(
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(language),
+        FfiConverterString.lower(expert),uniffiCallStatus
+    )
+})
+}
+/**
+ * The lenses that are on, as a tag ("English · Software engineer"); empty when none is.
+ */
+public func lensTag(language: String, expert: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_lens_tag(
+        FfiConverterString.lower(language),
+        FfiConverterString.lower(expert),uniffiCallStatus
+    )
+})
+}
 /**
  * The `mac_events` setting after one event is switched on or off.
  */
@@ -2806,6 +3172,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_attention_words() != 24786) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_lens_catalog() != 53134) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_lens_choice() != 17264) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_lens_choose() != 27818) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_lens_marked() != 20268) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_lens_rewrite() != 59907) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_lens_tag() != 17664) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_mac_events_after() != 11953) {
