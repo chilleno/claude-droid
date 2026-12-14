@@ -44,7 +44,12 @@ pub enum Event {
     /// name while it is switched on there (empty: off, or not told).
     /// `relays`: the Mac passes on what is written through the home session (`tell_via_home`).
     /// `lenses`: it rewrites what is written for the home session with lenses (`rewrite`).
-    Sessions { sessions: Vec<crate::wire::SessionBrief>, home: String, relays: bool, terminal: bool, lenses: bool },
+    /// `reminders`: it takes Done and Snooze for the home session's reminders (`reminder_do`)
+    /// and ticked tasks (`task_done`).
+    Sessions { sessions: Vec<crate::wire::SessionBrief>, home: String, relays: bool, terminal: bool, lenses: bool, reminders: bool },
+    /// The home session's next reminder (text and when; empty: none), those that ring now,
+    /// and its open tasks (see `Message::Reminders`).
+    Reminders { next: String, next_at: f64, ringing: Vec<crate::wire::ReminderBrief>, tasks: Vec<String> },
     /// What came of a `rewrite`: the text after the language lens, the text to send; or why
     /// nothing came of it (`error`).
     Rewritten { id: String, language: String, last: String, error: String },
@@ -253,6 +258,10 @@ impl Link {
     /// Start a new session in one of those folders (by its path), with `text` first when
     /// there is any. `id` is new each time; a `Started` answers.
     pub fn start_session(&self, id: &str, folder: &str, text: &str) { self.send(Message::Start { id: id.into(), folder: folder.into(), text: text.into() }) }
+    /// Done ("done") or Snooze ("snooze", for `minutes`) on a reminder that rings, by its id.
+    pub fn reminder_do(&self, id: &str, action: &str, minutes: u32) { self.send(Message::ReminderDo { id: id.into(), action: action.into(), minutes }) }
+    /// An open task of the home session's tasks.md was ticked here, by its text.
+    pub fn task_done(&self, task: &str) { self.send(Message::TaskDone { task: task.into() }) }
     /// The session whose conversation is shown here now ("": none any more).
     pub fn open(&self, session: &str) { self.send(Message::Open { session: session.into() }) }
     /// Show the home session's terminal here, at this size (again when it changes).
@@ -331,6 +340,8 @@ fn stamped(mut state: DeviceState) -> DeviceState {
     state.app = APP.to_string();
     // The app built with this link plays the Mac's voice.
     state.plays = true;
+    // And shows the home session's reminders.
+    state.reminders = true;
     state
 }
 
@@ -458,7 +469,8 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Follow { on } => tell(shared, Event::Follow { on }),
             Message::Names { names, pause } => tell(shared, Event::Names { names, pause }),
             Message::Watch { on } => tell(shared, Event::Watch { on }),
-            Message::Sessions { sessions, home, relays, terminal, lenses } => tell(shared, Event::Sessions { sessions, home, relays, terminal, lenses }),
+            Message::Sessions { sessions, home, relays, terminal, lenses, reminders } => tell(shared, Event::Sessions { sessions, home, relays, terminal, lenses, reminders }),
+            Message::Reminders { next, next_at, ringing, tasks } => tell(shared, Event::Reminders { next, next_at, ringing, tasks }),
             Message::Rewritten { id, language, last, error } => tell(shared, Event::Rewritten { id, language, last, error }),
             Message::TermOutput { reset, data, running, cols, rows } => {
                 if let Some(data) = pair_net::keys::unhex(&data) { tell(shared, Event::Terminal { reset, data, running, cols, rows }) }
@@ -592,6 +604,50 @@ mod tests {
                    (PROTOCOL, APP.to_string()));
         let device = wait("the device in the list", || devices::list(&mac, now()).into_iter().find(|d| d.here));
         assert_eq!((device.state.protocol, device.state.app.as_str()), (PROTOCOL, APP));
+        link.stop();
+        receiver.stop();
+        for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }
+    }
+
+    #[test]
+    fn a_reminder_rings_on_the_phone_and_done_there_ends_it_everywhere() {
+        use relay_core::reminders as r;
+        let (mac, phone, receiver) = paired("reminders");
+        let folder = mac.join("home-folder");
+        relay_core::settings::Settings::new(mac.join("config")).set("home_folder", &folder.to_string_lossy()).unwrap();
+        let t = now();
+        r::add(&folder, "Stretch", t + 60.0, false, r::Repeat::Never, t, &r::System).unwrap();
+        r::add(&folder, "Pills", t + 120.0, true, r::Repeat::Daily, t, &r::System).unwrap();
+        std::fs::write(folder.join("tasks.md"), "# Tasks\n- [ ] Book the dentist\n- [x] Pay rent\n").unwrap();
+        let link = Link::start(&phone, "Kitchen phone", all_on());
+        let taking = Taking { link: &link, seen: Default::default() };
+        assert!(taking.next("the Mac saying it takes reminders", |e| match e { Event::Sessions { reminders, .. } => Some(*reminders), _ => None }));
+        // Before any rings: the next one, and the open tasks.
+        assert_eq!(taking.next("the next reminder", |e| match e { Event::Reminders { next, next_at, ringing, tasks } if ringing.is_empty() => Some((next.clone(), *next_at, tasks.clone())), _ => None }),
+                   ("Stretch".to_string(), t + 60.0, vec!["Book the dentist".to_string()]));
+        // Both ring (the keeper's look, two minutes on): a notice each, and the alarm among those ringing.
+        assert_eq!(r::ring(&folder, t + 121.0, &r::System).len(), 2);
+        let mut shown = vec![
+            taking.next("a reminder's notice", |e| match e { Event::Show { notice, text, .. } if !notice.is_empty() => Some((notice.clone(), text.clone())), _ => None }),
+            taking.next("an alarm's notice", |e| match e { Event::Show { notice, text, .. } if !notice.is_empty() => Some((notice.clone(), text.clone())), _ => None }),
+        ];
+        shown.sort();
+        assert_eq!(shown, [("alarm".to_string(), "Pills".to_string()), ("reminder".to_string(), "Stretch".to_string())]);
+        let ringing = taking.next("those ringing", |e| match e { Event::Reminders { ringing, .. } if ringing.len() == 2 => Some(ringing.clone()), _ => None });
+        assert!(ringing.iter().any(|one| one.id == "r2" && one.alarm && one.missed.is_empty()));
+        // Done on the alarm here: it stops in the file (the notch and the other phones go by it); a daily one stays for tomorrow.
+        link.reminder_do("r2", "done", 0);
+        wait("the alarm done on the Mac", || (!r::ringing(&folder).iter().any(|one| one.id == "r2")).then_some(()));
+        assert!(r::all(&folder).iter().any(|one| one.id == "r2" && one.next().is_some()));
+        assert_eq!(taking.next("the alarm gone from those ringing", |e| match e { Event::Reminders { ringing, .. } if ringing.len() == 1 => Some(ringing[0].id.clone()), _ => None }), "r1");
+        // Snoozed from here: it rings again in five minutes.
+        link.reminder_do("r1", "snooze", 5);
+        let snoozed = wait("the reminder snoozed", || r::all(&folder).into_iter().find(|one| one.id == "r1" && !one.ringing()));
+        assert!((snoozed.snooze - now() - 300.0).abs() < 30.0);
+        // A task ticked here is done in tasks.md.
+        link.task_done("Book the dentist");
+        wait("the task ticked", || std::fs::read_to_string(folder.join("tasks.md")).ok().filter(|t| t.contains("- [x] Book the dentist")).map(|_| ()));
+        taking.next("no open task left", |e| match e { Event::Reminders { tasks, .. } if tasks.is_empty() => Some(()), _ => None });
         link.stop();
         receiver.stop();
         for dir in [mac, phone] { let _ = std::fs::remove_dir_all(dir); }

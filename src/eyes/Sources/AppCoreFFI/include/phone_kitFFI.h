@@ -323,6 +323,16 @@ void uniffi_phone_kit_fn_method_devicelink_pose(uint64_t ptr, float x, float y, 
 void uniffi_phone_kit_fn_method_devicelink_push_token(uint64_t ptr, RustBuffer token, int8_t sandbox, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_REMINDER_DONE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_REMINDER_DONE
+void uniffi_phone_kit_fn_method_devicelink_reminder_done(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_REMINDER_SNOOZE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_REMINDER_SNOOZE
+void uniffi_phone_kit_fn_method_devicelink_reminder_snooze(uint64_t ptr, RustBuffer id, uint32_t minutes, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_REPLY
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_REPLY
 void uniffi_phone_kit_fn_method_devicelink_reply(uint64_t ptr, RustBuffer id, RustBuffer reply, RustCallStatus *_Nonnull out_status
@@ -361,6 +371,11 @@ void uniffi_phone_kit_fn_method_devicelink_stop(uint64_t ptr, RustCallStatus *_N
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TARGET
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TARGET
 void uniffi_phone_kit_fn_method_devicelink_target(uint64_t ptr, float bearing, float distance, float sure, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TASK_DONE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TASK_DONE
+void uniffi_phone_kit_fn_method_devicelink_task_done(uint64_t ptr, RustBuffer task, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TELL
@@ -945,6 +960,18 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_push_token(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_REMINDER_DONE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_REMINDER_DONE
+uint16_t uniffi_phone_kit_checksum_method_devicelink_reminder_done(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_REMINDER_SNOOZE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_REMINDER_SNOOZE
+uint16_t uniffi_phone_kit_checksum_method_devicelink_reminder_snooze(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_REPLY
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_REPLY
 uint16_t uniffi_phone_kit_checksum_method_devicelink_reply(void
@@ -990,6 +1017,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_stop(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TARGET
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TARGET
 uint16_t uniffi_phone_kit_checksum_method_devicelink_target(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TASK_DONE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TASK_DONE
+uint16_t uniffi_phone_kit_checksum_method_devicelink_task_done(void
     
 );
 #endif

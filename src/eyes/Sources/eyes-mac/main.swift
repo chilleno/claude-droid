@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let eyes = Eyes(home: home, platform: platform, store: UserDefaults(suiteName: "local.claude-droid.eyes-mac") ?? .standard)
         eyes.onNotice = { NSSound.beep() }
+        eyes.onAlarm = { NSSound(named: NSSound.Name("Sosumi"))?.play() }
         eyes.start()
         self.eyes = eyes
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 390, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable],

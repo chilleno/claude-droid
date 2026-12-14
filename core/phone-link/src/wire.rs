@@ -88,9 +88,25 @@ pub enum Message {
     /// can show (`TermOpen`); false: an older Mac, and the phone shows its conversation only.
     /// `lenses`: this Mac rewrites what is written for the home session with lenses
     /// (`Rewrite`, `relay_core::lenses`); false: an older one, and the phone offers none.
+    /// `reminders`: this Mac rings the home session's reminders and takes `ReminderDo` and
+    /// `TaskDone`; false: an older one, and the phone offers neither.
     Sessions { sessions: Vec<SessionBrief>, #[serde(default)] home: String, #[serde(default)] relays: bool,
                #[serde(default, skip_serializing_if = "std::ops::Not::not")] terminal: bool,
-               #[serde(default, skip_serializing_if = "std::ops::Not::not")] lenses: bool },
+               #[serde(default, skip_serializing_if = "std::ops::Not::not")] lenses: bool,
+               #[serde(default, skip_serializing_if = "std::ops::Not::not")] reminders: bool },
+    /// To a device that said it knows reminders (`DeviceState::reminders`), at the start and
+    /// whenever it changes: the home session's next reminder (its text and when, seconds
+    /// since 1970; empty: none), those ringing now (an alarm among them is shown as a card
+    /// that stays until it is answered, here or anywhere), and the open tasks of its
+    /// tasks.md. A reminder that rings also comes as a `Show` with the notice "reminder" or
+    /// "alarm", which an older phone shows as a passing notice.
+    Reminders { #[serde(default)] next: String, #[serde(default)] next_at: f64, #[serde(default)] ringing: Vec<ReminderBrief>,
+                #[serde(default)] tasks: Vec<String> },
+    /// From the device: Done ("done") or Snooze ("snooze", for `minutes`; 0: ten) on a
+    /// reminder that rings, by its id. Only to a Mac that said `reminders`.
+    ReminderDo { id: String, action: String, #[serde(default)] minutes: u32 },
+    /// From the device: an open task of the home session's tasks.md ticked there, by its text.
+    TaskDone { task: String },
     /// From the device: text written there for one session (`id` is new each time).
     /// `relay`: written in the home session's conversation (`session`) for another session,
     /// by its id: the Mac wraps it so that the home session passes it on
@@ -242,6 +258,22 @@ pub struct SessionBrief {
     pub asks: Vec<String>,
 }
 
+/// A reminder of the home session that rings now, as a phone shows it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ReminderBrief {
+    pub id: String,
+    pub text: String,
+    /// An alarm: a card that stays, with a sound; else a passing banner.
+    #[serde(default)]
+    pub alarm: bool,
+    /// When it rang, seconds since 1970 by the Mac's clock.
+    #[serde(default)]
+    pub rang: f64,
+    /// "missed at today 09:00" when it rang late; empty: on time.
+    #[serde(default)]
+    pub missed: String,
+}
+
 /// What a device says of itself.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct DeviceState {
@@ -276,6 +308,10 @@ pub struct DeviceState {
     /// is sent `Speak` and says it with its own voice.
     #[serde(default)]
     pub plays: bool,
+    /// It shows the home session's reminders (`Reminders`) and answers them (`ReminderDo`).
+    /// False: a phone from before that, which is sent the `Show` of a reminder only.
+    #[serde(default)]
+    pub reminders: bool,
 }
 
 /// The largest piece of a photo or of sound in one message: as hex it is twice that, well
@@ -307,7 +343,7 @@ mod tests {
             Message::Cancel { id: "1-2".into() },
             Message::Ping, Message::Pong,
             Message::Refused { reason: "switched off".into() },
-            Message::Device { state: DeviceState { model: "iPhone".into(), battery: 0.8, charging: true, front: true, camera: true, microphone: false, messages: true, following: false, protocol: PROTOCOL, app: APP.into(), plays: true } },
+            Message::Device { state: DeviceState { model: "iPhone".into(), battery: 0.8, charging: true, front: true, camera: true, microphone: false, messages: true, following: false, protocol: PROTOCOL, app: APP.into(), plays: true, reminders: true } },
             Message::Show { id: "a".into(), title: "Done".into(), text: "The tests pass.".into(), seconds: 20, notice: String::new(), session: String::new() },
             Message::Show { id: "a2".into(), title: "shop finished".into(), text: "shop · main".into(), seconds: 60, notice: "done".into(), session: "s1".into() },
             Message::Speak { id: "b".into(), text: "The tests pass.".into() },
@@ -326,7 +362,10 @@ mod tests {
             Message::Unwatch,
             Message::Dictate { id: "d".into() },
             Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
-            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }], home: "Jarvis".into(), relays: true, terminal: true, lenses: true },
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }], home: "Jarvis".into(), relays: true, terminal: true, lenses: true, reminders: true },
+            Message::Reminders { next: "Stretch".into(), next_at: 1765000000.0, ringing: vec![ReminderBrief { id: "r2".into(), text: "Pills".into(), alarm: true, rang: 1765000001.0, missed: "missed at today 09:00".into() }], tasks: vec!["Call the bank".into()] },
+            Message::ReminderDo { id: "r2".into(), action: "snooze".into(), minutes: 10 },
+            Message::TaskDone { task: "Call the bank".into() },
             Message::TermOpen { cols: 48, rows: 30 }, Message::TermClose, Message::TermInput { data: "1b5b41".into() },
             Message::TermOutput { reset: true, data: "1b5b324a".into(), running: true, cols: 48, rows: 30 },
             Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into(), relay: "s2".into(), language: String::new(), expert: String::new() },
@@ -351,11 +390,16 @@ mod tests {
         // A phone that does not say which service it was built for: the production one.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"push_token\",\"token\":\"ab\"}").unwrap(), Message::PushToken { token: "ab".into(), sandbox: false });
         // An older Mac does not name the home session beside the list.
-        assert_eq!(Message::from_bytes(b"{\"kind\":\"sessions\",\"sessions\":[]}").unwrap(), Message::Sessions { sessions: vec![], home: String::new(), relays: false, terminal: false, lenses: false });
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"sessions\",\"sessions\":[]}").unwrap(), Message::Sessions { sessions: vec![], home: String::new(), relays: false, terminal: false, lenses: false, reminders: false });
         // And a Mac without the home session's terminal says nothing of it: an older phone reads it as before.
-        assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: false, lenses: false }.to_bytes()).unwrap().contains("terminal"));
+        assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: false, lenses: false, reminders: false }.to_bytes()).unwrap().contains("terminal"));
         // Nor of lenses: and an older phone lets the field pass when it is there.
-        assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: true, lenses: false }.to_bytes()).unwrap().contains("lenses"));
+        assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: true, lenses: false, reminders: false }.to_bytes()).unwrap().contains("lenses"));
+        // Nor of reminders, and a reminder's message from a phone or Mac of before reads as the defaults.
+        assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: true, lenses: true, reminders: false }.to_bytes()).unwrap().contains("reminders"));
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"reminders\"}").unwrap(), Message::Reminders { next: String::new(), next_at: 0.0, ringing: vec![], tasks: vec![] });
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"reminder_do\",\"id\":\"r1\",\"action\":\"done\"}").unwrap(), Message::ReminderDo { id: "r1".into(), action: "done".into(), minutes: 0 });
+        assert!(!Message::from_bytes(b"{\"kind\":\"device\",\"state\":{\"model\":\"iPhone\"}}").map(|m| matches!(m, Message::Device { state } if state.reminders)).unwrap(), "a phone of before knows none");
         // A phone without lenses sends a Tell as before, and a Mac reads one without them.
         assert_eq!(String::from_utf8(Message::Tell { id: "t".into(), session: "s".into(), text: "hi".into(), relay: String::new(), language: String::new(), expert: String::new() }.to_bytes()).unwrap(),
                    "{\"kind\":\"tell\",\"id\":\"t\",\"session\":\"s\",\"text\":\"hi\",\"relay\":\"\"}");

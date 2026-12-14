@@ -11,6 +11,18 @@ use relay_kit::{remote_home, user_home};
 pub fn home_keep() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
+        // A reminder that rang is also a notification on the phones whose app is not in
+        // front, when notifications are set up; Apple is asked beside the keeper.
+        relay_core::reminders::on_ring(|data, one| {
+            let (data, one) = (data.to_path_buf(), one.clone());
+            std::thread::spawn(move || {
+                let sessions = relay_core::sessions::local(&user_home(), &data.join("asks"), relay_core::sessions::ps_procs);
+                let home_id = phone_link::devices::home_session(&data, &sessions).map(|(id, _)| id).unwrap_or_default();
+                let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+                let event = if one.alarm { "alarm" } else { "reminder" };
+                for line in phone_push::reminder(&data, event, &one.ring_text(&relay_core::reminders::System), &home_id, at) { eprintln!("{line}") }
+            });
+        });
         std::thread::spawn(|| relay_core::home::keep(&remote_home(), &user_home(), &|| false));
     });
 }
@@ -107,3 +119,53 @@ pub fn home_terminal_view(cols: u16, rows: u16) { relay_core::terminal::view(rel
 /// The Mac's view closed: the terminal takes the phones' size, when one looks.
 #[uniffi::export]
 pub fn home_terminal_unview() { relay_core::terminal::unview(relay_core::terminal::MAC) }
+
+// ---- its reminders, at the notch ----
+
+/// A reminder or alarm of the home session that rings now (`relay_core::reminders`).
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct RingingReminder {
+    pub id: String,
+    pub text: String,
+    /// An alarm: shown until Done or Snooze, with a sound now and again; a reminder passes.
+    pub alarm: bool,
+    /// When it rang, seconds since 1970.
+    pub rang: f64,
+    /// "missed at today 09:00" when it rang late (the Mac slept, the app was closed); empty: on time.
+    pub missed: String,
+}
+
+/// Those ringing now, the newest first. Reads one small file: fine a few times a second.
+#[uniffi::export]
+pub fn reminders_ringing() -> Vec<RingingReminder> {
+    use relay_core::reminders as r;
+    r::ringing(&r::folder(&remote_home())).into_iter().map(|one| RingingReminder {
+        missed: if one.missed() { format!("missed at {}", r::when_words(one.due, one.rang, &r::System)) } else { String::new() },
+        id: one.id, text: one.text, alarm: one.alarm, rang: one.rang,
+    }).collect()
+}
+
+/// Done on one that rings: it stops, here and on the phones. Answers "" or why not.
+#[uniffi::export]
+pub fn reminder_done(id: String) -> String {
+    use relay_core::reminders as r;
+    r::done(&r::folder(&remote_home()), &id).err().unwrap_or_default()
+}
+
+/// Snooze it for `minutes` (0: ten): it rings again then. Answers "" or why not.
+#[uniffi::export]
+pub fn reminder_snooze(id: String, minutes: u32) -> String {
+    use relay_core::reminders as r;
+    let seconds = if minutes == 0 { r::SNOOZE } else { minutes as f64 * 60.0 };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    r::snooze(&r::folder(&remote_home()), &id, seconds, now).err().unwrap_or_default()
+}
+
+/// The next reminder, in a line for Settings ("Stretch · today 17:30"); empty: none is set.
+#[uniffi::export]
+pub fn reminders_next() -> String {
+    use relay_core::reminders as r;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let all = r::all(&r::folder(&remote_home()));
+    r::next_up(&all).and_then(|one| one.next().map(|at| format!("{} · {}", one.text, r::when_words(at, now, &r::System)))).unwrap_or_default()
+}

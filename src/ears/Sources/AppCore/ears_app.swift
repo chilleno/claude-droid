@@ -1730,6 +1730,93 @@ public func FfiConverterTypePushSettings_lift(_ buf: RustBuffer) throws -> PushS
 
 
 /**
+ * A reminder or alarm of the home session that rings now (`relay_core::reminders`).
+ */
+public struct RingingReminder: Equatable, Hashable {
+    public var id: String
+    public var text: String
+    /**
+     * An alarm: shown until Done or Snooze, with a sound now and again; a reminder passes.
+     */
+    public var alarm: Bool
+    /**
+     * When it rang, seconds since 1970.
+     */
+    public var rang: Double
+    /**
+     * "missed at today 09:00" when it rang late (the Mac slept, the app was closed); empty: on time.
+     */
+    public var missed: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, text: String, 
+        /**
+         * An alarm: shown until Done or Snooze, with a sound now and again; a reminder passes.
+         */alarm: Bool, 
+        /**
+         * When it rang, seconds since 1970.
+         */rang: Double, 
+        /**
+         * "missed at today 09:00" when it rang late (the Mac slept, the app was closed); empty: on time.
+         */missed: String) {
+        self.id = id
+        self.text = text
+        self.alarm = alarm
+        self.rang = rang
+        self.missed = missed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RingingReminder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRingingReminder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RingingReminder {
+        return
+            try RingingReminder(
+                id: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                alarm: FfiConverterBool.read(from: &buf), 
+                rang: FfiConverterDouble.read(from: &buf), 
+                missed: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RingingReminder, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.alarm, into: &buf)
+        FfiConverterDouble.write(value.rang, into: &buf)
+        FfiConverterString.write(value.missed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRingingReminder_lift(_ buf: RustBuffer) throws -> RingingReminder {
+    return try FfiConverterTypeRingingReminder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRingingReminder_lower(_ value: RingingReminder) -> RustBuffer {
+    return FfiConverterTypeRingingReminder.lower(value)
+}
+
+
+/**
  * How a text would be said now: from which source, in which language, with which voice.
  */
 public struct VoicePlan: Equatable, Hashable {
@@ -1990,6 +2077,31 @@ fileprivate struct FfiConverterSequenceTypeDevicePreview: FfiConverterRustBuffer
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRingingReminder: FfiConverterRustBuffer {
+    typealias SwiftType = [RingingReminder]
+
+    public static func write(_ value: [RingingReminder], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRingingReminder.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RingingReminder] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RingingReminder]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRingingReminder.read(from: &buf))
+        }
+        return seq
+    }
+}
 /**
  * Name and version of the core, for the log line the app writes at start.
  */
@@ -2106,6 +2218,49 @@ public func homeTerminalWrite(data: Data) -> Bool  {
         uniffiCallStatus in
     uniffi_ears_app_fn_func_home_terminal_write(
         FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * Done on one that rings: it stops, here and on the phones. Answers "" or why not.
+ */
+public func reminderDone(id: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_reminder_done(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Snooze it for `minutes` (0: ten): it rings again then. Answers "" or why not.
+ */
+public func reminderSnooze(id: String, minutes: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_reminder_snooze(
+        FfiConverterString.lower(id),
+        FfiConverterUInt32.lower(minutes),uniffiCallStatus
+    )
+})
+}
+/**
+ * The next reminder, in a line for Settings ("Stretch · today 17:30"); empty: none is set.
+ */
+public func remindersNext() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_reminders_next(uniffiCallStatus
+    )
+})
+}
+/**
+ * Those ringing now, the newest first. Reads one small file: fine a few times a second.
+ */
+public func remindersRinging() -> [RingingReminder]  {
+    return try!  FfiConverterSequenceTypeRingingReminder.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_reminders_ringing(uniffiCallStatus
     )
 })
 }
@@ -2324,6 +2479,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_app_checksum_func_home_terminal_write() != 32816) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_reminder_done() != 30168) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_reminder_snooze() != 61709) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_reminders_next() != 9549) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_reminders_ringing() != 25499) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_app_checksum_func_device_final_words() != 12105) {

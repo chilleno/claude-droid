@@ -70,6 +70,8 @@ final class PretendViewCamera: ViewCamera {
 ///   attention-close                 the Done button of the Attention screen
 ///   toast-tap                       a tap on the passing notice (opens its session, else puts it away)
 ///   toast-swipe                     a swipe up on the passing notice: it goes
+///   reminder-done ID | reminder-snooze ID   Done or Snooze 10 min on a reminder that rings (the alarm card's buttons)
+///   task-done TEXT                  tick that open task in the Tasks sheet
 ///   quit
 /// EYES_PAIR="HOST:PORT CODE" pairs first when it is not paired yet.
 enum Headless {
@@ -85,6 +87,8 @@ enum Headless {
         // What is heard, in order: the Mac's voice piece by piece, or the phone's own.
         eyes.onVoice(played: { id, index, samples in print("PLAYED \(id) \(index) \(samples)") }, said: { text in print("SAID_HERE \(text)") })
         eyes.findsPeople = false
+        // An alarm sounds on a phone: here a line says so.
+        eyes.onAlarm = { print("ALARM_SOUND") }
         let model = eyes.model
         if model.mac == nil, let pair = ProcessInfo.processInfo.environment["EYES_PAIR"]?.split(separator: " "), pair.count == 2 {
             model.chosen = "typed"; model.typedAddress = String(pair[0]); model.code = String(pair[1])
@@ -148,6 +152,13 @@ enum Headless {
             // session it opens ("-": none), and its words.
             tell("toast", model.toast.map { "TOAST \($0.kind)\($0.count > 1 ? " x\($0.count)" : "") [\($0.session.isEmpty ? "-" : $0.session)] \($0.title): \($0.text)" }
                  ?? (said["toast"] == nil ? "" : "NO_TOAST"))
+            // The home session's reminders: the line under its card, an alarm's card that stays,
+            // all those ringing, and its open tasks.
+            tell("reminders", model.remindersKnown ? "REMINDERS_KNOWN" : "")
+            tell("next", model.nextReminder.isEmpty ? (said["next"] == nil ? "" : "NO_NEXT") : "NEXT \(model.nextReminder)")
+            tell("alarm", model.alarm.map { "ALARM_CARD \($0.id) \($0.text)\($0.missed.isEmpty ? "" : " (\($0.missed))")" } ?? (said["alarm"] == nil ? "" : "NO_ALARM"))
+            tell("ringing", model.ringing.isEmpty ? (said["ringing"] == nil ? "" : "RINGING -") : "RINGING " + model.ringing.map { "\($0.id):\($0.alarm ? "alarm" : "reminder")" }.joined(separator: " "))
+            tell("tasks", model.tasks.isEmpty ? "" : "TASKS " + model.tasks.joined(separator: " | "))
             tell("speaking", model.speaking ? "SPEAKING" : (said["speaking"] == nil ? "" : "QUIET"))
             tell("looking", model.looking ? "LOOKING" : "")
             tell("words", model.words.isEmpty ? "" : "WORDS \(model.words)")
@@ -302,6 +313,13 @@ enum Headless {
                         // Typed on the phone's keyboard, then the Return of the quick keys.
                         model.onTerminalInput(Array(words.dropFirst().joined(separator: " ").utf8) + [0x0d]); print("TERMINAL_TYPED")
                     case "terminal-close": model.closeTerminal(); print("TERMINAL_CLOSED")
+                    case "reminder-done", "reminder-snooze":
+                        guard words.count == 2 else { return }
+                        if words[0] == "reminder-done" { model.onReminderDone(words[1]) } else { model.onReminderSnooze(words[1]) }
+                        print("\(words[0] == "reminder-done" ? "REMINDER_DONE" : "REMINDER_SNOOZED") \(words[1])")
+                    case "task-done":
+                        let task = words.dropFirst().joined(separator: " ")
+                        model.onTaskDone(task); print("TASK_TICKED \(task)")
                     case "quit": eyes.stop(); exit(0)
                     default: break
                     }

@@ -31,6 +31,9 @@ pub const SWITCHES: &[Switch] = &[
     // Off until the user says so: with it on, installing or starting the app opens a tab.
     Switch { key: "home_session", default_on: false, about: "Droid Ears keeps one home Claude session running in its own terminal; what is said after the wake word goes to it" },
     Switch { key: "home_resume", default_on: true, about: "the home session keeps its conversation across restarts of Droid Ears (resumed, not started anew)" },
+    Switch { key: "reminders_sound", default_on: true, about: "a reminder or an alarm of the home session's rings with a sound on this Mac" },
+    // Off until the user says so: the home session's chat stays light.
+    Switch { key: "reminders_tell_home", default_on: false, about: "the home session is told when one of its reminders rang" },
     Switch { key: "updates", default_on: true, about: "Droid Ears looks once a day for a newer version" },
 ];
 

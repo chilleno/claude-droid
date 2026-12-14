@@ -4,7 +4,7 @@
 // What only an iPhone does, and EyesKit leaves to the app:
 // - the screen stays on and dims itself (a phone on a stand, on its charger);
 // - the battery and "is the app in front" are told to the Mac;
-// - a sound when Claude wants to be heard;
+// - a sound when Claude wants to be heard, and a louder one with a buzz for an alarm;
 // - notifications while the app is not in front: permission asked for, Apple's address for
 //   them given to the Mac, a tap opening what it was about.
 
@@ -32,6 +32,11 @@ struct DroidEyesApp: App {
             front: { UIApplication.shared.applicationState == .active })
         eyes = Eyes(home: home, platform: platform)
         eyes.onNotice = { AudioServicesPlaySystemSound(1007) }
+        // An alarm of the home session: the alarm sound, with a buzz (an alert sound vibrates too).
+        eyes.onAlarm = {
+            AudioServicesPlayAlertSound(1005)
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        }
         // Set before launching ends: a tap that started the app is delivered to it.
         notifications = Notifications(eyes: eyes)
         UNUserNotificationCenter.current().delegate = notifications

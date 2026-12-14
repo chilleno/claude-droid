@@ -17,6 +17,7 @@ pub mod notices;
 pub mod owed;
 pub mod prompts;
 pub mod relay;
+pub mod reminders;
 pub mod session;
 pub mod sessions;
 pub mod starting;

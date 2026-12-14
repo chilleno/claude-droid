@@ -941,7 +941,7 @@ impl Part for Talk {
              home_name(with.home))
         } else { (vec![], String::new()) };
         if self.told.as_ref() != Some(&told) {
-            with.channel.send(&Message::Sessions { sessions: told.0.clone(), home: told.1.clone(), relays: true, terminal: true, lenses: true })?;
+            with.channel.send(&Message::Sessions { sessions: told.0.clone(), home: told.1.clone(), relays: true, terminal: true, lenses: true, reminders: true })?;
             self.told = Some(told);
         }
         Ok(())
@@ -1503,6 +1503,100 @@ impl Part for Push {
     }
 }
 
+/// The home session's reminders (`relay_core::reminders`) on the device: one that rings is
+/// shown as it rings, as a passing notice ("reminder", or "alarm", which a phone that knows
+/// reminders shows as a card that stays); to such a phone also the next one, those ringing
+/// and the open tasks, whenever they change; and Done, Snooze and a ticked task taken from it,
+/// into the same file the Mac's notch and `claude-relay` change, so every place shows the
+/// same. Only while notices are on for the device on this Mac and messages are on there.
+#[derive(Default)]
+struct Reminding {
+    told: Option<Message>,
+    looked: Option<Instant>,
+    /// The rings shown on this connection: id, and when it rang.
+    shown: Vec<(String, u64)>,
+}
+
+/// A reminder (not an alarm) that rang longer ago than this when the device connects is not
+/// shown to it any more: it was for that moment.
+const RANG_SHOWN_FOR: f64 = 120.0;
+
+impl Part for Reminding {
+    fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        use relay_core::reminders as r;
+        if self.looked.is_some_and(|at| at.elapsed() < Duration::from_millis(1000)) { return Ok(()) }
+        self.looked = Some(Instant::now());
+        if !(with.peer.notices && with.state.messages) { self.told = None; return Ok(()) }
+        let folder = r::folder(with.home);
+        let all = r::all(&folder);
+        let at = now();
+        let ringing: Vec<&r::Reminder> = all.iter().filter(|one| one.ringing()).collect();
+        // Tapped, it opens the home session (looked for only when one rings).
+        let mut home: Option<String> = None;
+        for one in &ringing {
+            let key = (one.id.clone(), one.rang as u64);
+            if self.shown.contains(&key) { continue }
+            self.shown.push(key);
+            if !one.alarm && at - one.rang > RANG_SHOWN_FOR { continue }
+            let session = home.get_or_insert_with(|| {
+                let user = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default());
+                let sessions = relay_core::sessions::local(&user, &with.home.join("asks"), relay_core::sessions::ps_procs);
+                home_session(with.home, &sessions).map(|(id, _)| id).unwrap_or_default()
+            }).clone();
+            let (title, notice) = if one.alarm { ("Alarm", "alarm") } else { ("Reminder", "reminder") };
+            // An older phone keeps a reminder on its screen for a minute, an alarm until something else comes.
+            with.channel.send(&Message::Show { id: format!("reminder-{}-{}", one.id, one.rang as u64), title: title.into(), text: one.ring_text(&r::System),
+                                               seconds: if one.alarm { 0 } else { 60 }, notice: notice.into(), session })?;
+            eprintln!("DEVICE: {} {} shown on {}", notice, one.id, with.peer.name);
+        }
+        self.shown.retain(|(id, rang)| ringing.iter().any(|one| &one.id == id && one.rang as u64 == *rang));
+        if with.state.reminders {
+            let next = r::next_up(&all);
+            let told = Message::Reminders {
+                next: next.map(|one| one.text.clone()).unwrap_or_default(),
+                next_at: next.and_then(r::Reminder::next).unwrap_or(0.0),
+                ringing: ringing.iter().map(|one| crate::wire::ReminderBrief {
+                    id: one.id.clone(), text: one.text.clone(), alarm: one.alarm, rang: one.rang,
+                    missed: if one.missed() { format!("missed at {}", r::when_words(one.due, one.rang, &r::System)) } else { String::new() },
+                }).collect(),
+                tasks: r::open_tasks(&folder, 50),
+            };
+            if self.told.as_ref() != Some(&told) {
+                with.channel.send(&told)?;
+                self.told = Some(told);
+            }
+        }
+        Ok(())
+    }
+    fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        use relay_core::reminders as r;
+        let folder = r::folder(with.home);
+        match message {
+            Message::ReminderDo { id, action, minutes } => {
+                let outcome = if !with.peer.notices { Err("notices are switched off for this phone".to_string()) } else {
+                    match action.as_str() {
+                        "done" => r::done(&folder, id).map(|_| ()),
+                        "snooze" => r::snooze(&folder, id, if *minutes == 0 { r::SNOOZE } else { *minutes as f64 * 60.0 }, now()).map(|_| ()),
+                        other => Err(format!("\"{other}\" is not known")),
+                    }
+                };
+                match outcome {
+                    Ok(()) => eprintln!("DEVICE: reminder {id}: {action} on {}", with.peer.name),
+                    Err(why) => eprintln!("DEVICE: reminder {id}: {action} on {} did nothing: {why}", with.peer.name),
+                }
+            }
+            Message::TaskDone { task } => {
+                let ticked = with.peer.notices && r::tick_task(&folder, task).unwrap_or(false);
+                eprintln!("DEVICE: a task {} on {}", if ticked { "was ticked" } else { "to tick was not found" }, with.peer.name);
+            }
+            _ => return Ok(false),
+        }
+        // What changed is told at once.
+        self.looked = None;
+        Ok(true)
+    }
+}
+
 /// Where the person is and where the device is, as it says: the last of each, in memory.
 struct Position;
 
@@ -1527,7 +1621,7 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
     let mine = folder(home, key);
     let mut parts: Vec<Box<dyn Part>> = vec![
         Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Talk::default()), Box::new(HomeScreen::default()), Box::new(NewSessions::default()), Box::new(Answers::default()), Box::new(Outbox),
-        Box::new(Results::default()), Box::new(Heard::default()), Box::new(Position), Box::new(Push),
+        Box::new(Results::default()), Box::new(Heard::default()), Box::new(Position), Box::new(Push), Box::new(Reminding::default()),
     ];
     let mut touched = Instant::now();
     let mut pinged: Option<Instant> = None;

@@ -169,6 +169,12 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
         // claude-relay start PROJECT [--name TITLE] [TEXT]   (TEXT also on standard input) a new session there,
         // opened by Droid Ears; TEXT goes to it as a request from the home session
         "start" => start(&args[1..]),
+        // claude-relay remind WHEN TEXT [--alarm] [--repeat daily|weekdays|weekly] | reminders | forget ID | snooze ID [10m]
+        // the home session's reminders and alarms (reminders.json in its folder; Droid Ears rings them)
+        "remind" => remind(&args[1..]),
+        "reminders" => reminders(),
+        "forget" => forget(argument(1)),
+        "snooze" => snooze(argument(1), &args.get(2..).unwrap_or(&[]).join(" ")),
         "config" => config(&args[1..]),
         _ => return false,
     }
@@ -705,6 +711,118 @@ fn ask(kind: &str) {
     if let Some(out) = asks::hook_output(kind, &input, &reply) { println!("{out}") }
 }
 
+// ---- the home session's reminders ----
+
+const REMIND_USAGE: &str = "usage: claude-relay remind WHEN TEXT [--alarm] [--repeat daily|weekdays|weekly]   (WHEN: \"in 20m\", \"in 2h\", \"at 17:30\", \"tomorrow 9:00\", \"monday 9am\", \"2026-12-24 18:00\"; TEXT also on standard input)";
+
+/// What `remind` was given: when (seconds since 1970), the text, an alarm or not, how often.
+#[derive(Debug, PartialEq)]
+pub struct Remind { pub at: f64, pub text: String, pub alarm: bool, pub repeat: relay_core::reminders::Repeat }
+
+/// `remind`'s words: `--alarm` and `--repeat R` anywhere; WHEN first, as one quoted word or as
+/// the longest run of words that reads as a time (`in 20 minutes stretch`: "in 20 minutes");
+/// the rest is the text (or `stdin`, when there is none). Err says why not.
+pub fn remind_args(args: &[String], stdin: &dyn Fn() -> String, now: f64, clock: &dyn relay_core::reminders::Clock) -> Result<Remind, String> {
+    use relay_core::reminders::{read_when, Repeat};
+    let (mut alarm, mut repeat, mut words, mut rest_is_text) = (false, Repeat::Never, vec![], false);
+    let mut list = args.iter();
+    while let Some(arg) = list.next() {
+        if rest_is_text { words.push(arg.clone()); continue }
+        match arg.as_str() {
+            "--alarm" => alarm = true,
+            "--repeat" | "-r" => {
+                let word = list.next().ok_or("--repeat needs daily, weekdays or weekly.")?;
+                repeat = Repeat::read(word).ok_or_else(|| format!("--repeat {word}: say daily, weekdays or weekly."))?;
+            }
+            "--daily" | "--weekdays" | "--weekly" => repeat = Repeat::read(&arg[2..]).unwrap_or_default(),
+            "--" => rest_is_text = true,
+            _ => words.push(arg.clone()),
+        }
+    }
+    let Some(first) = words.first() else { return Err(REMIND_USAGE.into()) };
+    let (at, taken) = if first.trim().contains(' ') {
+        (read_when(first, now, clock)?, 1)
+    } else {
+        // The longest run that reads as a time, leaving the text after it.
+        let most = words.len().min(6);
+        let (mut found, mut why) = (None, None);
+        for n in 1..=most {
+            match read_when(&words[..n].join(" "), now, clock) {
+                Ok(at) => found = Some((at, n)),
+                // Of the runs that do not read, the longest that came near ("has passed today").
+                Err(e) if !e.starts_with("Cannot read when") => why = Some(e),
+                Err(_) => {}
+            }
+        }
+        match found {
+            Some(found) => found,
+            None => return Err(why.unwrap_or_else(|| read_when(&words[..words.len().min(3)].join(" "), now, clock).err().unwrap_or_else(|| REMIND_USAGE.into()))),
+        }
+    };
+    let text = words[taken..].join(" ");
+    let text = if text.trim().is_empty() { stdin() } else { text };
+    if text.trim().is_empty() { return Err(format!("Say what to remind of. {REMIND_USAGE}")) }
+    Ok(Remind { at, text: text.trim().to_string(), alarm, repeat })
+}
+
+fn clock_now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) }
+
+/// `claude-relay remind WHEN TEXT [--alarm] [--repeat R]`: set a reminder (or an alarm) in the home
+/// session's folder; Droid Ears rings it at its time, on the Mac and the phones.
+fn remind(args: &[String]) {
+    use relay_core::reminders::{self as r, System};
+    let now = clock_now();
+    let stdin = || text_of(&[]);
+    let wanted = match remind_args(args, &stdin, now, &System) {
+        Ok(wanted) => wanted,
+        Err(why) => { println!("NOT_SET: {why}"); std::process::exit(if why.starts_with("usage") { 64 } else { 1 }) }
+    };
+    match r::add(&r::folder(&home()), &wanted.text, wanted.at, wanted.alarm, wanted.repeat, now, &System) {
+        Ok(set) => {
+            let kind = set.kind();
+            let kind = if kind.is_empty() { String::new() } else { format!(" ({kind})") };
+            println!("SET {}{kind}: \"{}\" {} ({}).", set.id, set.text, r::when_words(set.at, now, &System), r::how_soon(set.at, now));
+            if !app_runs() { println!("NOTE: Droid Ears is not running: it rings once it is (marked missed if its time has passed by then)."); }
+        }
+        Err(why) => { println!("NOT_SET: {why}"); std::process::exit(1) }
+    }
+}
+
+/// `claude-relay reminders`: those set, the next first: id, when, kind, text (tab-separated).
+fn reminders() {
+    use relay_core::reminders::{self as r, System};
+    let now = clock_now();
+    let mut list = r::all(&r::folder(&home()));
+    if list.is_empty() { println!("No reminders are set."); return }
+    // Those ringing first, then by when they ring.
+    list.sort_by(|a, b| (!a.ringing(), a.next().unwrap_or(f64::MAX)).partial_cmp(&(!b.ringing(), b.next().unwrap_or(f64::MAX))).unwrap_or(std::cmp::Ordering::Equal));
+    for one in &list { println!("{}", r::line(one, now, &System)) }
+}
+
+/// `claude-relay forget ID`: take a reminder away.
+fn forget(id: &str) {
+    use relay_core::reminders as r;
+    if id.trim().is_empty() { println!("usage: claude-relay forget ID   (the ids: claude-relay reminders)"); std::process::exit(64) }
+    match r::forget(&r::folder(&home()), id) {
+        Ok(gone) => println!("FORGOTTEN {}: \"{}\"", gone.id, gone.text),
+        Err(why) => { println!("NOT_FOUND: {why}"); std::process::exit(1) }
+    }
+}
+
+/// `claude-relay snooze ID [10m]`: ring again that much later (10 minutes when not said).
+fn snooze(id: &str, how_long: &str) {
+    use relay_core::reminders::{self as r, System};
+    if id.trim().is_empty() { println!("usage: claude-relay snooze ID [10m]   (the ids: claude-relay reminders)"); std::process::exit(64) }
+    let how_long = how_long.trim().trim_start_matches("for ").trim_start_matches("in ");
+    let seconds = if how_long.is_empty() { Some(r::SNOOZE) } else { r::read_duration(how_long) };
+    let Some(seconds) = seconds else { println!("NOT_SNOOZED: cannot read \"{how_long}\": say 10m, 1h or 30s."); std::process::exit(64) };
+    let now = clock_now();
+    match r::snooze(&r::folder(&home()), id, seconds, now) {
+        Ok(one) => println!("SNOOZED {}: \"{}\" rings again {} ({}).", one.id, one.text, r::when_words(one.snooze, now, &System), r::how_soon(one.snooze, now)),
+        Err(why) => { println!("NOT_SNOOZED: {why}"); std::process::exit(1) }
+    }
+}
+
 fn config(args: &[String]) {
     let settings = settings();
     let argument = |index: usize| args.get(index).map(String::as_str).unwrap_or("");
@@ -727,6 +845,8 @@ fn config(args: &[String]) {
         println!();
         on_off("home_session");
         on_off("home_resume");
+        on_off("reminders_sound");
+        on_off("reminders_tell_home");
         let home_now = relay_core::home::Home::read(&settings, &home());
         println!("home_name={}   (shown on the Mac and the phones, and the first wake word)", home_now.label());
         println!("home_folder={}   (where it runs and keeps its memory)", home_now.folder.display());
@@ -796,7 +916,7 @@ fn config(args: &[String]) {
             std::process::exit(64);
         }
     } else if !relay_core::settings::SWITCHES.iter().any(|s| s.key == key) {
-        println!("usage: droidctl config [notifications|autostart|yesno|working|mac_sounds|mac_notch|mac_ask|remote_receive|voice_banner|voice_speak|home_session|home_resume|updates on|off] | ears_mode session|own | home_name NAME | home_folder PATH | update_feed https://ADDRESS|none");
+        println!("usage: droidctl config [notifications|autostart|yesno|working|mac_sounds|mac_notch|mac_ask|remote_receive|voice_banner|voice_speak|home_session|home_resume|reminders_sound|reminders_tell_home|updates on|off] | ears_mode session|own | home_name NAME | home_folder PATH | update_feed https://ADDRESS|none");
         std::process::exit(64);
     } else if !["on", "off"].contains(&argument(1)) {
         println!("usage: droidctl config {key} on|off");
@@ -810,7 +930,35 @@ fn config(args: &[String]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{project_line, route, start_args, status_after, used_words, Route, StartArgs};
+    use super::{project_line, remind_args, route, start_args, status_after, used_words, Remind, Route, StartArgs};
+    use relay_core::reminders::{Clock, Fixed, Repeat};
+
+    #[test]
+    fn remind_reads_when_then_the_text_and_its_options_anywhere() {
+        let zone = Fixed(3600);
+        let now = zone.time(2026, 12, 14, 10, 0, 0);
+        let args = |line: &str| line.split(' ').map(String::from).collect::<Vec<_>>();
+        let none = || String::new();
+        let read = |list: Vec<String>| remind_args(&list, &none, now, &zone);
+        let want = |at: f64, text: &str, alarm: bool, repeat: Repeat| Ok(Remind { at, text: text.into(), alarm, repeat });
+        assert_eq!(read(args("in 20m stretch")), want(now + 1200.0, "stretch", false, Repeat::Never));
+        assert_eq!(read(args("in 20 minutes stretch your legs")), want(now + 1200.0, "stretch your legs", false, Repeat::Never), "the longest run that reads");
+        assert_eq!(read(vec!["in 2h".into(), "call the bank".into()]), want(now + 7200.0, "call the bank", false, Repeat::Never), "WHEN quoted");
+        assert_eq!(read(args("at 17:30 leave --alarm")), want(zone.time(2026, 12, 14, 17, 30, 0), "leave", true, Repeat::Never));
+        assert_eq!(read(args("--alarm --repeat weekdays tomorrow 9:00 stand-up")), want(zone.time(2026, 12, 15, 9, 0, 0), "stand-up", true, Repeat::Weekdays));
+        assert_eq!(read(args("at 5 pm call mum")), want(zone.time(2026, 12, 14, 17, 0, 0), "call mum", false, Repeat::Never));
+        assert_eq!(read(args("in 1s -- --alarm is the text")), want(now + 1.0, "--alarm is the text", false, Repeat::Never));
+        // The text on standard input when none follows.
+        let piped = || "  from the pipe \n".to_string();
+        assert_eq!(remind_args(&args("in 5m"), &piped, now, &zone), want(now + 300.0, "from the pipe", false, Repeat::Never));
+        // Refused, and why.
+        assert!(read(args("in 5m")).unwrap_err().starts_with("Say what to remind of"));
+        assert!(read(vec![]).unwrap_err().starts_with("usage"));
+        assert!(read(args("today 9:00 standup")).unwrap_err().contains("has passed today"));
+        assert!(read(args("whenever you like stretch")).unwrap_err().contains("Cannot read when"));
+        assert!(read(args("in 5m stretch --repeat hourly")).unwrap_err().contains("daily, weekdays or weekly"));
+        assert!(read(args("in 5m stretch --repeat")).is_err());
+    }
     use relay_core::sessions::{Report, Session};
 
     #[test]

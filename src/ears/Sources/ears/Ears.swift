@@ -47,8 +47,16 @@ final class Ears {
         // The Mac's own sound is for when no droid makes one: with the droid switched on and
         // linked to this app, it reacts itself (its own hook tells it).
         reactions.maySound = { [unowned self] in phase == .idle && !(EarsPlugins.droidOn && droid.state == "connected") }
-        reactions.mayLook = { [unowned self] in !asks.isShowing }
+        reactions.mayLook = { [unowned self] in !asks.isShowing && !reminders.isShowing }
         return reactions
+    }()
+    /// The home session's reminders and alarms, when they ring: at the top of the screen.
+    lazy var reminders: ReminderPanels = {
+        let panels = ReminderPanels(dataHome: dataHome)
+        panels.maySound = { [unowned self] in phase == .idle }
+        panels.mayLook = { [unowned self] in !asks.isShowing }
+        panels.onOpenHome = { [unowned self] in sessionsWindow.showHome() }
+        return panels
     }()
     /// Claude's questions and permissions, answered at the top of the screen.
     lazy var asks = Asks(dataHome: dataHome, ears: self)
@@ -180,7 +188,7 @@ final class Ears {
             apply(core.tick(now: now))
             followMicrophone()
             // What the plugin's hook left for this Mac: a sound, the droid at the top of the screen.
-            if appMode { asks.poll(); macReactions.poll(); devices.poll() }
+            if appMode { asks.poll(); reminders.poll(); macReactions.poll(); devices.poll() }
         }
         tick.resume()
         // Give the model's memory back after a quiet while — unless the name must be spotted,

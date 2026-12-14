@@ -119,6 +119,8 @@ struct RuleRow: Identifiable, Equatable {
     var homeName = ""
     var homeFolder = ""
     var homeStatus = ""
+    /// The home session's next reminder ("Stretch · today 17:30"); empty: none.
+    var remindersNext = ""
 
     // Replacements
     var rules: [RuleRow] = []
@@ -354,8 +356,11 @@ struct SettingsView: View {
                         .disabled(!(model.on["home_session"] ?? false))
                 }
                 if (model.on["home_session"] ?? false), !model.homeStatus.isEmpty { note(model.homeStatus) }
+                switchToggle("reminders_sound", "Reminders: sound")
+                switchToggle("reminders_tell_home", "Tell Home when a reminder fires")
+                if !model.remindersNext.isEmpty { note("Next reminder: " + model.remindersNext) }
             } header: { Text("Home session") } footer: {
-                note("One Claude session that Droid Ears keeps running in a terminal of its own (at the top of the Sessions window, and on your phones) and that talks to the others for you: it reads them, sends them messages and reports back, here and on paired computers. What you say after its name goes to it, on the Mac and on your phones; so does a phone's Talk button unless you pick another session there. The name is the first wake word. Edits and commands it wants to run itself are asked of you first. Changing the folder starts it anew there. When Droid Ears quits or is updated, the home session takes its conversation up again at the next start, unless that is switched off.")
+                note("One Claude session that Droid Ears keeps running in a terminal of its own (at the top of the Sessions window, and on your phones) and that talks to the others for you: it reads them, sends them messages and reports back, here and on paired computers. What you say after its name goes to it, on the Mac and on your phones; so does a phone's Talk button unless you pick another session there. The name is the first wake word. Edits and commands it wants to run itself are asked of you first. Changing the folder starts it anew there. When Droid Ears quits or is updated, the home session takes its conversation up again at the next start, unless that is switched off. It keeps your tasks and notes in tasks.md and notes.md in its folder, and sets reminders and alarms (“remind me in 20 minutes to stretch”): they ring at the notch and on your phones, with Done and Snooze; an alarm stays until you answer it.")
             }
             Section {
                 more("claude") {
@@ -1005,6 +1010,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.homeName = home.name
         model.homeFolder = home.folder
         model.homeStatus = home.status
+        model.remindersNext = remindersNext()
     }
 
     private func loadClaude() {

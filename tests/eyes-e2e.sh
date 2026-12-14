@@ -102,7 +102,9 @@ until_line "/assistant$" "$T/started-once" 60 || { echo "FAIL: the home session 
 check "and no iTerm2 tab was opened for it" "$(cat "$T/opened" 2>/dev/null | grep -c "^$HOME_SESSION_DIR	")" "0"
 check "its folder tells it what it is for" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay say SESSION_ID TEXT"
 check "and how work goes to a session and comes back as a report" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay request SESSION_ID TEXT"
-check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v5:"
+check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v6:"
+check "and how it keeps tasks, notes and reminders" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay remind WHEN TEXT [--alarm] [--repeat daily|weekdays|weekly]"
+check "its own files are made beside it" "$(cd "$HOME_SESSION_DIR" 2>/dev/null && ls tasks.md notes.md reminders.json 2>&1 | tr '\n' ' ')" "notes.md reminders.json tasks.md "
 check "the phone is listed as there" "$(mac device list)" "Kitchen phone"
 # Both sides say what they speak: alike here, so neither the phone nor the Mac warns.
 check "the Mac says nothing of the phone's version when alike" "$(mac device list | grep -c 'older\|newer')" "0"
@@ -327,6 +329,46 @@ if [ -x "$RELAY" ]; then
   rm -f "$T/opened"
 else
   echo "SKIP: claude-relay start (no claude-relay beside $R)"
+fi
+# The home session's reminders (`claude-relay remind`, in its folder's reminders.json): at their
+# time the receiver, as Droid Ears, rings them; the phone shows a reminder as a passing notice
+# that opens the home session, and an alarm as a card that stays, with a sound, until Done
+# (here on the phone), which the file then says too. Its open tasks are listed on the phone,
+# and one ticked there is done in tasks.md.
+if [ -x "$RELAY" ]; then
+  check "a reminder is set for a moment from now" "$(relay remind in 2s Stretch your legs)" 'SET r1: "Stretch your legs" today'
+  check "an alarm too" "$(relay remind 'in 3s' Leave for the dentist --alarm)" 'SET r2 (alarm): "Leave for the dentist"'
+  check "a time that cannot be read is refused, and why" "$(relay remind whenever it suits stretch)" "NOT_SET: Cannot read when"
+  check "one that has passed too" "$(relay remind 2020-01-01 10:00 stretch)" "NOT_SET: That time has passed"
+  check "they are listed with their ids" "$(relay reminders)" "r2	today"
+  until_line "^TOAST reminder \[sess-pty\] Reminder: Stretch your legs" "$T/phone.out" 150 || { echo "FAIL: the reminder did not show on the phone as a notice that opens the home session"; failed=1; }
+  until_line "^ALARM_CARD r2 Leave for the dentist" "$T/phone.out" 150 || { echo "FAIL: the alarm did not show on the phone as a card"; failed=1; }
+  until_line "^ALARM_SOUND" "$T/phone.out" 30 || { echo "FAIL: the alarm made no sound on the phone"; failed=1; }
+  check "and not as a passing notice" "$(grep -c '^TOAST alarm' "$T/phone.out")" "0"
+  check "the file says both ring" "$(relay reminders)" "r2	RINGING since today"
+  echo "reminder-done r2" >&3
+  until_line "^NO_ALARM" "$T/phone.out" 60 || { echo "FAIL: Done on the phone did not take the alarm's card away"; failed=1; }
+  for i in $(seq 1 50); do grep -q '"r2"' "$HOME_SESSION_DIR/reminders.json" 2>/dev/null || break; sleep 0.1; done
+  check "Done on the phone takes it out of reminders.json" "$(grep -c '"r2"' "$HOME_SESSION_DIR/reminders.json" 2>&1)" "0"
+  check "the reminder is snoozed" "$(relay snooze r1 5m)" 'SNOOZED r1: "Stretch your legs" rings again today'
+  until_last "^NEXT\|^NO_NEXT" "^NEXT Stretch your legs" "$T/phone.out" 60 || { echo "FAIL: the phone did not show the snoozed reminder as the next one"; failed=1; }
+  check "and taken away" "$(relay forget r1)" 'FORGOTTEN r1: "Stretch your legs"'
+  check "a reminder that is not there" "$(relay forget r1)" "NOT_FOUND: There is no reminder r1"
+  check "none is left" "$(relay reminders)" "No reminders are set."
+  until_last "^NEXT\|^NO_NEXT" "^NO_NEXT" "$T/phone.out" 60 || { echo "FAIL: the phone still showed a next reminder after it was taken away"; failed=1; }
+  # Told to the home session only when the user wants it so.
+  printf 'reminders_tell_home=on\n' >> "$T/mac/config"
+  check "a reminder for the home session to hear of" "$(relay remind in 1s Tea)" 'SET r3: "Tea"'
+  until_line "^TERM_LINE got: \[Reminder r3 rang: \"Tea\"" "$T/phone.out" 150 || { echo "FAIL: the home session was not told that the reminder rang"; failed=1; }
+  printf 'reminders_tell_home=off\n' >> "$T/mac/config"
+  echo "reminder-done r3" >&3
+  # The home session's open tasks, ticked on the phone.
+  printf '# Tasks\n\n- [ ] Book the dentist\n- [x] Pay rent\n- [ ] Send the release notes\n' > "$HOME_SESSION_DIR/tasks.md"
+  until_line "^TASKS Book the dentist | Send the release notes" "$T/phone.out" 60 || { echo "FAIL: the phone was not told the open tasks"; failed=1; }
+  echo "task-done Book the dentist" >&3
+  until_line "^TASKS Send the release notes$" "$T/phone.out" 60 || { echo "FAIL: the ticked task stayed on the phone"; failed=1; }
+  for i in $(seq 1 50); do grep -q -- '- \[x\] Book the dentist' "$HOME_SESSION_DIR/tasks.md" && break; sleep 0.1; done
+  check "ticked on the phone, done in tasks.md" "$(cat "$HOME_SESSION_DIR/tasks.md")" "- [x] Book the dentist"
 fi
 check "what is said after the wake word goes into the terminal" "$(HOME="$T/home" mac device heard - run the tests)" "HANDED: to Jarvis"
 until_line "^TERM_LINE got: run the tests \[Said aloud to the phone" "$T/phone.out" 40 || { echo "FAIL: the words for the home session were not typed into its terminal"; failed=1; }
@@ -712,5 +754,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session in a terminal of its own that it shows and types into, and that passes messages on, rewritten with lenses when asked$([ "$steps" = 201 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session in a terminal of its own that it shows and types into, and that passes messages on, rewritten with lenses when asked, and rings its reminders and alarms there$([ "$steps" = 201 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

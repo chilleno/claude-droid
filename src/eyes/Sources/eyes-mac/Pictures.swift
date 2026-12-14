@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "session-new-starting", "session-new-failed", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast", "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "session-new-starting", "session-new-failed", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast", "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed", "home-reminder", "alarm", "home-tasks", "session-home-tasks-button"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -65,7 +65,7 @@ enum Pictures {
                 model.startFailed = true
                 model.startNote = "Claude is asking whether to trust bakery in the new iTerm2 tab on the Mac. Answer it there once; next time it starts directly."
             }
-        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home", "session-home-relay", "session-toast", "session-home-terminal",
+        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home", "session-home-relay", "session-toast", "session-home-terminal", "session-home-tasks-button",
              "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed":
             model.names = ["claudito"]
             model.sessions = [
@@ -73,7 +73,7 @@ enum Pictures {
                 DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main", status: "busy", whyNot: "", chosen: false, waiting: name == "session-busy", since: 0, agents: name == "sessions" ? 1 : 0, home: false, asks: []),
                 DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0, home: false, asks: [])]
             // The Mac keeps a home session: its card first, apart from the others, working.
-            if name == "sessions-home" || name == "session-home-relay" || name == "session-home-terminal" || name.hasPrefix("session-home-lens") {
+            if name == "sessions-home" || name == "session-home-relay" || name == "session-home-terminal" || name.hasPrefix("session-home-lens") || name == "session-home-tasks-button" {
                 model.names = ["Jarvis", "claudito"]; model.homeName = "Jarvis"; model.sessions[0].chosen = false
                 model.sessions.insert(DeviceSession(id: "h", title: "Jarvis", line: "home · Opus 5.5", status: "busy", whyNot: "", chosen: false, waiting: false, since: 0, agents: 2, home: true, asks: []), at: 0)
             }
@@ -82,8 +82,9 @@ enum Pictures {
                         DeviceLine(user: true, text: "Do it.", lenses: "")]
             // The home session's conversation, with another session picked at its top: what
             // is written goes to the home session, which passes it on.
-            if name == "session-home-relay" {
+            if name == "session-home-relay" || name == "session-home-tasks-button" {
                 model.relays = true; model.sessionsOpen = true; model.picked = "h"
+                if name == "session-home-tasks-button" { model.remindersKnown = true; model.tasks = ["Book the dentist", "Send the release notes to Marta"] }
                 model.lines = [DeviceLine(user: true, text: "What is running now?", lenses: ""),
                                DeviceLine(user: false, text: "Three sessions: **Fix the login redirect** is done, the release notes are being written, shop-api is idle.", lenses: "")]
                 model.relay(to: model.sessions[1])
@@ -138,6 +139,23 @@ enum Pictures {
         case "question-heard":
             model.asks = [ask("a", .question, [which])]
             model.draft.heard = "The server one, and tell me when the tests pass."
+        // The home session's reminders and tasks: the next one under its card (and one that rang
+        // passing at the top), an alarm's card that stays, and its open tasks.
+        case "home-reminder", "alarm", "home-tasks":
+            let at = (model.pretendTime ?? Date()).timeIntervalSince1970
+            model.names = ["Jarvis", "claudito"]; model.homeName = "Jarvis"; model.remindersKnown = true
+            model.sessions = [
+                DeviceSession(id: "h", title: "Jarvis", line: "home · Opus 5.5", status: "idle", whyNot: "", chosen: false, waiting: false, since: at - 600, agents: 0, home: true, asks: []),
+                DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "busy", whyNot: "", chosen: false, waiting: false, since: at - 300, agents: 0, home: false, asks: []),
+                DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: at - 240, agents: 0, home: false, asks: [])]
+            model.nextReminder = "Call the bakery about the cake"; model.nextReminderAt = at + 2 * 3600 + 19 * 60
+            model.tasks = ["Review the **login redirect** fix once the tests pass", "Book the dentist", "Send the release notes to Marta"]
+            if name == "home-reminder" {
+                model.toast = Toast(id: "t", kind: "reminder", title: "Reminder", text: "Stretch your legs and refill the water bottle", session: "h")
+            }
+            if name == "alarm" {
+                model.ringing = [DeviceReminder(id: "r4", text: "Leave for the dentist (Calle Mayor 12)", alarm: true, rang: at - 60, missed: "missed at today 08:30")]
+            }
         case "home", "home-sessions", "home-session-first", "home-session-off", "toast":
             // The home screen: what waits for an answer, and what each session is doing.
             let at = (model.pretendTime ?? Date()).timeIntervalSince1970
@@ -197,7 +215,8 @@ enum Pictures {
     static func bitmap(_ name: String) -> NSBitmapImageRep? {
         guard let model = model(name) else { return nil }
         // A sheet is not drawn into a picture: the sessions are drawn as the sheet's own view.
-        let content: AnyView = name.hasPrefix("session") ? AnyView(SessionsSheet(model: model)) : AnyView(EyesView(model: model))
+        let content: AnyView = name.hasPrefix("session") ? AnyView(SessionsSheet(model: model))
+            : name == "home-tasks" ? AnyView(TasksSheet(model: model)) : AnyView(EyesView(model: model))
         let view = NSHostingView(rootView: content.frame(width: 390, height: 760))
         view.frame = NSRect(x: 0, y: 0, width: 390, height: 760)
         view.appearance = NSAppearance(named: .darkAqua)

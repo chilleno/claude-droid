@@ -705,6 +705,16 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
      */
     func pushToken(token: String, sandbox: Bool) 
     
+    /**
+     * Done on a reminder that rings, by its id: it stops ringing on the Mac and every phone.
+     */
+    func reminderDone(id: String) 
+    
+    /**
+     * Snooze it: it rings again in `minutes` (0: ten).
+     */
+    func reminderSnooze(id: String, minutes: UInt32) 
+    
     func reply(id: String, reply: AskReply) 
     
     /**
@@ -735,6 +745,11 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
     func stop() 
     
     func target(bearing: Float, distance: Float, sure: Float) 
+    
+    /**
+     * An open task of the home session's tasks.md was ticked here, by its text: the Mac marks it done there.
+     */
+    func taskDone(task: String) 
     
     /**
      * Text written at the device for one session; a `Told` event answers with the same id.
@@ -1023,6 +1038,31 @@ open func pushToken(token: String, sandbox: Bool)  {try! rustCall() {
 }
 }
     
+    /**
+     * Done on a reminder that rings, by its id: it stops ringing on the Mac and every phone.
+     */
+open func reminderDone(id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_reminder_done(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Snooze it: it rings again in `minutes` (0: ten).
+     */
+open func reminderSnooze(id: String, minutes: UInt32)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_reminder_snooze(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterUInt32.lower(minutes),uniffiCallStatus
+    )
+}
+}
+    
 open func reply(id: String, reply: AskReply)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_phone_kit_fn_method_devicelink_reply(
@@ -1115,6 +1155,18 @@ open func target(bearing: Float, distance: Float, sure: Float)  {try! rustCall()
         FfiConverterFloat.lower(bearing),
         FfiConverterFloat.lower(distance),
         FfiConverterFloat.lower(sure),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * An open task of the home session's tasks.md was ticked here, by its text: the Mac marks it done there.
+     */
+open func taskDone(task: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_task_done(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(task),uniffiCallStatus
     )
 }
 }
@@ -1649,6 +1701,93 @@ public func FfiConverterTypeDeviceLine_lift(_ buf: RustBuffer) throws -> DeviceL
 
 
 /**
+ * A reminder of the home session that rings now.
+ */
+public struct DeviceReminder: Equatable, Hashable {
+    public var id: String
+    public var text: String
+    /**
+     * An alarm: a card that stays, with a sound; else a passing notice.
+     */
+    public var alarm: Bool
+    /**
+     * When it rang, seconds since 1970 by the Mac's clock.
+     */
+    public var rang: Double
+    /**
+     * "missed at today 09:00" when it rang late; empty: on time.
+     */
+    public var missed: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, text: String, 
+        /**
+         * An alarm: a card that stays, with a sound; else a passing notice.
+         */alarm: Bool, 
+        /**
+         * When it rang, seconds since 1970 by the Mac's clock.
+         */rang: Double, 
+        /**
+         * "missed at today 09:00" when it rang late; empty: on time.
+         */missed: String) {
+        self.id = id
+        self.text = text
+        self.alarm = alarm
+        self.rang = rang
+        self.missed = missed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceReminder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceReminder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceReminder {
+        return
+            try DeviceReminder(
+                id: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                alarm: FfiConverterBool.read(from: &buf), 
+                rang: FfiConverterDouble.read(from: &buf), 
+                missed: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceReminder, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.alarm, into: &buf)
+        FfiConverterDouble.write(value.rang, into: &buf)
+        FfiConverterString.write(value.missed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceReminder_lift(_ buf: RustBuffer) throws -> DeviceReminder {
+    return try FfiConverterTypeDeviceReminder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceReminder_lower(_ value: DeviceReminder) -> RustBuffer {
+    return FfiConverterTypeDeviceReminder.lower(value)
+}
+
+
+/**
  * Something said to a device after its name: which device, and the sound as samples
  * (16 kHz, mono, -1 to 1), for the speech model.
  */
@@ -2095,8 +2234,17 @@ public enum DeviceEvent: Equatable, Hashable {
      * here (`terminal_open`); false: an older Mac, and only its conversation is shown.
      * `lenses`: the Mac rewrites what is written for the home session with lenses
      * (`rewrite`); false: an older Mac, and none is offered.
+     * `reminders`: the Mac takes Done and Snooze on the home session's reminders
+     * (`reminder_done`, `reminder_snooze`) and ticked tasks (`task_done`).
      */
-    case sessions(sessions: [DeviceSession], home: String, relays: Bool, terminal: Bool, lenses: Bool
+    case sessions(sessions: [DeviceSession], home: String, relays: Bool, terminal: Bool, lenses: Bool, reminders: Bool
+    )
+    /**
+     * The home session's next reminder (its text, and when: seconds since 1970; empty and 0:
+     * none), those that ring now (an alarm is shown as a card that stays until answered), and
+     * the open tasks of its tasks.md. Again whenever any of it changes.
+     */
+    case reminders(next: String, nextAt: Double, ringing: [DeviceReminder], tasks: [String]
     )
     /**
      * What came of a `rewrite`: the text after the language lens (empty without one) and
@@ -2196,34 +2344,37 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case 12: return .watch(on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 13: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf), home: try FfiConverterString.read(from: &buf), relays: try FfiConverterBool.read(from: &buf), terminal: try FfiConverterBool.read(from: &buf), lenses: try FfiConverterBool.read(from: &buf)
+        case 13: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf), home: try FfiConverterString.read(from: &buf), relays: try FfiConverterBool.read(from: &buf), terminal: try FfiConverterBool.read(from: &buf), lenses: try FfiConverterBool.read(from: &buf), reminders: try FfiConverterBool.read(from: &buf)
         )
         
-        case 14: return .rewritten(id: try FfiConverterString.read(from: &buf), language: try FfiConverterString.read(from: &buf), last: try FfiConverterString.read(from: &buf), error: try FfiConverterString.read(from: &buf)
+        case 14: return .reminders(next: try FfiConverterString.read(from: &buf), nextAt: try FfiConverterDouble.read(from: &buf), ringing: try FfiConverterSequenceTypeDeviceReminder.read(from: &buf), tasks: try FfiConverterSequenceString.read(from: &buf)
         )
         
-        case 15: return .terminal(reset: try FfiConverterBool.read(from: &buf), data: try FfiConverterData.read(from: &buf), running: try FfiConverterBool.read(from: &buf), cols: try FfiConverterUInt16.read(from: &buf), rows: try FfiConverterUInt16.read(from: &buf)
+        case 15: return .rewritten(id: try FfiConverterString.read(from: &buf), language: try FfiConverterString.read(from: &buf), last: try FfiConverterString.read(from: &buf), error: try FfiConverterString.read(from: &buf)
         )
         
-        case 16: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf), waits: try FfiConverterBool.read(from: &buf)
+        case 16: return .terminal(reset: try FfiConverterBool.read(from: &buf), data: try FfiConverterData.read(from: &buf), running: try FfiConverterBool.read(from: &buf), cols: try FfiConverterUInt16.read(from: &buf), rows: try FfiConverterUInt16.read(from: &buf)
         )
         
-        case 17: return .dictated(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        case 17: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf), waits: try FfiConverterBool.read(from: &buf)
         )
         
-        case 18: return .lines(session: try FfiConverterString.read(from: &buf), lines: try FfiConverterSequenceTypeDeviceLine.read(from: &buf)
+        case 18: return .dictated(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
-        case 19: return .folders(folders: try FfiConverterSequenceTypeDeviceFolder.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        case 19: return .lines(session: try FfiConverterString.read(from: &buf), lines: try FfiConverterSequenceTypeDeviceLine.read(from: &buf)
         )
         
-        case 20: return .started(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        case 20: return .folders(folders: try FfiConverterSequenceTypeDeviceFolder.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
-        case 21: return .lost(id: try FfiConverterString.read(from: &buf), why: try FfiConverterString.read(from: &buf)
+        case 21: return .started(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
-        case 22: return .mac(protocol: try FfiConverterUInt32.read(from: &buf), app: try FfiConverterString.read(from: &buf), banner: try FfiConverterString.read(from: &buf)
+        case 22: return .lost(id: try FfiConverterString.read(from: &buf), why: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 23: return .mac(protocol: try FfiConverterUInt32.read(from: &buf), app: try FfiConverterString.read(from: &buf), banner: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -2307,17 +2458,26 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             FfiConverterBool.write(on, into: &buf)
             
         
-        case let .sessions(sessions,home,relays,terminal,lenses):
+        case let .sessions(sessions,home,relays,terminal,lenses,reminders):
             writeInt(&buf, Int32(13))
             FfiConverterSequenceTypeDeviceSession.write(sessions, into: &buf)
             FfiConverterString.write(home, into: &buf)
             FfiConverterBool.write(relays, into: &buf)
             FfiConverterBool.write(terminal, into: &buf)
             FfiConverterBool.write(lenses, into: &buf)
+            FfiConverterBool.write(reminders, into: &buf)
+            
+        
+        case let .reminders(next,nextAt,ringing,tasks):
+            writeInt(&buf, Int32(14))
+            FfiConverterString.write(next, into: &buf)
+            FfiConverterDouble.write(nextAt, into: &buf)
+            FfiConverterSequenceTypeDeviceReminder.write(ringing, into: &buf)
+            FfiConverterSequenceString.write(tasks, into: &buf)
             
         
         case let .rewritten(id,language,last,error):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(15))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(language, into: &buf)
             FfiConverterString.write(last, into: &buf)
@@ -2325,7 +2485,7 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             
         
         case let .terminal(reset,data,running,cols,rows):
-            writeInt(&buf, Int32(15))
+            writeInt(&buf, Int32(16))
             FfiConverterBool.write(reset, into: &buf)
             FfiConverterData.write(data, into: &buf)
             FfiConverterBool.write(running, into: &buf)
@@ -2334,7 +2494,7 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             
         
         case let .told(id,session,problem,waits):
-            writeInt(&buf, Int32(16))
+            writeInt(&buf, Int32(17))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(session, into: &buf)
             FfiConverterString.write(problem, into: &buf)
@@ -2342,26 +2502,26 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             
         
         case let .dictated(id,text,problem):
-            writeInt(&buf, Int32(17))
+            writeInt(&buf, Int32(18))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(text, into: &buf)
             FfiConverterString.write(problem, into: &buf)
             
         
         case let .lines(session,lines):
-            writeInt(&buf, Int32(18))
+            writeInt(&buf, Int32(19))
             FfiConverterString.write(session, into: &buf)
             FfiConverterSequenceTypeDeviceLine.write(lines, into: &buf)
             
         
         case let .folders(folders,problem):
-            writeInt(&buf, Int32(19))
+            writeInt(&buf, Int32(20))
             FfiConverterSequenceTypeDeviceFolder.write(folders, into: &buf)
             FfiConverterString.write(problem, into: &buf)
             
         
         case let .started(id,session,title,problem):
-            writeInt(&buf, Int32(20))
+            writeInt(&buf, Int32(21))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(session, into: &buf)
             FfiConverterString.write(title, into: &buf)
@@ -2369,13 +2529,13 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             
         
         case let .lost(id,why):
-            writeInt(&buf, Int32(21))
+            writeInt(&buf, Int32(22))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(why, into: &buf)
             
         
         case let .mac(`protocol`,app,banner):
-            writeInt(&buf, Int32(22))
+            writeInt(&buf, Int32(23))
             FfiConverterUInt32.write(`protocol`, into: &buf)
             FfiConverterString.write(app, into: &buf)
             FfiConverterString.write(banner, into: &buf)
@@ -2568,6 +2728,31 @@ fileprivate struct FfiConverterSequenceTypeDeviceLine: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDeviceLine.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDeviceReminder: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceReminder]
+
+    public static func write(_ value: [DeviceReminder], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceReminder.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceReminder] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceReminder]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceReminder.read(from: &buf))
         }
         return seq
     }
@@ -2963,6 +3148,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_phone_kit_checksum_method_devicelink_push_token() != 54673) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_phone_kit_checksum_method_devicelink_reminder_done() != 25970) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_reminder_snooze() != 42605) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_phone_kit_checksum_method_devicelink_reply() != 48921) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2985,6 +3176,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_target() != 55188) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_task_done() != 59939) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_tell() != 43378) {

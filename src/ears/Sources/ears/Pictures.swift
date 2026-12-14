@@ -235,6 +235,13 @@ private let exampleSession = SessionLabel(title: "Checkout page", cwd: "/Users/m
     return draw(AttentionView(model: model), width: 560, height: empty ? 320 : 640, dark: false)
 }
 
+@MainActor private func reminder(_ item: RingingReminder, others: Int) -> NSBitmapImageRep? {
+    let model = ReminderModel()
+    model.item = item; model.others = others
+    return draw(ReminderView(model: model).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color(white: 0.5)),
+                width: 500, height: 170, dark: true)
+}
+
 @MainActor private func ask(_ model: AskModel, height: Int) -> NSBitmapImageRep? {
     draw(AskView(model: model).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color(white: 0.5)),
          width: 560, height: height, dark: true)
@@ -315,6 +322,7 @@ func pretendHomeScreen(cols: Int) -> [UInt8] {
                           ProfileRow(id: "c", name: "~/Projects/shop/.claude-profile", removable: true, link: .missing)]
         model.macAsk = "always"
         model.homeFolder = "/Users/you/.claude-droid/home"
+        model.remindersNext = "Stretch your legs · today 17:30"
         model.myName = "MacBook Pro"
         if receiving {
             model.receiving = true
@@ -462,6 +470,9 @@ func pretendHomeScreen(cols: Int) -> [UInt8] {
         ("notch-finished", { draw(NotchOnScreen(event: "done"), width: 440, height: 120, dark: true) }),
         ("notch-question", { draw(NotchOnScreen(event: "question"), width: 440, height: 120, dark: true) }),
         ("notch-no", { draw(NotchOnScreen(event: "no"), width: 440, height: 120, dark: true) }),
+        // The home session's reminders as they ring: a reminder, and an alarm that rang late (the Mac slept).
+        ("notch-reminder", { reminder(RingingReminder(id: "r3", text: "Stretch your legs and refill the water bottle", alarm: false, rang: 0, missed: ""), others: 0) }),
+        ("notch-alarm", { reminder(RingingReminder(id: "r4", text: "Leave for the dentist (Calle Mayor 12)", alarm: true, rang: 0, missed: "missed at today 08:30"), others: 1) }),
         ("ask-question", { ask(exampleAsk(), height: 330) }),
         ("ask-several-choices", { ask(exampleAsk { $0.index = 1; $0.picked = ["Tests"]; $0.waiting = 2; $0.pr = "#42" }, height: 330) }),
         ("ask-spoken-answer", { ask(exampleAsk { $0.heard = "Use Vue, but keep the old router for now." }, height: 430) }),

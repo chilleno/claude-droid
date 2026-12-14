@@ -53,7 +53,7 @@ import SwiftUI
 }
 
 /// A button on the black panel.
-private struct AskButton: ButtonStyle {
+struct AskButton: ButtonStyle {
     var strong = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -231,7 +231,7 @@ struct AskView: View {
 }
 
 /// The view takes a click also while another app has the keyboard — which is always.
-private final class ClickThroughHost<Content: View>: NSHostingView<Content> {
+final class ClickThroughHost<Content: View>: NSHostingView<Content> {
     required init(rootView: Content) { super.init(rootView: rootView) }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a file") }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

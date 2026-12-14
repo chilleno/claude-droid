@@ -829,11 +829,19 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
 
     /// The session to pick once the list has it (opened from the Attention window).
     private var wanted: String?
+    private var wantsHome = false
 
     /// Open the window on one session, by its key ("COMPUTER/ID").
     func show(picking key: String) {
         wanted = key
         model.pick(key)
+        show()
+    }
+
+    /// The home session's conversation (or its terminal, while it is not running), as soon
+    /// as the sessions are read.
+    func showHome() {
+        wantsHome = true
         show()
     }
 
@@ -876,6 +884,10 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
                 self.model.take(home: home)
                 self.model.take(local: local, remote: remote, computers: computers)
                 if let wanted = self.wanted, self.model.all.contains(where: { $0.key == wanted }) { self.wanted = nil; self.model.pick(wanted) }
+                if self.wantsHome {
+                    self.wantsHome = false
+                    if let home = self.model.homeSession { self.model.pick(home.key) } else if self.model.homeOn { self.model.pick(SessionsModel.homeTerminalKey) }
+                }
                 if let picked, let lines { self.model.take(lines: lines, of: picked.key) }
                 // Another one was picked meanwhile (or the first one just now): look at it.
                 if self.model.picked?.key != picked?.key { self.look() }

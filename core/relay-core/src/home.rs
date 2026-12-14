@@ -107,7 +107,7 @@ pub fn guide(label: &str) -> String {
 }
 
 /// The lines around the guide. The version is the guide's: it changes when the text does.
-pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v5: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
+pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v6: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
 pub const GUIDE_END: &str = "<!-- end of the claude-droid home guide -->";
 /// Said between a guide from before the lines that the user changed, kept, and the guide of now.
 const CHANGED_BEFORE: &str = "The guide below is the one of now, written by Droid Ears: where it differs from the text above, it holds.";
@@ -206,21 +206,49 @@ even when asked; a folder that is not listed the user opens once themselves. On 
 tell the user why in a sentence (Claude asking whether to trust the folder in the new tab, iTerm2
 not answering, another start under way) and do not try again on your own. One start at a time.
 
+## Tasks, notes and reminders
+
+Keep the user's things in files in this folder, not in the chat, so that the chat stays light:
+a sentence to the user, the details in the files.
+
+- `tasks.md`: what the user wants done, one line each, `- [ ] …` open and `- [x] …` done. Add a
+  task when the user asks for one, or when they accept the next step a report suggests; mark it
+  done once it is. Keep it short and current: done ones you no longer need go.
+- `notes.md`: what to remember about the user, their projects and sessions, in short lines kept
+  up to date.
+- `reminders.json` is Droid Ears': never edit it. Reminders and alarms are set with these:
+
+```bash
+claude-relay remind WHEN TEXT [--alarm] [--repeat daily|weekdays|weekly]  # WHEN: "in 20m", "in 2h", "at 17:30", "tomorrow 9:00", "monday 9am", "2026-12-24 18:00"
+claude-relay reminders                                                    # those set: id, next time, kind, text
+claude-relay forget ID                                                    # take one away
+claude-relay snooze ID [10m]                                              # ring again later
+```
+
+At its time Droid Ears shows a reminder at the Mac's notch and on the phones, with Done and Snooze;
+an alarm (`--alarm`) stays and sounds until the user answers it. Use `--alarm` only when the user
+asks for an alarm or for something they must not miss. `remind` prints the time it understood:
+confirm in one short sentence with that time ("I'll remind you at 17:30 to stretch."). When WHEN
+cannot be read, or has passed, it says why: ask the user, do not guess.
+
+Read `tasks.md` and `notes.md` when you start and when you are taken up again.
+
 ## Permissions
 
 You run in Claude Code's normal permission mode. Reading sessions and sending them messages is
 your work and is fine to do. Editing files or running other commands yourself asks the user
-first; prefer to hand such work to the session it belongs to.
+first; prefer to hand such work to the session it belongs to. Keeping `tasks.md` and `notes.md`
+in this folder is your own work.
 
 ## Memory
 
-This folder is yours: keep notes here (for example a NOTES.md) about the user's projects and
-sessions when that helps later. Keep them out of the guide's lines above: those are written anew.
+This folder is yours: `notes.md` (above) is where you keep what helps later about the user's
+projects and sessions. Keep it out of the guide's lines above: those are written anew.
 
 Droid Ears takes this conversation up again when it starts you anew (the app was quit or updated):
-then read your notes here again, and do not repeat work that is done or was already reported. When
-it had to start you fresh instead, `{FRESH_NOTE}` in this folder says why and where the record of
-the conversation before is.
+then read `tasks.md` and `notes.md` again, and do not repeat work that is done or was already
+reported. When it had to start you fresh instead, `{FRESH_NOTE}` in this folder says why and where
+the record of the conversation before is.
 "#)
 }
 
@@ -306,11 +334,17 @@ pub fn refreshed(current: Option<&str>, label: &str) -> Option<String> {
     (wanted != current).then_some(wanted)
 }
 
-/// The folder ready for a start: there, and with the guide of now in its CLAUDE.md (made
-/// when there is none; in one there is, only what is between the guide's lines is written
-/// anew). Answers whether it was written.
+/// The folder ready for a start: there, with its own files (`reminders::make_files`), and
+/// with the guide of now in its CLAUDE.md (made when there is none; in one there is, only what
+/// is between the guide's lines is written anew). Answers whether the guide was written.
 pub fn prepare(folder: &Path, label: &str) -> std::io::Result<bool> {
     std::fs::create_dir_all(folder)?;
+    // Its own files (tasks, notes, reminders): made when missing, never written over.
+    match crate::reminders::make_files(folder) {
+        Ok(made) if !made.is_empty() => eprintln!("HOME: made {} in its folder", made.join(", ")),
+        Ok(_) => {}
+        Err(e) => eprintln!("HOME: its files could not be made ({e})"),
+    }
     let guide_file = folder.join("CLAUDE.md");
     let current = match std::fs::read_to_string(&guide_file) {
         Ok(text) => Some(text),
@@ -938,6 +972,8 @@ pub fn keep(data: &Path, user: &Path, stop: &dyn Fn() -> bool) {
     // The sessions that could take a message at the look before.
     let mut idle_ids: Vec<String> = vec![];
     while !stop() {
+        // Reminders ring whether the home session runs or not: they are the user's.
+        crate::reminders::look(data, now());
         let settings = Settings::new(data.join("config"));
         let home = Home::read(&settings, data);
         if !home.on {
@@ -1185,15 +1221,23 @@ mod tests {
         for part in ["\"Jarvis\"", "claude-relay sessions", "claude-relay request SESSION_ID TEXT", "claude-relay request-report SESSION_ID",
                      "claude-relay say SESSION_ID TEXT", "AskUserQuestion", "ListAgents", "[Report for Home from session", REPORT_END, GUIDE_BEGIN, GUIDE_END,
                      "claude-relay projects [WORDS]", "claude-relay start PROJECT [--name TITLE] [TEXT]", "STARTED SESSION_ID TITLE", "AMBIGUOUS",
-                     "never in another folder"] {
+                     "never in another folder", "tasks.md", "notes.md", "reminders.json", "never edit it",
+                     "claude-relay remind WHEN TEXT [--alarm] [--repeat daily|weekdays|weekly]", "claude-relay reminders", "claude-relay forget ID",
+                     "claude-relay snooze ID [10m]", "Read `tasks.md` and `notes.md` when you start"] {
             assert!(text.contains(part), "{part}")
         }
+        assert!(GUIDE_BEGIN.contains(" v6:"));
+        // Its own files are made beside the guide, and a start later leaves them as they are.
+        for name in ["tasks.md", "notes.md", "reminders.json"] { assert!(folder.join(name).exists(), "{name}") }
+        std::fs::write(folder.join("tasks.md"), "- [ ] Mine\n").unwrap();
+        prepare(&folder, "Jarvis").unwrap();
+        assert_eq!(std::fs::read_to_string(folder.join("tasks.md")).unwrap(), "- [ ] Mine\n");
         assert!(!prepare(&folder, "Jarvis").unwrap(), "the guide of now already: not written again");
-        // The guide of an earlier version, between its lines: written anew, as v5.
-        let v4 = text.replace(GUIDE_BEGIN, &GUIDE_BEGIN.replace(" v5:", " v4:")).replace("## Starting a session in a project", "## Gone");
-        std::fs::write(&file, &v4).unwrap();
+        // The guide of an earlier version, between its lines: written anew, as v6.
+        let v5 = text.replace(GUIDE_BEGIN, &GUIDE_BEGIN.replace(" v6:", " v5:")).replace("## Tasks, notes and reminders", "## Gone");
+        std::fs::write(&file, &v5).unwrap();
         assert!(prepare(&folder, "Jarvis").unwrap());
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "v4 becomes v5");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "v5 becomes v6");
         // The user's own notes around the guide stay; the guide between its lines is written anew.
         let older = text.replace("Your job is to orchestrate", "Your old job");
         std::fs::write(&file, format!("My notes first.\n\n{older}\nMy notes after.\n")).unwrap();

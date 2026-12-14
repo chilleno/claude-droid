@@ -65,6 +65,8 @@ public struct EyesView: View {
             Spacer(minLength: 0)
             Group {
                 if model.attentionOpen { AttentionPage(model: model) }
+                // An alarm of the home session stays on the screen until it is answered, here or anywhere.
+                else if let alarm = model.alarm { AlarmCard(alarm: alarm, others: model.ringing.count - 1, done: { model.onReminderDone(alarm.id) }, snooze: { model.onReminderSnooze(alarm.id) }) }
                 else if let ask = model.current { AskCard(model: model, ask: ask, more: model.asks.count - 1, answer: model.onAnswer, draft: model.draft).id(ask.id) }
                 else if model.talking || model.understanding { TalkCard(model: model) }
                 else if model.listening || !model.words.isEmpty { heard }
@@ -119,7 +121,15 @@ struct Home: View {
                 let now = model.pretendTime ?? moment.date
                 VStack(spacing: 14) {
                     Idle(model: model, small: true)
-                    if model.hasHome { HomeCard(model: model, now: now).frame(maxWidth: 640) }
+                    if model.hasHome {
+                        HomeCard(model: model, now: now).frame(maxWidth: 640)
+                        // Its next reminder, in a line under it.
+                        if !model.nextLine(now).isEmpty {
+                            Label(model.nextLine(now), systemImage: "bell").font(.subheadline).foregroundStyle(Look.quiet).lineLimit(1)
+                                .frame(maxWidth: 640, alignment: .leading).padding(.horizontal, 6).padding(.top, -6)
+                                .accessibilityLabel(Text("Next reminder: \(model.nextReminder), \(EyesModel.when(Date(timeIntervalSince1970: model.nextReminderAt), now))"))
+                        }
+                    }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
                             if !model.asks.isEmpty { PendingList(model: model) }
@@ -440,6 +450,8 @@ struct ToastBanner: View {
         case "question": ("questionmark.circle.fill", Look.accent)
         case "permission": ("hand.raised.fill", Look.accent)
         case "error": ("exclamationmark.triangle.fill", Look.bad)
+        case "reminder": ("bell.fill", Look.accent)
+        case "alarm": ("alarm.fill", Look.accent)
         default: ("info.circle.fill", Look.quiet)
         }
     }
@@ -477,6 +489,83 @@ struct ToastBanner: View {
         .accessibilityAddTraits(opens ? .isButton : [])
         .accessibilityHint(Text(opens ? "Opens the session." : ""))
         .accessibilityAction(named: Text("Dismiss"), dismiss)
+    }
+}
+
+/// An alarm of the home session that rings: it has the screen until Done or Snooze (here, at
+/// the Mac's notch or on another phone), and sounds now and then while the app is open.
+struct AlarmCard: View {
+    let alarm: DeviceReminder
+    let others: Int
+    let done: () -> Void
+    let snooze: () -> Void
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "alarm.fill").font(.system(size: 54)).foregroundStyle(Look.accent).accessibilityHidden(true)
+            VStack(spacing: 6) {
+                Text("ALARM").font(.caption.weight(.bold)).foregroundStyle(Look.accent)
+                Text(alarm.text).font(.title.weight(.bold)).multilineTextAlignment(.center).lineLimit(5).minimumScaleFactor(0.6)
+                if !alarm.missed.isEmpty { Text(alarm.missed.prefix(1).uppercased() + alarm.missed.dropFirst()).font(.callout).foregroundStyle(Look.quiet) }
+                if others > 0 { Text("\(others) more ringing").font(.callout).foregroundStyle(Look.quiet) }
+            }
+            VStack(spacing: 10) {
+                Button(action: done) { Label("Done", systemImage: "checkmark").frame(maxWidth: .infinity) }.buttonStyle(Big(colour: Look.accent))
+                Button(action: snooze) { Label("Snooze 10 min", systemImage: "zzz").frame(maxWidth: .infinity) }.buttonStyle(Big(colour: Look.card))
+            }
+        }
+        .padding(24).frame(maxWidth: 560)
+        .background(Look.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Look.accent.opacity(0.8), lineWidth: 2))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Alarm: \(alarm.text)"))
+    }
+}
+
+/// The home session's open tasks (its tasks.md), from its conversation: read here, and one
+/// ticked off is marked done there by the Mac.
+public struct TasksSheet: View {
+    let model: EyesModel
+    public init(model: EyesModel) { self.model = model }
+    public var body: some View {
+        ZStack {
+            Look.ground.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("Tasks").font(.title2.weight(.bold))
+                    Spacer()
+                    Button("Done") { model.tasksOpen = false }.buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline)
+                }
+                Text("What \(model.homeTitle.isEmpty ? "Home" : model.homeTitle) keeps for you to do. Tick one when it is done.")
+                    .font(.footnote).foregroundStyle(Look.quiet)
+                if !model.nextLine(model.pretendTime ?? Date()).isEmpty {
+                    Label(model.nextLine(model.pretendTime ?? Date()), systemImage: "bell").font(.subheadline).foregroundStyle(Look.quiet)
+                }
+                ScrollView {
+                    VStack(spacing: 8) {
+                        if model.tasks.isEmpty {
+                            Text("No open tasks.").foregroundStyle(Look.quiet).padding(.top, 40)
+                        }
+                        ForEach(Array(model.tasks.enumerated()), id: \.offset) { _, task in
+                            Button { model.onTaskDone(task) } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                    Image(systemName: "circle").font(.title3).foregroundStyle(Look.accent)
+                                    Text(Words.format(task)).font(.body).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .padding(.horizontal, 14).padding(.vertical, 12)
+                                .background(Look.card, in: RoundedRectangle(cornerRadius: 12))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text(task))
+                            .accessibilityHint(Text("Marks it done"))
+                        }
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
+        .frame(minWidth: 380, minHeight: 520)
     }
 }
 
@@ -828,6 +917,12 @@ public struct SessionsSheet: View {
                             .buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline).disabled(!model.there)
                             .padding(.trailing, 14)
                     }
+                    // In the home session's conversation: what it keeps for the user to do.
+                    if model.remindersKnown, !model.newOpen, session?.home == true {
+                        Button { model.tasksOpen = true } label: { Label(model.tasks.isEmpty ? "Tasks" : "Tasks \(model.tasks.count)", systemImage: "checklist") }
+                            .buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline)
+                            .padding(.trailing, 14)
+                    }
                     Button("Done") { model.sessionsOpen = false }.buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline)
                 }
                 // A question waits on the home screen, which this sheet covers.
@@ -839,7 +934,8 @@ public struct SessionsSheet: View {
             .padding(20)
         }
         // At the top, away from the writing box and the keyboard at the bottom.
-        .modifier(Toasts(model: model, shown: model.sessionsOpen))
+        .modifier(Toasts(model: model, shown: model.sessionsOpen && !model.tasksOpen))
+        .sheet(isPresented: $model.tasksOpen) { TasksSheet(model: model) }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .frame(minWidth: 380, minHeight: 520)

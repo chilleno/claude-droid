@@ -57,6 +57,14 @@ public final class Eyes: NSObject {
     public var findsPeople = true
     /// What to do when Claude wants to be heard: the app may play a sound of its own.
     public var onNotice: () -> Void = {}
+    /// An alarm of the home session rings: louder than a notice, and again now and then
+    /// while its card is on the screen (the app may play a sound and buzz).
+    public var onAlarm: () -> Void = {}
+    /// The alarms already rung here ("id@rang"), when the one on the screen last sounded, and
+    /// how many times more it may.
+    var alarmsRung: Set<String> = []
+    var alarmSounded = Date.distantPast
+    var alarmSoundsLeft = 0
     /// The moment to ask for notifications (once paired, and when "Listen here" is
     /// pressed): the user has just shown that this phone is to hear from the Mac.
     public var onWantsNotifications: () -> Void = {}
@@ -117,11 +125,16 @@ public final class Eyes: NSObject {
             if !on {
                 if model.talking { endTalk(wanted: false) }
                 model.asks = []; model.shown = nil; clearToasts(); model.sessions = []; model.homeName = ""; model.sessionsOpen = false; model.attentionOpen = false; model.words = ""; voice.hush()
+                model.ringing = []; model.nextReminder = ""; model.nextReminderAt = 0; model.tasks = []
             }
             applyListening()
             tick()
         }
         model.onOpen = { [unowned self] session in link.open(session: session) }
+        // Answered here: gone from here at once; the Mac takes it away from the notch and the other phones.
+        model.onReminderDone = { [unowned self] id in link.reminderDone(id: id); model.ringing.removeAll { $0.id == id } }
+        model.onReminderSnooze = { [unowned self] id in link.reminderSnooze(id: id, minutes: 10); model.ringing.removeAll { $0.id == id } }
+        model.onTaskDone = { [unowned self] task in link.taskDone(task: task); model.tasks.removeAll { $0 == task } }
         model.onTerminal = { [unowned self] open, cols, rows in
             if open { link.terminalOpen(cols: UInt16(clamping: cols), rows: UInt16(clamping: rows)) } else { link.terminalClose() }
             // While it is shown, what it writes is taken often: typing shows at once.
@@ -257,6 +270,10 @@ public final class Eyes: NSObject {
         if let until = shownUntil, Date() >= until { model.shown = nil; shownUntil = nil }
         if let until = toastUntil, Date() >= until { nextToast() }
         takeEvents()
+        // An alarm on the screen sounds again every half minute, a few times, while the app is in front.
+        if model.alarm != nil, alarmSoundsLeft > 0, Date().timeIntervalSince(alarmSounded) >= 30, platform.front() {
+            alarmSoundsLeft -= 1; alarmSounded = Date(); onAlarm()
+        }
         // The question being answered by voice went (answered on the Mac, or cancelled): the
         // recording is not for anything any more.
         if model.answering, model.current?.id != answering {
@@ -359,6 +376,7 @@ public final class Eyes: NSObject {
             // the phone keeps what was said and sends it once the Mac is back, and the Mac
             // keeps its answer. Only when that cannot be (`lost`) is it said.
             model.there = false; model.note = why; model.asks = []; model.sessions = []; model.homeName = ""; model.telling = false
+            model.ringing = []; model.nextReminder = ""; model.nextReminderAt = 0; model.tasks = []; model.tasksOpen = false
             model.foldersLoading = false
             model.watched = false
             if model.following { setFollowing(false) }
@@ -387,6 +405,8 @@ public final class Eyes: NSObject {
             guard takesMessages else { link.done(id: id, problem: model.attending ? "Messages are switched off on the device." : "That device is not listening right now: someone has to press “Listen here” on it."); return }
             // What Claude did ("Fix the login finished"): a passing notice over the screen,
             // which neither takes the screen nor waits for an OK.
+            // An alarm, from a Mac that tells of reminders: its card shows it (and sounds), not a passing notice.
+            if notice == "alarm", model.remindersKnown { link.done(id: id, problem: ""); return }
             if !notice.isEmpty {
                 toast(Toast(id: id, kind: notice, title: title, text: text, session: session))
                 onNotice()
@@ -430,7 +450,17 @@ public final class Eyes: NSObject {
             // The screen says so for as long as it lasts.
             model.watched = on && model.cameraOn
             applyWatching()
-        case .sessions(let sessions, let home, let relays, let terminal, let lenses):
+        case .reminders(let next, let nextAt, let ringing, let tasks):
+            guard takesMessages else { return }
+            model.nextReminder = next; model.nextReminderAt = nextAt
+            if model.ringing != ringing { model.ringing = ringing }
+            if model.tasks != tasks { model.tasks = tasks }
+            // A new alarm: it sounds now, and again while its card stays.
+            let keys = Set(ringing.filter(\.alarm).map { "\($0.id)@\(Int($0.rang))" })
+            if !keys.subtracting(alarmsRung).isEmpty { alarmSoundsLeft = 9; alarmSounded = Date(); onAlarm() }
+            alarmsRung = keys
+        case .sessions(let sessions, let home, let relays, let terminal, let lenses, let reminders):
+            if model.remindersKnown != reminders { model.remindersKnown = reminders }
             model.sessions = takesMessages ? sessions : []
             model.homeName = takesMessages ? home : ""
             model.relays = relays

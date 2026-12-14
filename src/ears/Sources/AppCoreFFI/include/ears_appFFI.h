@@ -405,6 +405,28 @@ void uniffi_ears_app_fn_func_home_terminal_view(uint16_t cols, uint16_t rows, Ru
 int8_t uniffi_ears_app_fn_func_home_terminal_write(RustBuffer data, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_REMINDER_DONE
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_REMINDER_DONE
+RustBuffer uniffi_ears_app_fn_func_reminder_done(RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_REMINDER_SNOOZE
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_REMINDER_SNOOZE
+RustBuffer uniffi_ears_app_fn_func_reminder_snooze(RustBuffer id, uint32_t minutes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_REMINDERS_NEXT
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_REMINDERS_NEXT
+RustBuffer uniffi_ears_app_fn_func_reminders_next(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_REMINDERS_RINGING
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_REMINDERS_RINGING
+RustBuffer uniffi_ears_app_fn_func_reminders_ringing(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_FINAL_WORDS
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_FINAL_WORDS
 RustBuffer uniffi_ears_app_fn_func_device_final_words(RustBuffer transcript, int8_t after_name, RustBuffer names, RustCallStatus *_Nonnull out_status
@@ -800,6 +822,30 @@ uint16_t uniffi_ears_app_checksum_func_home_terminal_view(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_TERMINAL_WRITE
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_TERMINAL_WRITE
 uint16_t uniffi_ears_app_checksum_func_home_terminal_write(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_REMINDER_DONE
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_REMINDER_DONE
+uint16_t uniffi_ears_app_checksum_func_reminder_done(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_REMINDER_SNOOZE
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_REMINDER_SNOOZE
+uint16_t uniffi_ears_app_checksum_func_reminder_snooze(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_REMINDERS_NEXT
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_REMINDERS_NEXT
+uint16_t uniffi_ears_app_checksum_func_reminders_next(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_REMINDERS_RINGING
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_REMINDERS_RINGING
+uint16_t uniffi_ears_app_checksum_func_reminders_ringing(void
     
 );
 #endif

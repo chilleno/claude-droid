@@ -16,6 +16,8 @@
 //!   claude-relay say ID TEXT         send one of them a message
 //!   claude-relay projects [WORDS]    the trusted project folders a session may be started in
 //!   claude-relay start PROJECT [--name TITLE] [TEXT]   a new session there (Droid Ears opens it)
+//!   claude-relay remind WHEN TEXT [--alarm] [--repeat daily|weekdays|weekly]   a reminder of the home session's (Droid Ears rings it)
+//!   claude-relay reminders | forget ID | snooze ID [10m]
 //!   claude-relay config [KEY on|off]
 //!   claude-relay version
 
@@ -27,6 +29,6 @@ fn main() {
     }
     // No droid is handed in: this program has none.
     if relay_cli::run(&args, None) { return }
-    println!("usage: claude-relay hook EVENT | ask question|permission | channel | remote … | sessions [ID] | say ID TEXT | projects [WORDS] | start PROJECT [--name TITLE] [TEXT] | config [KEY on|off] | version");
+    println!("usage: claude-relay hook EVENT | ask question|permission | channel | remote … | sessions [ID] | say ID TEXT | projects [WORDS] | start PROJECT [--name TITLE] [TEXT] | remind WHEN TEXT [--alarm] [--repeat daily|weekdays|weekly] | reminders | forget ID | snooze ID [10m] | config [KEY on|off] | version");
     std::process::exit(64);
 }

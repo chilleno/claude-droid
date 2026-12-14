@@ -192,7 +192,13 @@ pub enum DeviceEvent {
     /// here (`terminal_open`); false: an older Mac, and only its conversation is shown.
     /// `lenses`: the Mac rewrites what is written for the home session with lenses
     /// (`rewrite`); false: an older Mac, and none is offered.
-    Sessions { sessions: Vec<DeviceSession>, home: String, relays: bool, terminal: bool, lenses: bool },
+    /// `reminders`: the Mac takes Done and Snooze on the home session's reminders
+    /// (`reminder_done`, `reminder_snooze`) and ticked tasks (`task_done`).
+    Sessions { sessions: Vec<DeviceSession>, home: String, relays: bool, terminal: bool, lenses: bool, reminders: bool },
+    /// The home session's next reminder (its text, and when: seconds since 1970; empty and 0:
+    /// none), those that ring now (an alarm is shown as a card that stays until answered), and
+    /// the open tasks of its tasks.md. Again whenever any of it changes.
+    Reminders { next: String, next_at: f64, ringing: Vec<DeviceReminder>, tasks: Vec<String> },
     /// What came of a `rewrite`: the text after the language lens (empty without one) and
     /// the text to send (`last`); or, in `error`, why nothing came of it.
     Rewritten { id: String, language: String, last: String, error: String },
@@ -213,6 +219,19 @@ pub enum DeviceEvent {
     /// What the Mac speaks, once per connection, and the banner the phone shows for it: empty
     /// when they speak alike, else which app is older and is to be updated.
     Mac { protocol: u32, app: String, banner: String },
+}
+
+/// A reminder of the home session that rings now.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct DeviceReminder {
+    pub id: String,
+    pub text: String,
+    /// An alarm: a card that stays, with a sound; else a passing notice.
+    pub alarm: bool,
+    /// When it rang, seconds since 1970 by the Mac's clock.
+    pub rang: f64,
+    /// "missed at today 09:00" when it rang late; empty: on time.
+    pub missed: String,
 }
 
 /// A project folder on the Mac that a new session can be started in.
@@ -364,7 +383,9 @@ impl DeviceLink {
             Event::Watch { on } => DeviceEvent::Watch { on },
             Event::Terminal { reset, data, running, cols, rows } => DeviceEvent::Terminal { reset, data, running, cols, rows },
             Event::Rewritten { id, language, last, error } => DeviceEvent::Rewritten { id, language, last, error },
-            Event::Sessions { sessions, home, relays, terminal, lenses } => DeviceEvent::Sessions { home, relays, terminal, lenses, sessions: sessions.into_iter().map(|s| DeviceSession {
+            Event::Reminders { next, next_at, ringing, tasks } => DeviceEvent::Reminders { next, next_at, tasks, ringing: ringing.into_iter().map(|r| DeviceReminder {
+                id: r.id, text: r.text, alarm: r.alarm, rang: r.rang, missed: r.missed }).collect() },
+            Event::Sessions { sessions, home, relays, terminal, lenses, reminders } => DeviceEvent::Sessions { home, relays, terminal, lenses, reminders, sessions: sessions.into_iter().map(|s| DeviceSession {
                 id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home, asks: s.asks }).collect() },
             Event::Told { id, session, problem, waits } => DeviceEvent::Told { id, session, problem, waits },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
@@ -413,6 +434,12 @@ impl DeviceLink {
     pub fn rewrite(&self, id: String, text: String, language: String, expert: String) { self.link.rewrite(&id, &text, &language, &expert) }
     /// The Mac's recent project folders are wanted; a `Folders` event answers.
     pub fn want_folders(&self) { self.link.want_folders() }
+    /// Done on a reminder that rings, by its id: it stops ringing on the Mac and every phone.
+    pub fn reminder_done(&self, id: String) { self.link.reminder_do(&id, "done", 0) }
+    /// Snooze it: it rings again in `minutes` (0: ten).
+    pub fn reminder_snooze(&self, id: String, minutes: u32) { self.link.reminder_do(&id, "snooze", minutes) }
+    /// An open task of the home session's tasks.md was ticked here, by its text: the Mac marks it done there.
+    pub fn task_done(&self, task: String) { self.link.task_done(&task) }
     /// Start a new session in one of those folders (by its path), with `text` first when
     /// there is any; a `Started` event answers with the same id.
     pub fn start_session(&self, id: String, folder: String, text: String) { self.link.start_session(&id, &folder, &text) }

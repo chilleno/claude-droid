@@ -442,6 +442,19 @@ pub fn notice(home: &Path, event: &str, session: &SessionInfo, now: f64) -> Vec<
     send_all(home, &note, &to, now, record_file().as_deref())
 }
 
+/// A reminder (`event` "reminder") or an alarm ("alarm") of the home session that rang: a
+/// notification for every phone that gets one now (not in front), when notifications are set
+/// up on this Mac; a tap opens the home session (`session`, its id). Answers the lines for
+/// the log; nothing when no key was chosen (notifications are not set up).
+pub fn reminder(home: &Path, event: &str, text: &str, session: &str, now: f64) -> Vec<String> {
+    if !key_file(home).exists() { return vec![] }
+    let to = receivers(home, now);
+    if to.is_empty() { return vec![] }
+    let title = if event == "alarm" { "Alarm" } else { "Reminder" };
+    let note = Note { event: event.into(), title: title.into(), body: text.into(), session: session.into(), ..Default::default() };
+    send_all(home, &note, &to, now, record_file().as_deref())
+}
+
 /// "Send a test notification": to every paired phone that gave its address, in front or not.
 /// Answers what became of it, in words.
 pub fn test(home: &Path, now: f64) -> (String, Vec<String>) {
@@ -489,6 +502,19 @@ mod tests {
                  state: DeviceState { front, messages: true, ..Default::default() }, asks: true, notices: true, look: true, listen: true }
     }
     fn token(sandbox: bool) -> PushToken { PushToken { token: "ab".repeat(32), sandbox } }
+
+    #[test]
+    fn a_reminder_is_a_notification_only_where_notifications_are_set_up() {
+        let home = home("reminder");
+        // No key chosen: nothing is tried, and what Settings says of the last one stays as it was.
+        assert!(reminder(&home, "alarm", "Pills", "h1", 1000.0).is_empty());
+        assert!(!home.join("push").join("status.json").exists());
+        let note = Note { event: "alarm".into(), title: "Alarm".into(), body: "Pills (missed at today 09:00)".into(), session: "h1".into(), ..Default::default() };
+        let sent = payload(&note);
+        assert_eq!((sent["aps"]["alert"]["title"].as_str(), sent["session"].as_str(), sent["aps"]["sound"].as_str()), (Some("Alarm"), Some("h1"), Some("default")),
+                   "a tap opens the home session; it sounds");
+        let _ = std::fs::remove_dir_all(home);
+    }
 
     #[test]
     fn the_token_is_signed_as_apple_checks_it() {

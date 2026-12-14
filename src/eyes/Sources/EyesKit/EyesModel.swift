@@ -284,6 +284,44 @@ public enum LensDecision { case send, edit, original, cancel }
     /// Empty when they speak alike.
     public var macBanner = ""
 
+    // The home session's reminders and tasks, as the Mac keeps them.
+    /// The Mac takes Done and Snooze from here, and ticked tasks (false: an older Mac).
+    public var remindersKnown = false
+    /// The next reminder: its text, and when (seconds since 1970; 0: none).
+    public var nextReminder = ""
+    public var nextReminderAt: Double = 0
+    /// Those ringing now, the newest first; an alarm among them has a card that stays.
+    public var ringing: [DeviceReminder] = []
+    /// The alarm on the screen: the newest one ringing.
+    public var alarm: DeviceReminder? { ringing.first { $0.alarm } }
+    /// The open tasks of the home session's tasks.md.
+    public var tasks: [String] = []
+    /// The Tasks sheet, from the home session's conversation.
+    public var tasksOpen = false
+    /// The line under the home session's card: "Next: Stretch · 17:30"; empty: none.
+    public func nextLine(_ now: Date) -> String {
+        guard !nextReminder.isEmpty, nextReminderAt > 0 else { return "" }
+        return "Next: \(nextReminder) · \(Self.when(Date(timeIntervalSince1970: nextReminderAt), now))"
+    }
+    /// "17:30" today, "tomorrow 09:00", "Mon 09:00" within a week, else "21 Dec 09:00".
+    public static func when(_ at: Date, _ now: Date) -> String {
+        let calendar = Calendar.current
+        let time = String(format: "%02d:%02d", calendar.component(.hour, from: at), calendar.component(.minute, from: at))
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: at)).day ?? 0
+        let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        switch days {
+        case 0: return time
+        case 1: return "tomorrow \(time)"
+        case 2..<7: return "\(names[calendar.component(.weekday, from: at) - 1]) \(time)"
+        default: return "\(calendar.component(.day, from: at)) \(months[calendar.component(.month, from: at) - 1]) \(time)"
+        }
+    }
+    /// Done, or Snooze for ten minutes, on a reminder that rings (by its id).
+    @ObservationIgnored public var onReminderDone: (String) -> Void = { _ in }
+    @ObservationIgnored public var onReminderSnooze: (String) -> Void = { _ in }
+    /// An open task ticked in the Tasks sheet (by its text): the Mac marks it done.
+    @ObservationIgnored public var onTaskDone: (String) -> Void = { _ in }
+
     @ObservationIgnored public var onPair: () -> Void = {}
     @ObservationIgnored public var onUnpair: () -> Void = {}
     @ObservationIgnored public var onSwitches: () -> Void = {}
