@@ -165,7 +165,7 @@ public struct Toast: Equatable {
     /// older Mac, and only its conversation is).
     public var homeTerminal = false
     /// In the home session's conversation: its terminal (true), or what was last said (false).
-    public var showTerminal = true
+    public var showTerminal = false
     /// Its Claude runs, as its terminal last said.
     public var terminalRunning = true
     /// What its terminal sent, for the view that shows it.

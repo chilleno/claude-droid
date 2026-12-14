@@ -77,7 +77,7 @@ enum Pictures {
             // The home session's terminal, on a Mac that runs it in one: Claude Code as it shows
             // itself there (made up), the keys its menus need, and the writing box.
             if name == "session-home-terminal" {
-                model.relays = true; model.homeTerminal = true; model.sessionsOpen = true; model.picked = "h"
+                model.relays = true; model.homeTerminal = true; model.showTerminal = true; model.sessionsOpen = true; model.picked = "h"
                 model.sessions[0].status = "idle"; model.sessions[0].agents = 0
                 // The size the phone's room makes it (the Mac's view is closed).
                 model.terminal.pretend(pretendHomeScreen(cols: 46), cols: 46, rows: 22)

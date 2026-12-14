@@ -949,8 +949,8 @@ public struct SessionsSheet: View {
         // as Claude Code shows itself there; or what was last said, as before.
         if session.home, model.homeTerminal {
             Picker("Show", selection: Binding(get: { model.showTerminal }, set: { model.showTerminal = $0 })) {
-                Text("Terminal").tag(true)
                 Text("Chat").tag(false)
+                Text("Terminal").tag(true)
             }
             .pickerStyle(.segmented)
             if model.showTerminal { HomeTerminalBox(model: model).frame(minHeight: 260) } else { chat }
