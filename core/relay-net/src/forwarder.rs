@@ -217,16 +217,26 @@ mod tests {
         let record = link.join("record.jsonl");
         std::fs::write(&record, "{\"type\":\"assistant\",\"message\":{\"model\":\"claude-opus-5-5\",\"content\":[{\"type\":\"text\",\"text\":\"All green.\"}]}}\n").unwrap();
         let running = relay_core::sessions::Session { id: "s-1".into(), pid: 7, status: "idle".into(), place: "iterm".into(), tty: "/dev/ttys001".into(),
-            channel: true, transcript: record.to_string_lossy().into_owned(), info: relay_core::session::SessionInfo { title: "Checkout".into(), ..Default::default() }, updated: 1.0, agents: 0, unrecorded: false };
+            channel: true, transcript: record.to_string_lossy().into_owned(), info: relay_core::session::SessionInfo { title: "Checkout".into(), ..Default::default() }, updated: 1.0, agents: 0, unrecorded: false, takes: false };
         // The Mac's Sessions window is open.
         relay_core::sessions::watch(&mac);
-        let forwarder = Forwarder::start_with(&link, "Mac mini", Arc::new(move || vec![running.clone()]));
+        // Two more: one at work in an iTerm2 tab, one in the Claude app.
+        let working = relay_core::sessions::Session { id: "s-2".into(), status: "busy".into(), channel: false, ..running.clone() };
+        let in_app = relay_core::sessions::Session { id: "s-3".into(), place: "app".into(), tty: String::new(), channel: false, ..running.clone() };
+        let forwarder = Forwarder::start_with(&link, "Mac mini", Arc::new(move || vec![running.clone(), working.clone(), in_app.clone()]));
         let (mac_asks, link_asks) = (mac.join("asks"), link.join("asks"));
 
         // The Mac learns of the session and of what was last said in it; not where its files are.
         assert!(wait_until(|| !relay_core::sessions::remote(&mac, now()).is_empty(), 3.0), "the sessions reached the Mac");
         let (key, report) = relay_core::sessions::remote(&mac, now()).remove(0);
-        assert_eq!((report.computer.as_str(), report.sessions.len()), ("Mac mini", 1));
+        assert_eq!((report.computer.as_str(), report.sessions.len()), ("Mac mini", 3));
+        // Which of them take a message there: by the channel, typed into the tab; not the app's.
+        assert_eq!(report.sessions.iter().map(|s| (s.id.as_str(), s.takes)).collect::<Vec<_>>(), [("s-1", true), ("s-2", true), ("s-3", false)]);
+        assert!(relay_core::sessions::view_only(&report.sessions[1]).is_none() && relay_core::sessions::view_only(&report.sessions[2]).unwrap().contains("Claude app"));
+        // While it works there, nothing is handed over: it would be typed.
+        assert!(relay_core::sessions::send_remote(&mac, &key, "s-2", "hi", now(), 3.0).unwrap_err().contains("working"));
+        assert!(relay_core::sessions::send_remote(&mac, &key, "s-3", "hi", now(), 3.0).unwrap_err().contains("Claude app"));
+        assert!(relay_core::sessions::pending_say(&mac, &key).is_empty());
         assert_eq!((report.sessions[0].info.title.as_str(), report.sessions[0].info.computer.as_str(), report.sessions[0].transcript.as_str()), ("Checkout", "Mac mini", ""));
         assert!(wait_until(|| relay_core::sessions::remote_lines(&mac, &key, "s-1").iter().any(|l| l.text == "All green."), 3.0), "and what was said");
 

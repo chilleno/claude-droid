@@ -267,12 +267,12 @@ fn sessions(id: &str) {
                 format!("  (the home session \"{}\")", relay_core::home::Home::read(&settings(), &home()).label())
             } else { String::new() };
             println!("{}  {}  {}  {}  [{}]{home}\n    {}", s.id, s.status, s.place, title(s), s.info.line(),
-                     sessions::why_not(s, &asks).unwrap_or_else(|| format!("a message can be sent: claude-relay say {} TEXT ({})", s.id, if s.channel { "through the channel" } else if s.place == relay_core::terminal::PLACE { "typed into its terminal in Droid Ears" } else { "typed into iTerm2" })));
+                     sessions::why_not(s, &asks).map(|why| if sessions::view_only(s).is_some() { format!("{why}{}", by_send_message(s)) } else { why }).unwrap_or_else(|| format!("a message can be sent: claude-relay say {} TEXT ({})", s.id, if s.channel { "through the channel" } else if s.place == relay_core::terminal::PLACE { "typed into its terminal in Droid Ears" } else { "typed into iTerm2" })));
         }
         for (_, report) in &others {
             for s in &report.sessions {
                 println!("{}  {}  on {}  {}  [{}]\n    {}", s.id, s.status, report.computer, title(s), s.info.line(),
-                         sessions::why_not(s, &[]).unwrap_or_else(|| format!("a message can be sent: claude-relay say {} TEXT (through its channel on {})", s.id, report.computer)));
+                         sessions::why_not(s, &[]).unwrap_or_else(|| format!("a message can be sent: claude-relay say {} TEXT ({} on {})", s.id, if s.channel { "through its channel" } else { "typed into its iTerm2 tab" }, report.computer)));
             }
         }
         return;
@@ -288,6 +288,14 @@ fn sessions(id: &str) {
     for line in lines {
         println!("--- {} {}\n{}", if line.user { "you" } else { "claude" }, line.at, line.text);
     }
+}
+
+/// For a session of this Mac that `claude-relay` could not give a message to: the way that
+/// still reaches it from a Claude Code session (the home session's), Claude Code's own
+/// SendMessage. Empty for sessions of other computers, which SendMessage does not reach.
+pub fn by_send_message(session: &relay_core::sessions::Session) -> String {
+    if !session.info.computer.is_empty() || session.unrecorded { return String::new() }
+    format!(" From a Claude Code session, send it with SendMessage instead, to {} (or the name ListAgents shows for it).", session.id)
 }
 
 fn now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) }
@@ -324,7 +332,11 @@ fn say(id: &str, text: &str) {
     };
     match outcome {
         Ok(place) => println!("SENT: to {id} on {place}. Look with `claude-relay sessions {id}` once it is idle."),
-        Err(why) => { println!("NOT_SENT: {why}"); std::process::exit(1) }
+        Err(why) => {
+            let instead = running.iter().find(|s| s.id == id).map(by_send_message).unwrap_or_default();
+            println!("NOT_SENT: {why}{instead}");
+            std::process::exit(1)
+        }
     }
 }
 
@@ -376,7 +388,16 @@ fn ask_session(id: &str, text: &str, for_report: bool) {
                 house::Handed::Waits => println!("WAITS: {id} is busy; it gets this once it is idle (within half an hour, while Droid Ears runs). {report}"),
             }
         }
-        Err(why) => not_sent(&why),
+        Err(why) => match running.iter().find(|s| s.id == id).filter(|s| !by_send_message(s).is_empty()) {
+            // Claude Code's own SendMessage still reaches it: the same request, for that.
+            Some(_) => {
+                println!("NOT_SENT: {why}\nSEND_WITH_SENDMESSAGE: send it with Claude Code's SendMessage instead, to {id} (or the name ListAgents shows for it), \
+                          as the text between the two lines below, word for word. Then confirm it went; its report comes to you as a message.\n\
+                          ----- text for SendMessage -----\n{}\n----- end of the text -----", wrap(false));
+                std::process::exit(1)
+            }
+            None => not_sent(&why),
+        },
     }
 }
 
@@ -593,6 +614,7 @@ fn config(args: &[String]) {
         println!("ears_mode={}   (session: what you say is typed into the Claude window in front; own: a separate Claude answers)", value("ears_mode", "session"));
         println!();
         on_off("home_session");
+        on_off("home_resume");
         let home_now = relay_core::home::Home::read(&settings, &home());
         println!("home_name={}   (shown on the Mac and the phones, and the first wake word)", home_now.label());
         println!("home_folder={}   (where it runs and keeps its memory)", home_now.folder.display());
@@ -662,7 +684,7 @@ fn config(args: &[String]) {
             std::process::exit(64);
         }
     } else if !relay_core::settings::SWITCHES.iter().any(|s| s.key == key) {
-        println!("usage: droidctl config [notifications|autostart|yesno|working|mac_sounds|mac_notch|mac_ask|remote_receive|voice_banner|voice_speak|home_session|updates on|off] | ears_mode session|own | home_name NAME | home_folder PATH | update_feed https://ADDRESS|none");
+        println!("usage: droidctl config [notifications|autostart|yesno|working|mac_sounds|mac_notch|mac_ask|remote_receive|voice_banner|voice_speak|home_session|home_resume|updates on|off] | ears_mode session|own | home_name NAME | home_folder PATH | update_feed https://ADDRESS|none");
         std::process::exit(64);
     } else if !["on", "off"].contains(&argument(1)) {
         println!("usage: droidctl config {key} on|off");

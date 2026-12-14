@@ -62,6 +62,11 @@ pub struct Session {
     /// session's environment): nothing said in it can ever be read here.
     #[serde(default)]
     pub unrecorded: bool,
+    /// Of another computer's session: that computer's Droid Link says a message from the
+    /// paired Mac can be given to it there (through its channel, or typed into its iTerm2
+    /// tab, as on that Mac itself). Droid Links before this was told leave it false.
+    #[serde(default)]
+    pub takes: bool,
 }
 
 /// One thing said in a session.
@@ -157,7 +162,7 @@ fn tail(path: &str, bytes: u64) -> String {
 
 /// The session's record: in the folder named after where it was started, else wherever a
 /// record of that id is.
-fn transcript_of(config: &Path, cwd: &str, id: &str) -> String {
+pub(crate) fn transcript_of(config: &Path, cwd: &str, id: &str) -> String {
     let projects = config.join("projects");
     let slug: String = cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     let file = format!("{id}.jsonl");
@@ -186,7 +191,7 @@ fn model_and_branch(text: &str) -> (String, String) {
     (model, branch)
 }
 
-fn safe(id: &str) -> bool { !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') }
+pub(crate) fn safe(id: &str) -> bool { !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') }
 
 // ---- the hooks' own mark of a session ----
 
@@ -391,6 +396,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
             channel: crate::relay::channel_wanted(&process.args) && crate::relay::channel_of(asks_dir, pid).is_some(),
             agents: 0,
             unrecorded,
+            takes: false,
         });
     }
     // Sessions Claude Code keeps no record of (yet), found by the hooks' marks. A mark whose
@@ -417,6 +423,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
             channel: crate::relay::channel_wanted(&process.args) && crate::relay::channel_of(asks_dir, pid).is_some(),
             agents: 0,
             unrecorded,
+            takes: false,
         });
     }
     tidy_agents(asks_dir);
@@ -507,24 +514,43 @@ pub fn view_only(session: &Session) -> Option<String> {
         return Some(UNRECORDED.into());
     }
     if !session.info.computer.is_empty() {
-        // On another computer nothing is ever typed: only its channel can take a message.
-        if session.channel { return None }
-        return Some(format!("On {}, without this plugin's channel. View only: nothing is typed on another computer.", session.info.computer));
+        // The other computer's Droid Link gives it a message there, as that computer would:
+        // through its channel, else typed into its iTerm2 tab.
+        if session.channel || session.takes { return None }
+        let computer = &session.info.computer;
+        return Some(match session.place.as_str() {
+            // It could take one there; the Droid Link there does not say it gives one.
+            "iterm" | crate::terminal::PLACE => format!("On {computer}, in a terminal tab: its Droid Link is too old to type a message into it. Update Droid Link on {computer}."),
+            "app" => format!("On {computer}, in the Claude app: {APP_NOTE}"),
+            _ => format!("On {computer}, in a terminal other than iTerm2, without this plugin's channel switched on. View only."),
+        });
     }
     // Through the channel nothing is typed: it can take a message whatever the session does.
     if session.channel { return None }
     match session.place.as_str() {
         "iterm" | crate::terminal::PLACE if !session.tty.is_empty() => None,
-        "app" => Some("Runs in the Claude app, without this plugin's channel. View only: nothing can be typed there.".into()),
-        _ => Some("Runs in a terminal other than iTerm2, without this plugin's channel. View only.".into()),
+        "app" => Some(format!("Runs in the Claude app: {APP_NOTE}")),
+        _ => Some("Runs in a terminal other than iTerm2, without this plugin's channel switched on (start it with --channels). View only.".into()),
     }
 }
+
+/// Why a session of the Claude app takes nothing from Droid Ears, and what does reach it.
+/// The app starts Claude Code without `--channels`: this plugin's channel runs there, but
+/// Claude Code drops what it hands over ("not in --channels list for this session").
+pub const APP_NOTE: &str = "the app starts it without channels, so Claude Code ignores what this plugin's channel hands it, \
+and nothing can be typed there. The home session can still reach it: pick it in Home's To menu (Home sends it with \
+Claude Code's SendMessage).";
 
 /// Why nothing can be typed into this session right now; None when it can. `asks`: what
 /// waits at the notch.
 pub fn why_not(session: &Session, asks: &[Ask]) -> Option<String> {
     if let Some(why) = view_only(session) { return Some(why) }
-    if session.channel || !session.info.computer.is_empty() { return None }
+    if session.channel { return None }
+    if !session.info.computer.is_empty() {
+        // Typed there: only while it is idle, as here.
+        if session.status != "idle" { return Some("Claude is working there. A message can be sent when it is idle.".into()) }
+        return None;
+    }
     let prefixes = [format!("typed-{}-", session.pid), format!("relay-{}-", session.pid)];
     if asks.iter().any(|ask| prefixes.iter().any(|p| ask.id.starts_with(p))) {
         return Some("It waits for your answer to a question or a permission. Answer that first.".into());
@@ -606,14 +632,14 @@ fn through_channel(asks_dir: &Path, session: &Session, text: &str) -> Result<(),
     Err("The session's channel did not take it. Start the session anew to get the current channel.".into())
 }
 
-/// A message that came from the paired Mac for a session of this computer: handed to that
-/// session's channel, and only to a channel — nothing is ever typed for another computer.
-/// Err says what stood in the way.
+/// A message that came from the paired Mac for a session of this computer: given to it as
+/// a message from this computer's own Sessions window would be — through its channel, else
+/// typed into its iTerm2 tab (only while it is idle and waits for no answer). Err says what
+/// stood in the way.
 pub fn deliver(sessions: &[Session], asks_dir: &Path, id: &str, text: &str) -> Result<(), String> {
     if text.trim().is_empty() { return Err("There is nothing to send.".into()) }
-    let Some(session) = sessions.iter().find(|s| s.id == id) else { return Err("That session is no longer running there.".into()) };
-    if !session.channel { return Err("That session has no channel there. Nothing is typed on another computer.".into()) }
-    through_channel(asks_dir, session, text)
+    if !sessions.iter().any(|s| s.id == id) { return Err("That session is no longer running there.".into()) }
+    send(sessions, asks_dir, id, text)
 }
 
 // ---- sessions of other computers ----
@@ -642,8 +668,10 @@ fn write_whole(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 /// What is told to another computer about a session: not where its files are.
+/// Whether it takes a message from the paired Mac is said (`takes`), from what is known here.
 pub fn for_report(session: &Session) -> Session {
-    Session { tty: String::new(), transcript: String::new(), ..session.clone() }
+    let takes = session.info.computer.is_empty() && view_only(session).is_none();
+    Session { tty: String::new(), transcript: String::new(), takes, ..session.clone() }
 }
 
 /// Keep a computer's report. `key`: its key in hex, which names its files. Sessions with an
@@ -933,6 +961,29 @@ mod tests {
     }
 
     #[test]
+    fn a_claude_app_session_runs_the_channel_but_takes_nothing_through_it() {
+        // As found: the app starts Claude Code without --channels; this plugin's channel runs
+        // under it all the same (and says it carries messages), but Claude Code drops them.
+        let (home, _) = home_with_sessions("app-channel");
+        let asks = home.join("asks");
+        crate::relay::mark_channel(&asks, 12, std::process::id());
+        let app_args = "/Users/me/Library/Application Support/Claude/claude-code/claude --output-format stream-json --verbose --input-format stream-json --resume=bbbb-2";
+        let procs = |flags: &'static str| move |_: &[u32]| HashMap::from([
+            (12, Proc { tty: String::new(), args: format!("{app_args}{flags}"), term_program: Some("claude-desktop".into()), lc_terminal: None, child: false })]);
+        let sessions = local(&home, &asks, procs(""));
+        let app = sessions.iter().find(|s| s.id == "bbbb-2").unwrap();
+        assert_eq!((app.place.as_str(), app.channel), ("app", false), "its channel runs, but is not switched on");
+        let why = view_only(app).unwrap();
+        assert!(why.contains("without channels") && why.contains("SendMessage") && !why.contains("without this plugin's channel"), "{why}");
+        assert!(send(&sessions, &asks, "bbbb-2", "hello").unwrap_err().contains("without channels"));
+        assert!(!asks.join("say").exists(), "nothing was left for a channel that would drop it");
+        // Started with the channel switched on, the same session takes a message through it.
+        let sessions = local(&home, &asks, procs(" --channels plugin:claude-relay@claude-droid"));
+        assert!(sessions[0].channel && view_only(&sessions[0]).is_none());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
     fn the_home_sessions_own_terminal_is_typed_into() {
         let process = Proc { tty: "/dev/ttys020".into(), args: "/x/claude".into(), term_program: Some("DroidEars".into()), lc_terminal: None, child: false };
         assert_eq!(place_of(&process, Some("cli")), "droid");
@@ -1111,7 +1162,16 @@ mod tests {
         let unknown = Session { status: String::new(), ..iterm.clone() };
         assert!(why_not(&unknown, &[]).is_some(), "not known to be idle is not idle");
         let away = Session { info: SessionInfo { computer: "Mac mini".into(), ..Default::default() }, ..iterm.clone() };
-        assert!(why_not(&away, &[]).unwrap().starts_with("On Mac mini, without"));
+        // In a tab there, told by a Droid Link that does not say it takes a message (too old).
+        assert!(why_not(&away, &[]).unwrap().contains("Update Droid Link on Mac mini"), "{:?}", why_not(&away, &[]));
+        // Its Droid Link says it takes one: typed there, only while it is idle.
+        let away_typed = Session { takes: true, ..away.clone() };
+        assert_eq!(why_not(&away_typed, &[]), None);
+        assert!(why_not(&Session { status: "busy".into(), ..away_typed.clone() }, &[]).unwrap().contains("working"));
+        assert_eq!(view_only(&Session { status: "busy".into(), ..away_typed.clone() }), None, "it can, once idle");
+        // In the Claude app there: view only, and says why.
+        let away_app = Session { place: "app".into(), ..away.clone() };
+        assert!(why_not(&away_app, &[]).unwrap().starts_with("On Mac mini, in the Claude app"));
         // With a channel there it takes a message, whatever it is doing; nothing is typed.
         let away_channel = Session { channel: true, status: "busy".into(), ..away.clone() };
         assert_eq!(why_not(&away_channel, &[]), None);
@@ -1160,7 +1220,12 @@ mod tests {
         let (key, report) = &reports[0];
         assert_eq!((key.as_str(), report.computer.as_str(), report.sessions.len()), ("ab12", "Mac mini", 2));
         assert_eq!((report.sessions[0].info.computer.as_str(), report.sessions[0].tty.as_str(), report.sessions[0].transcript.as_str()), ("Mac mini", "", ""));
-        assert!(why_not(&report.sessions[0], &[]).unwrap().contains("View only"));
+        // Told by a Droid Link that does not say whether it takes a message: an older one.
+        assert!(why_not(&report.sessions[0], &[]).unwrap().contains("Update Droid Link on Mac mini"));
+        // What a computer tells of its sessions says which take a message there.
+        assert!(for_report(&session("s-1")).takes && !for_report(&Session { place: "app".into(), ..session("s-1") }).takes);
+        assert!(!for_report(&Session { info: SessionInfo { computer: "Mac mini".into(), ..Default::default() }, ..session("s-1") }).takes,
+                "only of its own sessions");
         assert_eq!(remote_lines(&home, "ab12", "s-1"), vec![line]);
         assert!(remote_lines(&home, "ab12", "../x").is_empty());
         // A session that ended there: its lines go with the next report.
@@ -1231,7 +1296,7 @@ mod tests {
         let there = Session { id: "s-1".into(), channel: true, ..Default::default() };
         let plain = Session { id: "s-2".into(), ..Default::default() };
         store_report(&home, "ab12", "Mac mini", vec![there, plain], now).unwrap();
-        assert!(send_remote(&home, "ab12", "s-2", "hi", now, 0.3).unwrap_err().contains("without this plugin's channel"));
+        assert!(send_remote(&home, "ab12", "s-2", "hi", now, 0.3).unwrap_err().contains("View only"));
         assert!(send_remote(&home, "zz99", "s-1", "hi", now, 0.3).unwrap_err().contains("no longer tells"));
         assert!(send_remote(&home, "ab12", "s-1", &"x".repeat(LONGEST_SAY + 1), now, 0.3).unwrap_err().contains("too long"));
         let problem = send_remote(&home, "ab12", "s-1", "hi", now, 0.3).unwrap_err();
@@ -1241,13 +1306,22 @@ mod tests {
     }
 
     #[test]
-    fn a_message_from_the_paired_mac_goes_only_to_a_channel() {
+    fn a_message_from_the_paired_mac_is_given_as_this_computer_would() {
         let asks = std::env::temp_dir().join(format!("droid-core-deliver-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&asks);
-        let typed = Session { id: "s-1".into(), pid: 4_000_001, place: "iterm".into(), tty: "/dev/ttys999".into(), status: "idle".into(), ..Default::default() };
-        assert!(deliver(std::slice::from_ref(&typed), &asks, "s-1", "hi").unwrap_err().contains("Nothing is typed"));
-        assert!(deliver(&[typed], &asks, "s-0", "hi").unwrap_err().contains("no longer running"));
-        assert!(!asks.join("say").exists(), "nothing was left anywhere");
+        // Typed into its tab as here: only while it is idle and waits for no answer.
+        let busy = Session { id: "s-1".into(), pid: 4_000_001, place: "iterm".into(), tty: "/dev/ttys999".into(), status: "busy".into(), ..Default::default() };
+        assert!(deliver(std::slice::from_ref(&busy), &asks, "s-1", "hi").unwrap_err().contains("working"));
+        let ask = Ask { id: "typed-4000001-5".into(), kind: Kind::Permission, pid: 4_000_001, at: 0.0, place: String::new(), questions: vec![], session: Default::default(),
+                        remote: false, tool: "Bash".into(), detail: "ls".into(), terminal: "iterm".into(), tty: "/dev/ttys999".into(), transcript: String::new(), call: String::new() };
+        crate::asks::post(&asks, &ask).unwrap();
+        let idle = Session { status: "idle".into(), ..busy.clone() };
+        assert!(deliver(std::slice::from_ref(&idle), &asks, "s-1", "hi").unwrap_err().contains("answer"));
+        // The Claude app there: refused, with why.
+        let app = Session { id: "s-2".into(), place: "app".into(), status: "idle".into(), ..Default::default() };
+        assert!(deliver(&[app], &asks, "s-2", "hi").unwrap_err().contains("Claude app"));
+        assert!(deliver(&[busy], &asks, "s-0", "hi").unwrap_err().contains("no longer running"));
+        assert!(!asks.join("say").exists(), "nothing was left for a channel");
         let _ = std::fs::remove_dir_all(&asks);
     }
 

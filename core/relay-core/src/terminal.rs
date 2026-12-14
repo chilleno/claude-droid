@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -134,19 +135,26 @@ struct Hub {
     size: (u16, u16),
     viewers: Vec<Viewer>,
     started: Option<Instant>,
+    /// When its process was seen gone (None: it runs, or none was started).
+    ended: Option<Instant>,
 }
 
 fn hub() -> &'static Mutex<Hub> {
     static HUB: OnceLock<Mutex<Hub>> = OnceLock::new();
     HUB.get_or_init(|| Mutex::new(Hub { ring: Ring::new(KEPT), generation: 0, child: None, master: None, tty: String::new(),
-                                        folder: PathBuf::new(), size: FIRST_SIZE, viewers: vec![], started: None }))
+                                        folder: PathBuf::new(), size: FIRST_SIZE, viewers: vec![], started: None, ended: None }))
 }
 
 /// Whether its process runs now.
 pub fn running() -> bool {
     let mut hub = hub().lock().unwrap();
-    hub.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+    let runs = hub.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)));
+    if !runs && hub.started.is_some() && hub.ended.is_none() { hub.ended = Some(Instant::now()) }
+    runs
 }
+
+/// The process of now, for the way out (`end_at_exit`): read without a lock.
+static CHILD: AtomicI32 = AtomicI32::new(0);
 
 /// Whether its process runs now, started in `folder`.
 pub fn runs_in(folder: &Path) -> bool {
@@ -282,6 +290,7 @@ pub fn start(program: &str, args: &[String], folder: &Path, env: &[(String, Stri
         });
     }
     let child = command.spawn().map_err(|e| format!("{program} could not be started ({e})."))?;
+    let pid = child.id();
     drop(slave);
     let master = Arc::new(std::fs::File::from(master));
     let mut reading = master.try_clone().map_err(|e| format!("The terminal could not be read ({e})."))?;
@@ -294,13 +303,15 @@ pub fn start(program: &str, args: &[String], folder: &Path, env: &[(String, Stri
         hub.tty = tty.clone();
         hub.folder = folder.to_path_buf();
         hub.started = Some(Instant::now());
+        hub.ended = None;
         hub.generation
     };
+    CHILD.store(pid as i32, Ordering::SeqCst);
     std::thread::spawn(move || {
         let mut buffer = vec![0u8; 16 * 1024];
         loop {
             match reading.read(&mut buffer) {
-                Ok(0) => break,
+                Ok(0) => { ended(generation); break }
                 Ok(n) => {
                     let mut hub = hub().lock().unwrap();
                     if hub.generation != generation { break }
@@ -308,11 +319,18 @@ pub fn start(program: &str, args: &[String], folder: &Path, env: &[(String, Stri
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 // EIO: every program on the terminal is gone.
-                Err(_) => break,
+                Err(_) => { ended(generation); break }
             }
         }
     });
     Ok(tty)
+}
+
+/// The terminal of the start `generation` was let go by every program on it: its process ended.
+#[cfg(target_os = "macos")]
+fn ended(generation: u32) {
+    let mut hub = hub().lock().unwrap();
+    if hub.generation == generation && hub.ended.is_none() { hub.ended = Some(Instant::now()) }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -328,6 +346,7 @@ pub fn stop() {
         hub.tty.clear();
         (hub.child.take(), hub.master.take())
     };
+    CHILD.store(0, Ordering::SeqCst);
     let Some(mut child) = child else { return };
     let pid = child.id() as i32;
     #[cfg(unix)]
@@ -345,6 +364,51 @@ pub fn stop() {
 
 /// How long ago it was started.
 pub fn since_start() -> Option<Duration> { hub().lock().unwrap().started.map(|s| s.elapsed()) }
+
+/// How long the last process ran, once it ended (None: it runs, or none was started).
+pub fn lasted() -> Option<Duration> {
+    let hub = hub().lock().unwrap();
+    hub.started.zip(hub.ended).map(|(s, e)| e.saturating_duration_since(s))
+}
+
+/// The last words it wrote (at most `most` bytes of the start of now), as text.
+pub fn last_words(most: usize) -> String {
+    let hub = hub().lock().unwrap();
+    let from = hub.ring.end().saturating_sub(most as u64).max(hub.ring.start());
+    String::from_utf8_lossy(&hub.ring.since(from, most).0).into_owned()
+}
+
+/// When this app's process ends (the menu's Quit, an update, `earsctl stop`), its Claude is
+/// ended as closing a terminal window ends it (SIGHUP), and given up to `END_WAIT` to write
+/// what it keeps and go, so that its conversation can be taken up again at the next start.
+/// Once per app; asking again changes nothing.
+pub fn end_at_exit() {
+    static REGISTERED: OnceLock<()> = OnceLock::new();
+    if REGISTERED.set(()).is_err() { return }
+    #[cfg(unix)]
+    unsafe { libc::atexit(end_now); }
+}
+
+/// How long the app waits on its way out for its Claude to end.
+pub const END_WAIT: Duration = Duration::from_millis(2500);
+
+/// Run on the app's way out, maybe from a signal handler: no lock, no allocation.
+#[cfg(unix)]
+extern "C" fn end_now() {
+    let pid = CHILD.swap(0, Ordering::SeqCst);
+    if pid <= 0 { return }
+    unsafe {
+        libc::kill(-pid, libc::SIGHUP);
+        libc::kill(pid, libc::SIGHUP);
+        let steps = END_WAIT.as_millis() as u32 / 50;
+        for _ in 0..steps {
+            let mut status = 0;
+            let done = libc::waitpid(pid, &mut status, libc::WNOHANG);
+            if done == pid || (done == -1 && libc::kill(pid, 0) != 0) { return }
+            libc::usleep(50_000);
+        }
+    }
+}
 
 // ---- its environment ----
 
@@ -402,11 +466,15 @@ pub fn login_path() -> Option<String> {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct Typed { tty: String, keys: Vec<Key> }
 
-/// Listen on the socket in `data` for keys other programs type (once per app; asking again
-/// changes nothing). Only this user can reach it: it is made readable by its owner only.
+/// Listen on the socket in `data` for keys other programs type (once per data folder; asking
+/// again changes nothing). Only this user can reach it: it is made readable by its owner only.
 pub fn serve(data: &Path) {
-    static SERVING: OnceLock<()> = OnceLock::new();
-    if SERVING.set(()).is_err() { return }
+    static SERVING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    {
+        let mut serving = SERVING.lock().unwrap_or_else(|e| e.into_inner());
+        if serving.iter().any(|d| d == data) { return }
+        serving.push(data.to_path_buf());
+    }
     let path = socket(data);
     let _ = std::fs::remove_file(&path);
     let listener = match std::os::unix::net::UnixListener::bind(&path) {
@@ -443,6 +511,13 @@ pub fn send_keys(data: &Path, tty: &str, keys: &[Key]) -> bool {
     let mut answer = String::new();
     let _ = std::io::BufReader::new(stream).read_line(&mut answer);
     answer.trim() == "ok"
+}
+
+/// The checks that start a program in the one terminal take turns.
+#[cfg(test)]
+pub(crate) fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(test)]
@@ -516,6 +591,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_program_runs_in_it_and_is_typed_into() {
+        let _turn = one_at_a_time();
         let data = std::env::temp_dir().join(format!("relay-term-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&data);
         std::fs::create_dir_all(&data).unwrap();
@@ -549,6 +625,7 @@ mod tests {
         stop();
         for _ in 0..50 { if !running() { break } std::thread::sleep(Duration::from_millis(50)) }
         assert!(!running() && self::tty().is_none());
+        assert!(lasted().is_some(), "how long it ran is known once it ended");
         assert!(!send_keys(&data, &tty, &[Key::Enter]), "it ended");
         let _ = std::fs::remove_dir_all(data);
     }

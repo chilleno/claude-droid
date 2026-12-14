@@ -591,6 +591,7 @@ struct SessionsView: View {
                         ? "Send has \(model.lensKinds.name) (\(model.lenses.tag)) rewrite the message first\(model.lensCheck ? ", and shows it to you before it goes" : ", then sends it")."
                      : via != nil ? "Send hands the message to \(session.title), which passes it on to \(via?.title ?? "") as a request: it works on it in a subagent and reports back to \(session.title)."
                      : session.via == "remote" ? "Send hands the message to \(session.computer), which gives it to this session through the plugin's channel. Nothing is typed."
+                     : session.via == "remote-typed" ? "Send hands the message to \(session.computer), whose Droid Link types it into this session's iTerm2 tab there and presses Return."
                      : session.via == "channel" ? "Send hands the message to this session through the plugin's channel. Nothing is typed."
                      : session.via == "droid" ? "Send types the message into the terminal above and presses Return; or click into the terminal and type there."
                      : "Send types the message into this session's iTerm2 tab and presses Return.")
@@ -914,7 +915,7 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
     private func deliver(_ session: SessionItem, _ written: String, lenses: LensPair?) {
         let text = lenses.map { lensMarked(text: written, language: $0.language, expert: $0.expert) } ?? written
         model.sending = true
-        model.status = session.via == "remote" ? "Sending… waiting for \(session.computer) to take it." : "Sending…"
+        model.status = session.via.hasPrefix("remote") ? "Sending… waiting for \(session.computer) to take it." : "Sending…"
         // In the home session's conversation, for another session picked there: the home
         // session gets it, wrapped so that it passes it on word for word.
         let via = session.home ? model.relayTarget : nil

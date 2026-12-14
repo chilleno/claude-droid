@@ -155,6 +155,7 @@ struct RuleRow: Identifiable, Equatable {
     @ObservationIgnored var onTryVoice: () -> Void = {}
     @ObservationIgnored var onHomeName: () -> Void = {}
     @ObservationIgnored var onHomeFolder: (Bool) -> Void = { _ in }
+    @ObservationIgnored var onHomeFresh: () -> Void = {}
     /// Which "More options" are folded open, by tab.
     var more: Set<String> = []
     /// The sheet for words the speech model gets wrong.
@@ -346,9 +347,15 @@ struct SettingsView: View {
                         Button("Default") { model.onHomeFolder(false) }.help("its own folder in Droid Ears' data folder")
                     }
                 }
+                switchToggle("home_resume", "Keep its conversation across restarts")
+                LabeledContent("Conversation") {
+                    Button("Start fresh") { model.onHomeFresh() }
+                        .help("end its Claude now and start it again in a new conversation (the one before is kept in its record)")
+                        .disabled(!(model.on["home_session"] ?? false))
+                }
                 if (model.on["home_session"] ?? false), !model.homeStatus.isEmpty { note(model.homeStatus) }
             } header: { Text("Home session") } footer: {
-                note("One Claude session that Droid Ears keeps running in a terminal of its own (at the top of the Sessions window, and on your phones) and that talks to the others for you: it reads them, sends them messages and reports back, here and on paired computers. What you say after its name goes to it, on the Mac and on your phones; so does a phone's Talk button unless you pick another session there. The name is the first wake word. Edits and commands it wants to run itself are asked of you first. Changing the folder starts it anew there.")
+                note("One Claude session that Droid Ears keeps running in a terminal of its own (at the top of the Sessions window, and on your phones) and that talks to the others for you: it reads them, sends them messages and reports back, here and on paired computers. What you say after its name goes to it, on the Mac and on your phones; so does a phone's Talk button unless you pick another session there. The name is the first wake word. Edits and commands it wants to run itself are asked of you first. Changing the folder starts it anew there. When Droid Ears quits or is updated, the home session takes its conversation up again at the next start, unless that is switched off.")
             }
             Section {
                 more("claude") {
@@ -928,6 +935,16 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                 let problem = homeSetFolder(folder: folder)
                 self.loadHome()
                 if !problem.isEmpty { self.model.homeStatus = problem }
+            }
+        }
+        model.onHomeFresh = { [unowned self] in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let problem = homeStartFresh()
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.loadHome()
+                    self.model.homeStatus = problem.isEmpty ? "Starting fresh, in a new conversation…" : problem
+                }
             }
         }
         model.onSaveRules = { [unowned self] in saveRules() }

@@ -102,7 +102,7 @@ until_line "/assistant$" "$T/started-once" 60 || { echo "FAIL: the home session 
 check "and no iTerm2 tab was opened for it" "$(cat "$T/opened" 2>/dev/null | grep -c "^$HOME_SESSION_DIR	")" "0"
 check "its folder tells it what it is for" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay say SESSION_ID TEXT"
 check "and how work goes to a session and comes back as a report" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay request SESSION_ID TEXT"
-check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v3:"
+check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v4:"
 check "the phone is listed as there" "$(mac device list)" "Kitchen phone"
 # Both sides say what they speak: alike here, so neither the phone nor the Mac warns.
 check "the Mac says nothing of the phone's version when alike" "$(mac device list | grep -c 'older\|newer')" "0"
@@ -550,7 +550,7 @@ check "the home session gets it wrapped to pass on" "$RELAYED" '[Pass this to se
 check "with the words, then where they end" "$RELAYED" 'run the tests in the shop
 [End of the message to pass on.]'
 check "word for word, as a request to that session, and not to act on it" "$RELAYED" 'claude-relay request sess-2`'
-check "which runs it in a subagent and reports" "$RELAYED" 'works on it in a subagent and reports to you. Do not act on it yourself'
+check "which runs it in a subagent and reports, else goes with SendMessage" "$RELAYED" 'works on it in a subagent and reports to you. If it says NOT_SENT, send it with Claude Code'"'"'s SendMessage'
 check "and where it was written, for the answer" "$RELAYED" '[Written on the phone "Kitchen phone"'
 stop "$OPID"; OPID=0
 until_line "^TOLD failed: shop is no longer running: what you write goes to Jarvis again." "$T/phone.out" 60 || { echo "FAIL: the picked session ended, and the pick did not fall back to the home session in words"; failed=1; }

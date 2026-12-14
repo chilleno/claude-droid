@@ -1648,8 +1648,9 @@ public struct SessionItem: Equatable, Hashable {
     public var place: String
     /**
      * How a message reaches it: "channel" (handed to the plugin's channel, nothing typed),
-     * "iterm" (typed into its tab), "droid" (typed into Droid Ears' own terminal), or empty
-     * (view only).
+     * "iterm" (typed into its tab), "droid" (typed into Droid Ears' own terminal), "remote"
+     * (another computer's, handed to its channel there), "remote-typed" (another computer's,
+     * typed into its iTerm2 tab there), or empty (view only).
      */
     public var via: String
     /**
@@ -1707,8 +1708,9 @@ public struct SessionItem: Equatable, Hashable {
          */place: String, 
         /**
          * How a message reaches it: "channel" (handed to the plugin's channel, nothing typed),
-         * "iterm" (typed into its tab), "droid" (typed into Droid Ears' own terminal), or empty
-         * (view only).
+         * "iterm" (typed into its tab), "droid" (typed into Droid Ears' own terminal), "remote"
+         * (another computer's, handed to its channel there), "remote-typed" (another computer's,
+         * typed into its iTerm2 tab there), or empty (view only).
          */via: String, 
         /**
          * A message can be sent to it right now.

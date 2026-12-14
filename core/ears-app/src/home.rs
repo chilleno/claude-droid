@@ -49,6 +49,13 @@ pub fn home_set_folder(folder: String) -> String {
     relay_core::home::set_folder(&relay_core::settings::Settings::new(remote_home().join("config")), &folder).err().unwrap_or_default()
 }
 
+/// Start it fresh: its Claude ends now and starts again in a new conversation (the one
+/// before is not taken up again; its record stays). Answers "" or why not.
+#[uniffi::export]
+pub fn home_start_fresh() -> String {
+    relay_core::home::start_fresh(&remote_home()).err().unwrap_or_default()
+}
+
 /// What was said at the Mac after the wake word: for the home session, at once when it can
 /// take it, else once it can. Not for the main thread.
 #[uniffi::export]

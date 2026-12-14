@@ -2054,6 +2054,17 @@ public func homeSettings() -> HomeSettings  {
 })
 }
 /**
+ * Start it fresh: its Claude ends now and starts again in a new conversation (the one
+ * before is not taken up again; its record stays). Answers "" or why not.
+ */
+public func homeStartFresh() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_home_start_fresh(uniffiCallStatus
+    )
+})
+}
+/**
  * What the home session's terminal wrote from `next` of the start `generation` on (a
  * generation of another start: all that is kept, with `reset`), at most `most` bytes.
  */
@@ -2298,6 +2309,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_app_checksum_func_home_settings() != 42065) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_home_start_fresh() != 43638) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_app_checksum_func_home_terminal_read() != 34084) {

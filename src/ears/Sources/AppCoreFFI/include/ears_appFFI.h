@@ -378,6 +378,12 @@ RustBuffer uniffi_ears_app_fn_func_home_settings(RustCallStatus *_Nonnull out_st
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_START_FRESH
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_START_FRESH
+RustBuffer uniffi_ears_app_fn_func_home_start_fresh(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_TERMINAL_READ
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_TERMINAL_READ
 RustBuffer uniffi_ears_app_fn_func_home_terminal_read(uint32_t generation, uint64_t next, uint32_t most, RustCallStatus *_Nonnull out_status
@@ -764,6 +770,12 @@ uint16_t uniffi_ears_app_checksum_func_home_set_name(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SETTINGS
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SETTINGS
 uint16_t uniffi_ears_app_checksum_func_home_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_START_FRESH
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_START_FRESH
+uint16_t uniffi_ears_app_checksum_func_home_start_fresh(void
     
 );
 #endif

@@ -18,6 +18,12 @@
 //! after starting; after a few such ends in a row it is left alone (a Claude that cannot
 //! start would otherwise start again and again).
 //!
+//! Its conversation outlives the app: Droid Ears keeps the id of Home's Claude Code session
+//! (`Conversation`, in the data folder) and, when it starts Home again (the app was quit or
+//! updated, or Claude ended), resumes it (`claude --resume ID`) instead of starting anew;
+//! see `launch` for when it starts fresh after all. On its way out the app ends Home's Claude
+//! as closing a terminal window does (`terminal::end_at_exit`).
+//!
 //! Before 0.18 it ran in an iTerm2 tab. One still running there after an update is left as
 //! it is, an ordinary session in its folder: the home session is the one in Droid Ears'
 //! terminal, and no tab is opened for it any more.
@@ -33,6 +39,8 @@ use std::sync::{Mutex, OnceLock};
 pub const SWITCH: &str = "home_session";
 pub const FOLDER_KEY: &str = "home_folder";
 pub const NAME_KEY: &str = "home_name";
+/// On (the default) or off: whether a start of it takes up its last conversation again.
+pub const RESUME_KEY: &str = "home_resume";
 /// What it is called while the user gave it no name.
 pub const LABEL: &str = "Home";
 
@@ -99,7 +107,7 @@ pub fn guide(label: &str) -> String {
 }
 
 /// The lines around the guide. The version is the guide's: it changes when the text does.
-pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v3: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
+pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v4: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
 pub const GUIDE_END: &str = "<!-- end of the claude-droid home guide -->";
 /// Said between a guide from before the lines that the user changed, kept, and the guide of now.
 const CHANGED_BEFORE: &str = "The guide below is the one of now, written by Droid Ears: where it differs from the text above, it holds.";
@@ -137,9 +145,12 @@ The text can also come on standard input, which keeps quotes and long text intac
 `claude-relay request SESSION_ID <<'EOF'` … `EOF`.
 
 `sessions` also lists the sessions of computers paired through Droid Link (marked with the
-computer's name). Messages are typed into an iTerm2 tab on this Mac, or handed to the session's
-channel (also on other computers). Where Claude Code offers ListAgents and SendMessage you may use
-them too.
+computer's name). Messages are typed into an iTerm2 tab, or handed to the session's channel, on
+this Mac and, through Droid Link, on the other computers. Sessions of the Claude app take neither:
+when `claude-relay request` or `say` says NOT_SENT for a session of this Mac, send it with Claude
+Code's own SendMessage instead (to its session id, or the name ListAgents shows for it): `request`
+then prints the very text to send (SEND_WITH_SENDMESSAGE). Never tell the user a session cannot be
+reached before you tried SendMessage.
 
 ## Requests and reports
 
@@ -164,8 +175,9 @@ turn with it, and you read it there with `claude-relay sessions SESSION_ID` once
 
 A message that begins with `[Pass this to session "NAME" (ID on COMPUTER) with claude-relay request,
 word for word:]` was picked for that session on the Mac or a phone: send the text between that
-line and `[End of the message to pass on.]` with `claude-relay request ID` exactly as it is, do not
-act on it yourself, and confirm in one short sentence once it went (or say why it could not).
+line and `[End of the message to pass on.]` with `claude-relay request ID` exactly as it is (if that
+says NOT_SENT, with SendMessage as it says), do not act on it yourself, and confirm in one short
+sentence once it went (or say why it could not).
 
 ## Permissions
 
@@ -177,6 +189,11 @@ first; prefer to hand such work to the session it belongs to.
 
 This folder is yours: keep notes here (for example a NOTES.md) about the user's projects and
 sessions when that helps later. Keep them out of the guide's lines above: those are written anew.
+
+Droid Ears takes this conversation up again when it starts you anew (the app was quit or updated):
+then read your notes here again, and do not repeat work that is done or was already reported. When
+it had to start you fresh instead, `{FRESH_NOTE}` in this folder says why and where the record of
+the conversation before is.
 "#)
 }
 
@@ -354,7 +371,8 @@ pub fn relay_request(text: &str, id: &str, name: &str, computer: &str) -> String
     let computer = if computer.trim().is_empty() { "this Mac" } else { computer.trim() };
     format!("[Pass this to session \"{name}\" ({id} on {computer}) with claude-relay request, word for word:]\n{}\n{RELAY_END}\n\
              [Send it as it is with `claude-relay request {id}` (the text on standard input: `claude-relay request {id} <<'EOF'` … `EOF`): that session \
-             works on it in a subagent and reports to you. Do not act on it yourself; confirm in one short sentence once it went.]",
+             works on it in a subagent and reports to you. If it says NOT_SENT, send it with Claude Code's SendMessage to that session instead \
+             ({id}, or the name ListAgents shows for it), as NOT_SENT says. Do not act on it yourself; confirm in one short sentence once it went.]",
             text.trim())
 }
 
@@ -397,7 +415,8 @@ fn how_to_report(remote: bool) -> &'static str {
         "as the last message of your turn: the home session runs on another computer and reads it there once you are idle"
     } else {
         "with `claude-relay report <<'EOF'` … `EOF` (the report on standard input; it waits for the home session when that one is busy). \
-         If it says NOT_SENT, end your turn with the report instead"
+         If it says NOT_SENT, send the report with Claude Code's SendMessage to the home session (its id is in the first line above) \
+         where you have SendMessage, else end your turn with the report"
     }
 }
 
@@ -608,6 +627,10 @@ pub struct Keeper {
 }
 
 impl Keeper {
+    /// The start before does not count as one that ended soon: the next is made at once (a
+    /// conversation that could not be resumed, started fresh instead).
+    pub fn forgive(&mut self) { self.started_at = None; self.next_try = None; }
+
     /// `running`: the home session (or Claude in its tab) is there now.
     pub fn look(&mut self, home: &Home, running: bool, now: f64) -> Step {
         if !home.on { *self = Keeper::default(); return Step::Wait }
@@ -645,6 +668,198 @@ impl Keeper {
     }
 }
 
+// ---- its conversation, across restarts ----
+
+/// A conversation larger than this (its record, in bytes) is not taken up again: it starts
+/// fresh, and the note (`FRESH_NOTE`) says where the record of the one before is.
+pub const MOST_RESUMED: u64 = 40 * 1024 * 1024;
+/// A resumed Claude that ends sooner than this could not take its conversation up.
+pub const RESUME_FAILS_WITHIN: f64 = 10.0;
+/// After this many resumed starts in a row that ended soon (`STEADY`), the next is fresh.
+pub const MOST_QUICK_RESUMES: u32 = 2;
+/// The note in its folder, written when it was started fresh instead of resumed.
+pub const FRESH_NOTE: &str = "LAST-CONVERSATION.txt";
+
+/// The conversation of Home's Claude Code, kept in the data folder to resume it by.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Conversation {
+    /// Claude Code's id of the session.
+    pub id: String,
+    /// The folder it ran in.
+    pub folder: String,
+    /// Its record (a .jsonl in the profile's `projects`), once Claude Code named it.
+    #[serde(default)]
+    pub transcript: String,
+    /// The profile's config folder it was started with.
+    #[serde(default)]
+    pub config: String,
+    /// Not to be taken up again, and why (in words for the note): the next start is fresh.
+    #[serde(default)]
+    pub fresh: String,
+}
+
+fn conversation_file(data: &Path) -> PathBuf { data.join("home-conversation.json") }
+
+/// The conversation kept, if any.
+pub fn kept_conversation(data: &Path) -> Option<Conversation> {
+    std::fs::read(conversation_file(data)).ok().and_then(|b| serde_json::from_slice::<Conversation>(&b).ok()).filter(|c| !c.id.is_empty())
+}
+
+fn keep_conversation(data: &Path, conversation: &Conversation) {
+    if let Ok(bytes) = serde_json::to_vec(conversation) {
+        let beside = data.join("home-conversation.json.new");
+        if std::fs::write(&beside, bytes).is_ok() { let _ = std::fs::rename(&beside, conversation_file(data)); }
+    }
+}
+
+/// Nothing to take up again: its folder changed.
+pub fn forget_conversation(data: &Path) { let _ = std::fs::remove_file(conversation_file(data)); }
+
+/// The kept conversation is not to be taken up again (`why`, for the note): the next start is fresh.
+pub fn mark_fresh(data: &Path, why: &str) {
+    if let Some(mut kept) = kept_conversation(data) {
+        kept.fresh = why.to_string();
+        keep_conversation(data, &kept);
+    }
+}
+
+/// "Start Home fresh": its Claude ends now, and the keeper starts it again in a new
+/// conversation (the one before stays in its record). Err: it is switched off.
+pub fn start_fresh(data: &Path) -> Result<(), String> {
+    let home = Home::read(&Settings::new(data.join("config")), data);
+    if !home.on { return Err("The home session is switched off.".into()) }
+    mark_fresh(data, "the user chose to start it fresh");
+    crate::terminal::stop();
+    crate::terminal::note(data, None);
+    Ok(())
+}
+
+/// How it is started.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Launch {
+    /// In a new conversation of this id; `why`: why not the one before (None: there was none
+    /// to take up, or resuming is off).
+    Fresh { id: String, why: Option<String>, before: String },
+    /// Its conversation `id` taken up again.
+    Resume { id: String },
+}
+
+impl Launch {
+    /// Claude Code's arguments for it.
+    pub fn args(&self) -> Vec<String> {
+        match self {
+            Launch::Fresh { id, .. } => vec!["--session-id".into(), id.clone()],
+            Launch::Resume { id } => vec!["--resume".into(), id.clone()],
+        }
+    }
+}
+
+/// How to start it in `folder`, with the profile `config`, from the conversation kept:
+/// resumed when resuming is on, the conversation ran in the same folder and profile, it was
+/// not marked fresh, its record is there and not larger than `MOST_RESUMED`; else fresh, as `new_id`.
+pub fn launch(kept: Option<&Conversation>, resume_on: bool, folder: &Path, config: &Path, new_id: String) -> Launch {
+    let fresh = |why: Option<String>, before: String| Launch::Fresh { id: new_id.clone(), why, before };
+    let Some(kept) = kept.filter(|k| crate::sessions::safe(&k.id)) else { return fresh(None, String::new()) };
+    if !resume_on || !same_folder(Path::new(&kept.folder), folder) { return fresh(None, String::new()) }
+    let record = record_of(kept, folder, config);
+    if !kept.fresh.is_empty() { return fresh(Some(kept.fresh.clone()), record) }
+    if !kept.config.is_empty() && !same_folder(Path::new(&kept.config), config) {
+        return fresh(Some(format!("it ran with another Claude profile ({})", kept.config)), kept.transcript.clone());
+    }
+    if record.is_empty() { return fresh(Some("its record could not be found".into()), String::new()) }
+    let size = std::fs::metadata(&record).map_or(0, |m| m.len());
+    if size > MOST_RESUMED {
+        return fresh(Some(format!("it had grown too large to take up again ({} MB; at most {} MB)", size / (1024 * 1024), MOST_RESUMED / (1024 * 1024))), record);
+    }
+    Launch::Resume { id: kept.id.clone() }
+}
+
+/// The record of the kept conversation in the profile `config`: where Claude Code named it,
+/// else where it keeps the records of `folder`. Empty: there is none.
+fn record_of(kept: &Conversation, folder: &Path, config: &Path) -> String {
+    if !kept.transcript.is_empty() && Path::new(&kept.transcript).is_file() && Path::new(&kept.transcript).starts_with(config) {
+        return kept.transcript.clone();
+    }
+    crate::sessions::transcript_of(config, &folder.to_string_lossy(), &kept.id)
+}
+
+/// Why a resumed start that ended after `lasted` seconds, having written `words` last, did
+/// not take its conversation up (None: it did, and ended for a reason of its own).
+/// `quick_resumes`: resumed starts in a row that ended soon, this one counted.
+pub fn resume_failed(lasted: f64, words: &str, quick_resumes: u32) -> Option<String> {
+    let lower = words.to_lowercase();
+    if lower.contains("no conversation found") || lower.contains("session not found") {
+        return Some("Claude Code found no such conversation".into());
+    }
+    if lasted < RESUME_FAILS_WITHIN { return Some(format!("Claude ended {lasted:.0} seconds after it was asked to resume it")) }
+    if quick_resumes >= MOST_QUICK_RESUMES { return Some(format!("Claude ended soon after resuming it, {quick_resumes} times in a row")) }
+    None
+}
+
+/// After a start: a fresh one is kept as the conversation to take up next time, and its
+/// folder gets the note on why the one before was not (or loses an old note).
+fn started_as(data: &Path, how: &Launch, folder: &Path, config: &Path) {
+    let Launch::Fresh { id, why, before } = how else { return };
+    keep_conversation(data, &Conversation { id: id.clone(), folder: folder.to_string_lossy().into_owned(), transcript: String::new(),
+                                            config: config.to_string_lossy().into_owned(), fresh: String::new() });
+    let note = folder.join(FRESH_NOTE);
+    match why {
+        Some(why) => { let _ = std::fs::write(note, fresh_note(why, before)); }
+        None => { let _ = std::fs::remove_file(note); }
+    }
+}
+
+/// What the note says.
+pub fn fresh_note(why: &str, before: &str) -> String {
+    let record = if before.is_empty() { "Its record was not found.".to_string() }
+                 else { format!("Its record (one JSON object a line) is at:\n{before}\nRead the end of it if you need to know where things stood.") };
+    format!("Droid Ears started this home session fresh instead of taking up the conversation before: {why}.\n{record}\n\
+             This file is written anew whenever that happens.\n")
+}
+
+/// Its Claude said who it is now (`id`, with its record): kept, to resume it by. A
+/// conversation marked fresh stays so (its Claude is on its way out).
+fn noticed(data: &Path, id: &str, transcript: &str, folder: &Path) {
+    let kept = kept_conversation(data).unwrap_or_default();
+    if !kept.fresh.is_empty() || !crate::sessions::safe(id) { return }
+    let folder = folder.to_string_lossy().into_owned();
+    if kept.id == id && kept.transcript == transcript && kept.folder == folder { return }
+    keep_conversation(data, &Conversation { id: id.to_string(), transcript: transcript.to_string(), folder, ..kept });
+}
+
+/// Droid Ears kept no conversation before: after the update, the one its home session
+/// had is the newest record of its folder in the profile `config`. Taken only when no
+/// conversation is kept at all and a home session ran in Droid Ears' terminal before
+/// (`terminal::noted`, left by the app of before): never after a change of folder, nor for a
+/// folder no home session ran in.
+fn took_over(data: &Path, folder: &Path, config: &Path) {
+    if conversation_file(data).exists() || crate::terminal::noted(data).is_none() { return }
+    let slug: String = folder.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let newest = std::fs::read_dir(config.join("projects").join(slug)).into_iter().flatten().flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "jsonl") && p.file_stem().is_some_and(|s| crate::sessions::safe(&s.to_string_lossy())))
+        .filter_map(|p| std::fs::metadata(&p).and_then(|m| m.modified()).ok().map(|at| (at, p)))
+        .max_by_key(|(at, _)| *at);
+    let Some((_, record)) = newest else { return };
+    let id = record.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    eprintln!("HOME: taking up the conversation it had before this version ({id})");
+    keep_conversation(data, &Conversation { id, folder: folder.to_string_lossy().into_owned(), transcript: record.to_string_lossy().into_owned(),
+                                            config: config.to_string_lossy().into_owned(), fresh: String::new() });
+}
+
+/// A new session id for Claude Code (a random UUID, version 4).
+pub fn new_session_id() -> String {
+    let mut bytes = [0u8; 16];
+    if std::fs::File::open("/dev/urandom").and_then(|mut f| std::io::Read::read_exact(&mut f, &mut bytes)).is_err() {
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()) ^ (std::process::id() as u128) << 64;
+        bytes = seed.to_le_bytes();
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+}
+
 // ---- the keeper, in the app ----
 
 /// What Settings shows of it.
@@ -662,11 +877,19 @@ pub fn status() -> String { status_cell().lock().unwrap().clone() }
 
 /// Start it in Droid Ears' terminal, in its folder: Claude Code as the user's login shell
 /// finds it, or in the checks the program `terminal::PROGRAM_OVERRIDE` names.
-fn start_in_terminal(folder: &Path) -> Result<String, String> {
-    let program = std::env::var(crate::terminal::PROGRAM_OVERRIDE).ok().filter(|p| !p.is_empty())
-        .unwrap_or_else(crate::starting::claude_program);
-    let env = crate::terminal::environment(std::env::vars(), &program, crate::terminal::login_path().as_deref());
-    crate::terminal::start(&program, &[], folder, &env)
+fn start_in_terminal(folder: &Path, args: &[String], env: &[(String, String)]) -> Result<String, String> {
+    crate::terminal::start(&program(), args, folder, env)
+}
+
+fn program() -> String {
+    std::env::var(crate::terminal::PROGRAM_OVERRIDE).ok().filter(|p| !p.is_empty()).unwrap_or_else(crate::starting::claude_program)
+}
+
+/// The config folder Claude Code keeps its sessions in with this environment: the profile
+/// `CLAUDE_CONFIG_DIR` names, else `.claude` in the user's home.
+pub fn config_folder(env: &[(String, String)], user: &Path) -> PathBuf {
+    env.iter().find(|(k, v)| k == "CLAUDE_CONFIG_DIR" && !v.trim().is_empty()).map(|(_, v)| PathBuf::from(v.trim()))
+        .unwrap_or_else(|| user.join(".claude"))
 }
 
 /// Keep the home session running while it is switched on: look every few seconds, start it
@@ -676,7 +899,11 @@ fn start_in_terminal(folder: &Path) -> Result<String, String> {
 pub fn keep(data: &Path, user: &Path, stop: &dyn Fn() -> bool) {
     let asks_dir = data.join("asks");
     crate::terminal::serve(data);
+    crate::terminal::end_at_exit();
     let mut keeper = Keeper::default();
+    // The last start resumed its conversation; and how many resumed starts in a row ended soon.
+    let mut resumed = false;
+    let mut quick_resumes = 0u32;
     let mut idle_before = false;
     // The sessions that could take a message at the look before.
     let mut idle_ids: Vec<String> = vec![];
@@ -691,21 +918,48 @@ pub fn keep(data: &Path, user: &Path, stop: &dyn Fn() -> bool) {
         } else {
             let sessions = crate::sessions::local(user, &asks_dir, crate::sessions::ps_procs);
             let found = find(&sessions, &home.folder);
-            match keeper.look(&home, crate::terminal::running(), now()) {
+            let running = crate::terminal::running();
+            if resumed && !running {
+                // The conversation it was to take up again could not be: the next start is a fresh one.
+                resumed = false;
+                let lasted = crate::terminal::lasted().or_else(crate::terminal::since_start).map_or(0.0, |d| d.as_secs_f64());
+                if lasted < STEADY { quick_resumes += 1 } else { quick_resumes = 0 }
+                if let Some(why) = resume_failed(lasted, &crate::terminal::last_words(4096), quick_resumes) {
+                    eprintln!("HOME: its conversation could not be resumed ({why}); it starts fresh");
+                    mark_fresh(data, &why);
+                    quick_resumes = 0;
+                    keeper.forgive();
+                }
+            }
+            match keeper.look(&home, running, now()) {
                 Step::Wait => {}
                 Step::GiveUp => tell(format!("Stopped starting it: it ended {MOST_QUICK_ENDS} times soon after starting. Its last words are in its terminal (Sessions window); switch it off and on to try again.")),
                 Step::Moved { .. } => {
                     // The one in the old folder ends; one starts in the new folder at the next
-                    // look. The old folder is left as it is.
+                    // look, with a conversation of its own. The old folder is left as it is.
                     crate::terminal::stop();
                     crate::terminal::note(data, None);
+                    forget_conversation(data);
+                    resumed = false;
                     tell(format!("Moving to {}.", home.folder.display()));
                 }
                 Step::Start => {
-                    match prepare(&home.folder, &home.label()).map_err(|e| format!("Its folder could not be made ({e}).")).and_then(|_| start_in_terminal(&home.folder)) {
+                    let program = program();
+                    let env = crate::terminal::environment(std::env::vars(), &program, crate::terminal::login_path().as_deref());
+                    let config = config_folder(&env, user);
+                    let resume_on = settings.get_or(RESUME_KEY, "on") != "off";
+                    if resume_on { took_over(data, &home.folder, &config) }
+                    let how = launch(kept_conversation(data).as_ref(), resume_on, &home.folder, &config, new_session_id());
+                    let started = prepare(&home.folder, &home.label()).map_err(|e| format!("Its folder could not be made ({e})."))
+                        .and_then(|_| start_in_terminal(&home.folder, &how.args(), &env));
+                    match started {
                         Ok(tty) => {
                             crate::terminal::note(data, crate::terminal::pid().map(|pid| crate::terminal::Noted { pid, tty: tty.clone() }));
-                            tell(format!("Started in Droid Ears' terminal ({tty}), in {}.", home.folder.display()))
+                            resumed = matches!(how, Launch::Resume { .. });
+                            if !resumed { quick_resumes = 0 }
+                            started_as(data, &how, &home.folder, &config);
+                            let what = if resumed { "Resumed its conversation" } else { "Started" };
+                            tell(format!("{what} in Droid Ears' terminal ({tty}), in {}.", home.folder.display()))
                         }
                         Err(why) => tell(format!("Not started: {why}")),
                     }
@@ -713,6 +967,10 @@ pub fn keep(data: &Path, user: &Path, stop: &dyn Fn() -> bool) {
             }
             match found {
                 Some(session) => {
+                    // Its id now (Claude Code gives it another after /clear), to resume it by.
+                    if session.place == crate::terminal::PLACE && crate::terminal::pid() == Some(session.pid) {
+                        noticed(data, &session.id, &session.transcript, &home.folder);
+                    }
                     tell(format!("Running in {} ({}).", home.folder.display(), if session.status == "idle" { "idle" } else { "working" }));
                     // What waited for it goes once it was idle at two looks in a row.
                     let idle = crate::sessions::why_not(session, &crate::asks::pending(&asks_dir)).is_none();
@@ -978,7 +1236,8 @@ mod tests {
                    "[Pass this to session \"Checkout page\" (a on this Mac) with claude-relay request, word for word:]\nrun the tests\n\
                     [End of the message to pass on.]\n[Send it as it is with `claude-relay request a` (the text on standard input: \
                     `claude-relay request a <<'EOF'` … `EOF`): that session works on it in a subagent and reports to you. \
-                    Do not act on it yourself; confirm in one short sentence once it went.]");
+                    If it says NOT_SENT, send it with Claude Code's SendMessage to that session instead (a, or the name ListAgents shows for it), \
+                    as NOT_SENT says. Do not act on it yourself; confirm in one short sentence once it went.]");
         let far = relay_for(&all, "d", Some("h"), "render it").unwrap();
         assert!(far.starts_with("[Pass this to session \"render\" (d on Mac mini) with claude-relay request, word for word:]\nrender it\n"), "{far}");
         assert_eq!(relay_for(&all, "gone", Some("h"), "hi"), Err("That session is no longer running.".into()));
@@ -1045,7 +1304,7 @@ mod tests {
         assert_eq!(send_or_keep(&data, &[busy.clone()], "a", "second"), Ok(Handed::Waits));
         assert_eq!(send_or_keep(&data, &[busy.clone()], "gone", "x"), Err("That session is no longer running.".into()));
         let mut app = busy.clone(); app.id = "v".into(); app.place = "app".into();
-        assert!(send_or_keep(&data, &[app], "v", "x").unwrap_err().contains("View only"));
+        assert!(send_or_keep(&data, &[app], "v", "x").unwrap_err().contains("Claude app"));
         let sent = std::cell::RefCell::new(vec![]);
         let send = |s: &Session, m: &str| { sent.borrow_mut().push((s.id.clone(), m.to_string())); Ok(()) };
         // Busy: nothing goes. Idle, but not at the look before: still nothing.
@@ -1150,6 +1409,183 @@ mod tests {
         assert_eq!(k.look(&two, true, 30.0), Step::Moved { from: PathBuf::from("/Users/me/home") });
         // Not running in the new one yet: started there at once.
         assert_eq!(k.look(&two, false, 33.0), Step::Start);
+    }
+
+    #[test]
+    fn its_conversation_is_resumed_from_the_same_folder_and_profile_else_started_fresh() {
+        let data = scratch("resume");
+        let (folder, config) = (data.join("home"), data.join("user/.claude"));
+        let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        let record = config.join("projects").join(folder.to_string_lossy().replace(|c: char| !c.is_ascii_alphanumeric(), "-")).join(format!("{id}.jsonl"));
+        std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+        std::fs::write(&record, "{}\n").unwrap();
+        assert_eq!(kept_conversation(&data), None, "nothing kept yet");
+        let fresh = |l: &Launch| match l { Launch::Fresh { id, why, .. } => Some((id.clone(), why.clone())), _ => None };
+        assert_eq!(fresh(&launch(None, true, &folder, &config, "new".into())), Some(("new".into(), None)), "none kept: fresh, no note");
+        // Kept, and read back.
+        let kept = Conversation { id: id.into(), folder: folder.to_string_lossy().into(), transcript: String::new(), config: config.to_string_lossy().into(), fresh: String::new() };
+        keep_conversation(&data, &kept);
+        assert_eq!(kept_conversation(&data).as_ref(), Some(&kept));
+        // Same folder and profile, its record there (found by folder and id): resumed.
+        let how = launch(Some(&kept), true, &folder, &config, "new".into());
+        assert_eq!(how, Launch::Resume { id: id.into() });
+        assert_eq!(how.args(), ["--resume", id]);
+        assert_eq!(launch(Some(&kept), true, Path::new(&format!("{}/", folder.display())), &config, "new".into()), how, "the same folder, written otherwise");
+        // Resuming switched off, another folder: fresh, nothing to note.
+        assert_eq!(fresh(&launch(Some(&kept), false, &folder, &config, "new".into())), Some(("new".into(), None)));
+        assert_eq!(fresh(&launch(Some(&kept), true, &data.join("elsewhere"), &config, "new".into())), Some(("new".into(), None)));
+        assert_eq!(launch(None, true, &folder, &config, "n2".into()).args(), ["--session-id", "n2"]);
+        // Another profile, a record that is gone, one marked fresh: fresh, with why.
+        let why = |l: Launch| fresh(&l).and_then(|(_, why)| why).unwrap_or_default();
+        assert!(why(launch(Some(&kept), true, &folder, &data.join("user/.claude-work"), "new".into())).contains("another Claude profile"));
+        let gone = Conversation { id: "aaaa-1".into(), ..kept.clone() };
+        assert!(why(launch(Some(&gone), true, &folder, &config, "new".into())).contains("record could not be found"));
+        let marked = Conversation { fresh: "the user chose to start it fresh".into(), ..kept.clone() };
+        let how = launch(Some(&marked), true, &folder, &config, "new".into());
+        assert!(matches!(&how, Launch::Fresh { why: Some(w), before, .. } if w.contains("chose") && before == &record.to_string_lossy()), "{how:?}");
+        // Too large to take up again: fresh, the note says where the record is.
+        std::fs::File::options().write(true).open(&record).unwrap().set_len(MOST_RESUMED + 1).unwrap();
+        assert!(why(launch(Some(&kept), true, &folder, &config, "new".into())).contains("too large"));
+        std::fs::File::options().write(true).open(&record).unwrap().set_len(3).unwrap();
+        // A fresh start is kept as the one to resume, and its folder gets the note (or loses it).
+        std::fs::create_dir_all(&folder).unwrap();
+        started_as(&data, &Launch::Fresh { id: "n3".into(), why: Some("it had grown too large".into()), before: record.to_string_lossy().into() }, &folder, &config);
+        let note = std::fs::read_to_string(folder.join(FRESH_NOTE)).unwrap();
+        assert!(note.contains("instead of taking up the conversation before: it had grown too large.") && note.contains(&*record.to_string_lossy()), "{note}");
+        assert_eq!(kept_conversation(&data).map(|c| (c.id, c.fresh)), Some(("n3".into(), String::new())));
+        started_as(&data, &Launch::Fresh { id: "n4".into(), why: None, before: String::new() }, &folder, &config);
+        assert!(!folder.join(FRESH_NOTE).exists(), "no reason: no old note left");
+        started_as(&data, &Launch::Resume { id: "n4".into() }, &folder, &config);
+        assert_eq!(kept_conversation(&data).map(|c| c.id), Some("n4".into()), "a resume keeps what is kept");
+        // Its Claude says who it is (another id after /clear): kept. Marked fresh: left so.
+        noticed(&data, id, &record.to_string_lossy(), &folder);
+        let now = kept_conversation(&data).unwrap();
+        assert_eq!((now.id.as_str(), now.transcript.as_str(), now.config.as_str()), (id, &*record.to_string_lossy(), &*config.to_string_lossy()));
+        mark_fresh(&data, "why not");
+        noticed(&data, "bbbb-2", "", &folder);
+        assert_eq!(kept_conversation(&data).map(|c| (c.id, c.fresh)), Some((id.into(), "why not".into())));
+        forget_conversation(&data);
+        assert_eq!(kept_conversation(&data), None);
+        // After the update from a version that kept none: the newest record of its folder,
+        // only when a home session ran in Droid Ears' terminal before.
+        took_over(&data, &folder, &config);
+        assert_eq!(kept_conversation(&data), None, "no home session ran here before");
+        crate::terminal::note(&data, Some(crate::terminal::Noted { pid: 7, tty: "/dev/ttys009".into() }));
+        took_over(&data, &data.join("elsewhere"), &config);
+        assert_eq!(kept_conversation(&data), None, "nothing recorded in that folder");
+        let older = record.with_file_name("cccc-3.jsonl");
+        std::fs::write(&older, "{}\n").unwrap();
+        let past = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(&older).unwrap().set_modified(past).unwrap();
+        took_over(&data, &folder, &config);
+        let taken = kept_conversation(&data).unwrap();
+        assert_eq!((taken.id.as_str(), taken.transcript.as_str()), (id, &*record.to_string_lossy()), "the newest");
+        keep_conversation(&data, &Conversation { id: "dddd-4".into(), ..taken });
+        took_over(&data, &folder, &config);
+        assert_eq!(kept_conversation(&data).unwrap().id, "dddd-4", "one kept already stays");
+        forget_conversation(&data);
+        crate::terminal::note(&data, None);
+        // Session ids are UUIDs.
+        let made = new_session_id();
+        assert!(made.len() == 36 && made.chars().nth(14) == Some('4') && made != new_session_id(), "{made}");
+        assert!(guide("Jarvis").contains(FRESH_NOTE) && guide("Jarvis").contains("takes this conversation up again"));
+        let _ = std::fs::remove_dir_all(data);
+    }
+
+    #[test]
+    fn a_resume_that_ends_at_once_or_finds_nothing_is_given_up_for_a_fresh_start() {
+        assert!(resume_failed(2.0, "", 1).unwrap().contains("2 seconds"));
+        assert!(resume_failed(500.0, "No conversation found with session ID: x", 0).unwrap().contains("no such conversation"));
+        assert_eq!(resume_failed(500.0, "bye", 0), None, "it ran a good while: ended for a reason of its own");
+        assert_eq!(resume_failed(60.0, "", 1), None, "once soon is not yet a pattern");
+        assert!(resume_failed(60.0, "", MOST_QUICK_RESUMES).is_some());
+        // The keeper then starts it again at once, not after a pause.
+        let on = Home { on: true, folder: PathBuf::from("/Users/me/home"), name: String::new() };
+        let mut k = Keeper::default();
+        assert_eq!(k.look(&on, false, 100.0), Step::Start);
+        k.forgive();
+        assert_eq!(k.look(&on, false, 103.0), Step::Start);
+    }
+
+    /// The keeper with a pretend Claude (`terminal::PROGRAM_OVERRIDE`): the conversation kept
+    /// is resumed; when that fails at once it starts fresh (a new id, a note in the folder);
+    /// started again, the fresh one is resumed; a new folder starts a conversation of its own.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_keeper_resumes_falls_back_to_fresh_and_a_new_folder_starts_anew() {
+        let _turn = crate::terminal::one_at_a_time();
+        // As the pretend Claude finds its folder ($PWD): with no link on the way.
+        let data = scratch("keeper-resume").canonicalize().unwrap();
+        let user = data.join("user");
+        let folder = data.join("home");
+        std::fs::create_dir_all(&user).unwrap();
+        let settings = Settings::new(data.join("config"));
+        settings.set(SWITCH, "on").unwrap();
+        settings.set(FOLDER_KEY, &folder.to_string_lossy()).unwrap();
+        let config = user.join(".claude");
+        let record_dir = config.join("projects").join(folder.to_string_lossy().replace(|c: char| !c.is_ascii_alphanumeric(), "-"));
+        std::fs::create_dir_all(&record_dir).unwrap();
+        let old = "11111111-2222-4333-8444-555555555555";
+        std::fs::write(record_dir.join(format!("{old}.jsonl")), "{}\n").unwrap();
+        keep_conversation(&data, &Conversation { id: old.into(), folder: folder.to_string_lossy().into(), config: config.to_string_lossy().into(), ..Default::default() });
+        // Asked to resume the old one it finds nothing and ends; else it runs.
+        let fake = data.join("claude");
+        let starts = data.join("starts");
+        std::fs::write(&fake, format!("#!/bin/sh\necho \"$PWD $*\" >> '{}'\nif [ \"$2\" = {old} ]; then echo \"No conversation found with session ID: $2\"; exit 1; fi\necho ready\nexec cat >/dev/null\n", starts.display())).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::env::set_var(crate::terminal::PROGRAM_OVERRIDE, &fake);
+        std::env::remove_var("CLAUDE_CONFIG_DIR");
+        let run = |until: &dyn Fn(&[String]) -> bool| -> Vec<String> {
+            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let (d, u, s) = (data.clone(), user.clone(), stop.clone());
+            let keeper = std::thread::spawn(move || keep(&d, &u, &move || s.load(std::sync::atomic::Ordering::SeqCst)));
+            let mut lines = vec![];
+            for _ in 0..300 {
+                lines = std::fs::read_to_string(&starts).unwrap_or_default().lines().map(String::from).collect();
+                if until(&lines) { break }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            stop.store(true, std::sync::atomic::Ordering::SeqCst);
+            keeper.join().unwrap();
+            lines
+        };
+        // First start: the kept one, which fails at once; then fresh, with a new id.
+        let lines = run(&|l| l.len() >= 2);
+        let here = folder.to_string_lossy().into_owned();
+        assert_eq!(lines.first(), Some(&format!("{here} --resume {old}")), "{lines:?}");
+        let new = kept_conversation(&data).expect("the fresh one is kept");
+        assert_eq!(lines.get(1), Some(&format!("{here} --session-id {}", new.id)), "{lines:?}");
+        assert!(new.id != old && new.fresh.is_empty());
+        let note = std::fs::read_to_string(folder.join(FRESH_NOTE)).unwrap();
+        assert!(note.contains("Claude Code found no such conversation") && note.contains(&format!("{old}.jsonl")), "{note}");
+        // The app ends (its Claude with it) and starts again: the fresh one is resumed.
+        crate::terminal::stop();
+        for _ in 0..50 { if !crate::terminal::running() { break } std::thread::sleep(std::time::Duration::from_millis(50)) }
+        std::fs::write(record_dir.join(format!("{}.jsonl", new.id)), "{}\n").unwrap();
+        // It runs on; then the folder changes: the one before ends, and one starts there in a
+        // conversation of its own.
+        let other = data.join("other");
+        let moved = std::cell::Cell::new(false);
+        let lines = run(&|l| {
+            if l.len() == 3 && !moved.get() && crate::terminal::since_start().is_some_and(|d| d.as_secs_f64() > 4.0) {
+                assert!(crate::terminal::running(), "the resumed one runs on: {:?}", crate::terminal::last_words(2000));
+                settings.set(FOLDER_KEY, &other.to_string_lossy()).unwrap();
+                moved.set(true);
+            }
+            l.len() >= 4
+        });
+        assert!(moved.get());
+        assert_eq!(lines.get(2), Some(&format!("{here} --resume {}", new.id)), "{lines:?}");
+        let moved = kept_conversation(&data).unwrap();
+        assert_eq!(lines.get(3), Some(&format!("{} --session-id {}", other.to_string_lossy(), moved.id)), "{lines:?}");
+        assert!(moved.id != new.id && same_folder(Path::new(&moved.folder), &other));
+        // Switched off: it ends.
+        settings.set(SWITCH, "off").unwrap();
+        run(&|_| !crate::terminal::running());
+        assert!(!crate::terminal::running());
+        std::env::remove_var(crate::terminal::PROGRAM_OVERRIDE);
+        let _ = std::fs::remove_dir_all(data);
     }
 
     #[test]
