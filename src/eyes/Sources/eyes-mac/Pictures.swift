@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast", "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "session-new-starting", "session-new-failed", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast", "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -47,10 +47,24 @@ enum Pictures {
         case "understanding": model.names = ["claudito"]; model.understanding = true; model.talkWords = "run the tests again and tell me what fails"
         case "session-new":
             model.newOpen = true
-            model.folders = [DeviceFolder(path: "/Users/me/work/shop", name: "shop"), DeviceFolder(path: "/Users/me/work/shop-api", name: "shop-api"),
-                             DeviceFolder(path: "/Users/me/Documents/GitHub/claude-droid", name: "claude-droid"), DeviceFolder(path: "/Users/me/notes", name: "notes")]
+            model.folders = [DeviceFolder(path: "/Users/me/work/shop", name: "shop", profile: ""), DeviceFolder(path: "/Users/me/work/shop-api", name: "shop-api", profile: ""),
+                             DeviceFolder(path: "/Users/me/Documents/GitHub/claude-droid", name: "claude-droid", profile: ""), DeviceFolder(path: "/Users/me/notes", name: "notes", profile: "personal")]
             model.newFolder = "/Users/me/work/shop-api"
             model.firstMessage = "Look at why the orders endpoint is slow."
+        // Start was pressed: Claude is starting in a new tab on the Mac, 12 seconds in; and
+        // a start that failed, in the Mac's words, with Retry.
+        case "session-new-starting", "session-new-failed":
+            model.newOpen = true
+            model.folders = [DeviceFolder(path: "/Users/you/work/shop", name: "shop", profile: ""), DeviceFolder(path: "/Users/you/clients/bakery", name: "bakery", profile: "personal"),
+                             DeviceFolder(path: "/Users/you/notes", name: "notes", profile: "")]
+            model.newFolder = "/Users/you/clients/bakery"
+            model.firstMessage = "Add the opening hours to the contact page."
+            if name == "session-new-starting" {
+                model.starting = true; model.startBegan = model.pretendTime?.addingTimeInterval(-12)
+            } else {
+                model.startFailed = true
+                model.startNote = "Claude is asking whether to trust bakery in the new iTerm2 tab on the Mac. Answer it there once; next time it starts directly."
+            }
         case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home", "session-home-relay", "session-toast", "session-home-terminal",
              "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed":
             model.names = ["claudito"]

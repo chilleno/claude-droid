@@ -221,6 +221,9 @@ pub struct DeviceFolder {
     /// In full: what is sent back to start one there.
     pub path: String,
     pub name: String,
+    /// The Claude Code profile Claude starts with there ("personal"); empty for the default
+    /// one. Only shown: the Mac decides it, from its own list.
+    pub profile: String,
 }
 
 /// One thing said in a session: by the user, or by Claude.
@@ -366,7 +369,7 @@ impl DeviceLink {
             Event::Told { id, session, problem, waits } => DeviceEvent::Told { id, session, problem, waits },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
             Event::Lines { session, lines } => DeviceEvent::Lines { session, lines: lines.into_iter().map(|l| DeviceLine { user: l.user, text: l.text, lenses: l.lenses }).collect() },
-            Event::Folders { folders, problem } => DeviceEvent::Folders { folders: folders.into_iter().map(|f| DeviceFolder { path: f.path, name: f.name }).collect(), problem },
+            Event::Folders { folders, problem } => DeviceEvent::Folders { folders: folders.into_iter().map(|f| DeviceFolder { profile: f.profile(), path: f.path, name: f.name }).collect(), problem },
             Event::Started { id, session, title, problem } => DeviceEvent::Started { id, session, title, problem },
             Event::Mac { protocol, app } => DeviceEvent::Mac { banner: phone_link::wire::phone_banner(protocol), protocol, app },
         }).collect()

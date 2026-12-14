@@ -339,7 +339,7 @@ mod tests {
             Message::Open { session: "s1".into() },
             Message::Lines { session: "s1".into(), lines: vec![relay_core::sessions::Line { user: true, text: "run the tests".into(), at: String::new(), lenses: String::new() }] },
             Message::WantFolders,
-            Message::Folders { folders: vec![relay_core::starting::Project { path: "/Users/me/shop".into(), name: "shop".into() }], problem: String::new() },
+            Message::Folders { folders: vec![relay_core::starting::Project { path: "/Users/me/shop".into(), name: "shop".into(), config: "/Users/me/.claude-work".into() }], problem: String::new() },
             Message::Start { id: "n".into(), folder: "/Users/me/shop".into(), text: "run the tests".into() },
             Message::Started { id: "n".into(), session: "s2".into(), title: "shop".into(), problem: String::new() },
             Message::PushToken { token: "ab".repeat(32), sandbox: true },

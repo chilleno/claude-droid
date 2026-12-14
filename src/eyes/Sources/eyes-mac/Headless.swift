@@ -59,6 +59,8 @@ final class PretendViewCamera: ViewCamera {
 ///   folders                         the New session button: the Mac's folders are asked for
 ///   start PATH [TEXT]               start a new session in that folder, TEXT said first
 ///   start-again                     the last start sent once more, with the same id
+///   retry                           the Retry button of a start that failed
+///   folders-wait SECONDS            how long the folders are waited for
 ///   unwatch                         the Stop button of the sign that the Mac watches
 ///   token HEX                       as if Apple had given this app HEX as its notification address
 ///   front on|off                    as if the app came to the front, or went to the back
@@ -163,7 +165,7 @@ enum Headless {
             tell("talknote", model.talkNote.isEmpty ? "" : "TALK_FAILED \(model.talkNote)")
             tell("lines", model.picked == nil ? "" : "LINES \(model.lines.count)")
             tell("told", model.toldNote.isEmpty ? "" : "TOLD \(model.toldFailed ? "failed" : "ok"): \(model.toldNote)")
-            tell("folders", model.foldersLoading || !model.newOpen ? "" : "FOLDERS \(model.folders.count)\(model.foldersNote.isEmpty ? "" : " \(model.foldersNote)")" + model.folders.map { "\nFOLDER \($0.name) \($0.path)" }.joined())
+            tell("folders", model.foldersLoading || !model.newOpen ? "" : "FOLDERS \(model.folders.count)\(model.foldersNote.isEmpty ? "" : " \(model.foldersNote)")" + model.folders.map { "\nFOLDER \($0.name)\($0.profile.isEmpty ? "" : " · \($0.profile)") \($0.path)" }.joined())
             tell("started", model.startNote.isEmpty ? "" : "STARTED \(model.startFailed ? "failed" : "ok"): \(model.startNote)")
             tell("watched", model.watched ? "WATCHED" : (said["watched"] == nil ? "" : "NOT_WATCHED"))
             tell("following", model.following ? "FOLLOWING" : (said["following"] == nil ? "" : "NOT_FOLLOWING"))
@@ -252,6 +254,10 @@ enum Headless {
                         model.newFolder = words[1]; model.firstMessage = words.dropFirst(2).joined(separator: " ")
                         model.onStart()
                     case "start-again": eyes.pretendRepeatStart(); print("STARTED_AGAIN")
+                    case "retry": model.onRetry()
+                    case "folders-wait":
+                        guard words.count == 2, let seconds = TimeInterval(words[1]) else { return }
+                        eyes.foldersWait = seconds; print("FOLDERS_WAIT \(words[1])")
                     case "relay":
                         let target = words.count > 1 ? model.otherSessions.first { $0.id == words[1] } : nil
                         model.relay(to: target); print("RELAY \(target?.id ?? "-")")

@@ -70,29 +70,46 @@ extension Eyes {
             }
         }
         model.onNewSession = { [unowned self] in
-            model.newOpen = true; model.foldersLoading = true; model.foldersNote = ""
-            model.startNote = ""; model.startFailed = false
+            model.newOpen = true; model.foldersLoading = true; model.foldersNote = ""; model.folders = []
+            if !model.starting { model.startNote = ""; model.startFailed = false }
             link.wantFolders()
+            // A Mac that never answers (an older Droid Ears, or one that is stuck) must not
+            // leave the page waiting: past this, it is said, and the button asks again.
+            foldersAsked += 1
+            let asked = foldersAsked
+            DispatchQueue.main.asyncAfter(deadline: .now() + foldersWait) { [weak self] in
+                guard let self, self.foldersAsked == asked, self.model.foldersLoading else { return }
+                self.model.foldersLoading = false
+                self.model.foldersNote = "\(self.model.mac ?? "The Mac") did not send its folders. Update Droid Ears or try again."
+            }
         }
         model.onStart = { [unowned self] in
             guard let folder = model.newFolder, !model.starting else { return }
             guard model.there, starting.isEmpty else { return }
             model.starting = true; model.startNote = ""; model.startFailed = false
+            model.startBegan = Date()
             starting = UUID().uuidString
             let text = model.firstMessage.trimmingCharacters(in: .whitespacesAndNewlines)
             lastStart = (starting, folder, text)
             // Sent once, also when the connection is lost meanwhile: the Mac keeps the outcome
             // for the next connection.
             link.startSession(id: starting, folder: folder, text: text)
-            // Claude takes up to a minute to start; past this the Mac has given up too, or
+            // The Mac waits a minute for Claude to start; past this it has given up too, or
             // its answer was lost. The button is free again, and the note says where to look.
             let id = starting
-            DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + startWait) { [weak self] in
                 guard let self, self.starting == id else { return }
-                self.starting = ""; self.model.starting = false
+                self.starting = ""; self.model.starting = false; self.model.startBegan = nil
                 self.model.startFailed = true
-                self.model.startNote = "The Mac did not say whether Claude started. Look at the sessions list, or at iTerm2 on the Mac, before you try again."
+                self.model.startNote = "\(self.model.mac ?? "The Mac") did not say whether Claude started. Look at iTerm2 on the Mac, or at the sessions list, before you try again."
             }
+        }
+        model.onRetry = { [unowned self] in
+            guard !model.starting, let last = lastStart else { return }
+            if model.newFolder == nil { model.newFolder = last.folder }
+            if model.firstMessage.isEmpty { model.firstMessage = last.text }
+            model.newOpen = true
+            model.onStart()
         }
         model.onChoose = { [unowned self] session in
             link.choose(session: session)

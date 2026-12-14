@@ -853,9 +853,12 @@ public struct SessionsSheet: View {
     private var list: some View {
         ScrollView {
             VStack(spacing: 10) {
+                if model.starting { startProgress }
                 if !model.startNote.isEmpty {
-                    Label(model.startNote, systemImage: model.startFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(model.startFailed ? Look.bad : Look.good).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                    if model.startFailed { startProblem } else {
+                        Label(model.startNote, systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(Look.good).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 // The home session first, apart: the one that runs the others.
                 if model.hasHome { HomeCard(model: model, now: now, inList: true).padding(.bottom, 6) }
@@ -905,7 +908,11 @@ public struct SessionsSheet: View {
                             Image(systemName: picked ? "checkmark.circle.fill" : "folder").font(.title3)
                                 .foregroundStyle(picked ? Look.accent : Look.quiet).frame(width: 26)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(folder.name).font(.headline).lineLimit(1)
+                                // The profile Claude starts with there, when not the default one.
+                                HStack(spacing: 5) {
+                                    Text(folder.name).font(.headline).lineLimit(1)
+                                    if !folder.profile.isEmpty { Text("· \(folder.profile)").font(.subheadline).foregroundStyle(Look.quiet).lineLimit(1) }
+                                }
                                 Text(folder.path).font(.caption).foregroundStyle(Look.quiet).lineLimit(1).truncationMode(.head)
                             }
                             Spacer(minLength: 0)
@@ -920,12 +927,41 @@ public struct SessionsSheet: View {
         }
         .frame(maxHeight: .infinity)
         WordsField(model: model, placeholder: "First message (optional)…", text: $model.firstMessage, spoken: $model.firstSpoken, lines: 1...4)
-        if !model.startNote.isEmpty, model.startFailed {
-            Label(model.startNote, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Look.bad).font(.callout)
-        }
+        if model.starting { startProgress }
+        if !model.startNote.isEmpty, model.startFailed { startProblem }
         Button { model.onStart() } label: { Label(model.starting ? "Starting Claude…" : "Start", systemImage: "play.fill").frame(maxWidth: .infinity) }
             .buttonStyle(Big(colour: Look.accent))
             .disabled(model.starting || model.newFolder == nil || !model.there)
+    }
+
+    /// While Claude starts on the Mac: what it is at, as far as the phone can tell, and for
+    /// how long, counted every second.
+    private var startProgress: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let now = model.pretendTime ?? context.date
+            HStack(spacing: 12) {
+                ProgressView().tint(Look.accent)
+                Text(model.startStage(now)).font(.callout)
+                Spacer(minLength: 4)
+                Text("\(model.startSeconds(now)) s").font(.callout.monospacedDigit()).foregroundStyle(Look.quiet)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 11).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Look.card, in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Why Claude did not start, in the Mac's words, and the same start again.
+    private var startProblem: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(model.startNote, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Look.bad).font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { model.onRetry() } label: { Label("Retry", systemImage: "arrow.clockwise") }
+                .buttonStyle(.plain).foregroundStyle(Look.accent).font(.headline)
+                .disabled(!model.there)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Look.bad.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
     }
 
     @ViewBuilder private func write(to session: DeviceSession) -> some View {

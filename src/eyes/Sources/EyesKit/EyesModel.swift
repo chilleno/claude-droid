@@ -260,8 +260,18 @@ public enum LensDecision { case send, edit, original, cancel }
     public var newFolder: String?
     public var firstMessage = "" { didSet { if firstMessage.isEmpty { firstSpoken = false } } }
     public var starting = false
+    /// When Start was pressed, while the Mac has not answered: how long it has taken so far.
+    public var startBegan: Date?
     public var startNote = ""
     public var startFailed = false
+    /// What starting is at, as far as the phone can tell (the Mac says only how it ended):
+    /// the tab is opened first, then Claude starts in it.
+    public func startStage(_ now: Date) -> String {
+        guard let began = startBegan else { return "" }
+        return now.timeIntervalSince(began) < 4 ? "Opening a tab on \(mac ?? "the Mac")…" : "Waiting for Claude…"
+    }
+    /// How long starting has taken so far, in whole seconds.
+    public func startSeconds(_ now: Date) -> Int { startBegan.map { max(0, Int(now.timeIntervalSince($0))) } ?? 0 }
     /// The session just started: picked as soon as the Mac lists it.
     public var awaitedSession: String?
     /// For pictures: the time the clock shows, so that two drawings are the same.
@@ -323,6 +333,8 @@ public enum LensDecision { case send, edit, original, cancel }
     @ObservationIgnored public var onNewSession: () -> Void = {}
     /// Start a new session in the folder picked, with the first message when there is one.
     @ObservationIgnored public var onStart: () -> Void = {}
+    /// The start that failed, asked for again: the same folder and first message.
+    @ObservationIgnored public var onRetry: () -> Void = {}
     /// What is said aloud here goes to this session ("": the Mac chooses).
     @ObservationIgnored public var onChoose: (String) -> Void = { _ in }
 

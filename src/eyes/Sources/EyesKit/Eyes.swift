@@ -45,6 +45,12 @@ public final class Eyes: NSObject {
     var starting = ""
     /// The last start asked for: its outcome is still taken after the phone gave up waiting.
     var lastStart: (id: String, folder: String, text: String)?
+    /// How long the phone waits for Claude to start: longer than the Mac does (a minute), so
+    /// that the Mac's own words on why come first.
+    public var startWait: TimeInterval = 75
+    /// How long the phone waits for the Mac's folders, and which asking is the last one.
+    public var foldersWait: TimeInterval = 12
+    var foldersAsked = 0
     /// Messages are wanted here: the switch is on and the device takes part.
     var takesMessages: Bool { model.messagesOn && model.attending }
     /// False where no camera may be opened (the checks): following is then only pretended.
@@ -467,7 +473,7 @@ public final class Eyes: NSObject {
             if let picked = model.newFolder, !folders.contains(where: { $0.path == picked }) { model.newFolder = nil }
         case .started(let id, let session, let title, let problem):
             guard id == starting || (starting.isEmpty && id == lastStart?.id) else { return }
-            starting = ""; model.starting = false
+            starting = ""; model.starting = false; model.startBegan = nil
             model.startFailed = !problem.isEmpty
             if problem.isEmpty {
                 model.startNote = "Started in \(title)"

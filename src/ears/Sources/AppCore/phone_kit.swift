@@ -1317,15 +1317,25 @@ public struct DeviceFolder: Equatable, Hashable {
      */
     public var path: String
     public var name: String
+    /**
+     * The Claude Code profile Claude starts with there ("personal"); empty for the default
+     * one. Only shown: the Mac decides it, from its own list.
+     */
+    public var profile: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(
         /**
          * In full: what is sent back to start one there.
-         */path: String, name: String) {
+         */path: String, name: String, 
+        /**
+         * The Claude Code profile Claude starts with there ("personal"); empty for the default
+         * one. Only shown: the Mac decides it, from its own list.
+         */profile: String) {
         self.path = path
         self.name = name
+        self.profile = profile
     }
 
     
@@ -1345,13 +1355,15 @@ public struct FfiConverterTypeDeviceFolder: FfiConverterRustBuffer {
         return
             try DeviceFolder(
                 path: FfiConverterString.read(from: &buf), 
-                name: FfiConverterString.read(from: &buf)
+                name: FfiConverterString.read(from: &buf), 
+                profile: FfiConverterString.read(from: &buf)
         )
     }
 
     public static func write(_ value: DeviceFolder, into buf: inout [UInt8]) {
         FfiConverterString.write(value.path, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.profile, into: &buf)
     }
 }
 

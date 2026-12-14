@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=175
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=180
 T="$(mktemp -d -t eyes-e2e)"
 HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
@@ -46,6 +46,10 @@ check "the phone's own sums are right" "$("$E" --selftest 2>&1 | tail -1)" "PASS
 mkdir -p "$T/home/shop" "$T/home/gone" "$T/home/untrusted"
 T1='{"hasTrustDialogAccepted":true}'
 printf '{"projects":{"%s":%s,"%s":%s,"%s":%s,"%s":{}}}' "$T/home/shop" "$T1" "$T/home/gone" "$T1" "$T/home/never-made" "$T1" "$T/home/untrusted" > "$T/home/.claude.json"
+# "lab" is trusted only in a profile (~/.claude-work): Claude must be started with it there.
+PROFILE="$T/home"/.claude-work
+mkdir -p "$T/home/lab" "$PROFILE"
+printf '{"projects":{"%s":%s}}' "$T/home/lab" "$T1" > "$PROFILE/.claude.json"
 # The home session runs in the receiver's own terminal, as in Droid Ears: here a pretend
 # Claude (DROID_HOME_PROGRAM) that says where it runs, answers each line with the line and
 # the terminal's size, and on "register" leaves the mark the hooks leave for a Claude that
@@ -261,7 +265,7 @@ PY
   echo "talk $RECORDING" >&3
   check "with Talk, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
   sed -i '' '/^ears_translate=/d' "$T/mac/config"
-  steps=196
+  steps=201
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -304,8 +308,9 @@ until_line "^TERMINAL_CLOSED" "$T/phone.out" 20 || { echo "FAIL: the terminal di
 # A new session from the phone: it is offered the folders this home worked in (that
 # exist), and only those are opened; one that went meanwhile is refused in words.
 echo "folders" >&3
-until_line "^FOLDERS 2" "$T/phone.out" 40 || { echo "FAIL: the phone was not offered the Mac's project folders"; failed=1; }
+until_line "^FOLDERS 3" "$T/phone.out" 40 || { echo "FAIL: the phone was not offered the Mac's project folders"; failed=1; }
 until_line "^FOLDER shop $T/home/shop" "$T/phone.out" 10 || { echo "FAIL: the folder list does not name the folder"; failed=1; }
+until_line "^FOLDER lab · work $T/home/lab" "$T/phone.out" 10 || { echo "FAIL: a folder trusted in a profile does not show the profile"; failed=1; }
 echo "start /etc" >&3
 until_line "^STARTED failed: That folder is not one of the Mac's recent project folders" "$T/phone.out" 40 || { echo "FAIL: a folder that was not offered was not refused"; failed=1; }
 rmdir "$T/home/gone"
@@ -319,6 +324,23 @@ echo "start-again" >&3
 until_line "NEW SESSION: ignored repeat of" "$T/receiver.out" 40 || { echo "FAIL: a start sent twice was not recognised as the same"; failed=1; }
 check "a start sent twice opens one tab" "$(grep -c "^$T/home/shop" "$T/opened")" "1"
 check "and the Mac's log says what happened" "$(grep -c "NEW SESSION: .* asked for $T/home/shop" "$T/receiver.out")" "2"
+# A start that fails on the Mac (here: Claude asks whether to trust the folder) says why on
+# the phone; Retry starts it again, and a profile's folder starts with that profile.
+echo "Claude is asking whether to trust lab in the new iTerm2 tab on the Mac. Answer it there once; next time it starts directly." > "$T/opened.fail"
+echo "start $T/home/lab" >&3
+until_line "^STARTED failed: Claude is asking whether to trust lab in the new iTerm2 tab on the Mac" "$T/phone.out" 40 || { echo "FAIL: a start that failed on the Mac did not say why on the phone"; failed=1; }
+rm -f "$T/opened.fail"
+echo "retry" >&3
+until_line "^STARTED ok: Started in lab" "$T/phone.out" 40 || { echo "FAIL: Retry did not start the session"; failed=1; }
+check "a profile's folder starts with that profile" "$(grep "^$T/home/lab" "$T/opened" 2>&1)" "cd '$T/home/lab' && env CLAUDE_CONFIG_DIR='$PROFILE' claude"
+# A Mac that never sends its folders: the phone stops waiting and says so.
+touch "$T/opened.silent"
+echo "folders-wait 1" >&3
+echo "folders" >&3
+until_line "^FOLDERS 0 .* did not send its folders. Update Droid Ears or try again." "$T/phone.out" 60 || { echo "FAIL: folders that never came were waited for without end"; failed=1; }
+rm -f "$T/opened.silent"
+echo "folders-wait 12" >&3
+echo "home" >&3
 
 # The home screen: what each session is doing, and every question that waits. A pretend
 # Claude Code (a process called claude that does nothing) with the mark the hooks leave for
@@ -657,5 +679,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session in a terminal of its own that it shows and types into, and that passes messages on, rewritten with lenses when asked$([ "$steps" = 196 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session in a terminal of its own that it shows and types into, and that passes messages on, rewritten with lenses when asked$([ "$steps" = 201 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

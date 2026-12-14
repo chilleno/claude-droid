@@ -1170,7 +1170,12 @@ fn decide_start(home: &Path, key: &str, id: &str, folder: &str, refused: Option<
             // Asked again: what it came to, when that is known; otherwise it comes when it is.
             return match starts.told.iter().find(|(was, _)| was == id) {
                 Some((_, outcome)) if !starts.due.contains(outcome) => StartDecision::Answer(outcome.clone()),
-                _ => StartDecision::Nothing,
+                Some(_) => StartDecision::Nothing,
+                // Under way: its outcome comes when it is known.
+                None if starts.under_way.as_deref() == Some(id) => StartDecision::Nothing,
+                // Asked for before Droid Ears started again (or too long ago): what it came
+                // to is not known here any more, and no answer would ever come.
+                None => not(LOST_START.into()),
             };
         }
         if let Some(why) = refused { return not(why) }
@@ -1187,6 +1192,20 @@ fn decide_start(home: &Path, key: &str, id: &str, folder: &str, refused: Option<
     })
 }
 
+/// Said of a start this program no longer knows the outcome of.
+const LOST_START: &str = "Droid Ears on the Mac started again while this session was starting, so what came of it is not known. Look at the sessions list, or at iTerm2 on the Mac, before you try again.";
+
+/// Run a start that began (`start`: the waiting, for a thread of its own) and see that its
+/// outcome is kept for the device whatever happens, a panic included: a start left under
+/// way would refuse every later one.
+fn run_start(home: &Path, key: &str, id: String, title: String, device: &str, start: impl FnOnce() -> Result<String, String>) {
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(start))
+        .unwrap_or_else(|_| Err("Something went wrong on the Mac while Claude was starting. Look at iTerm2 on the Mac, then try again.".into()));
+    let (session, problem) = match outcome { Ok(session) => (session, String::new()), Err(why) => (String::new(), why) };
+    if problem.is_empty() { eprintln!("NEW SESSION: done for {device} ({id})") } else { eprintln!("NEW SESSION: failed: {problem}") }
+    start_finished(home, key, Message::Started { id, session, title, problem });
+}
+
 /// A start came to this: it is no longer under way, and the outcome waits for the device.
 pub(crate) fn start_finished(home: &Path, key: &str, outcome: Message) {
     with_starts(home, key, |starts| {
@@ -1198,8 +1217,10 @@ pub(crate) fn start_finished(home: &Path, key: &str, outcome: Message) {
     });
 }
 
-/// Set in the checks: no terminal is opened. The folder (and the first message, after a
-/// tab) is written to this file instead, and the start counts as done.
+/// Set in the checks: no terminal is opened. The folder (and the first message, and the
+/// line that would have been typed, after tabs) is written to this file instead, and the
+/// start counts as done; with FILE.fail there, it fails with the words in it; with
+/// FILE.silent there, the folders are never sent.
 pub const PRETEND_OPEN: &str = relay_core::starting::PRETEND_OPEN;
 
 impl NewSessions {
@@ -1237,12 +1258,25 @@ impl Readiness {
     }
 }
 
+/// How long a new tab may show no sign of a session before what it shows is read: Claude
+/// asking whether to trust the folder there is then said at once, not after a minute.
+const LOOK_AT_THE_TAB_AFTER: Duration = Duration::from_secs(8);
+/// How long Claude has to be ready in a new tab.
+const READY_WITHIN: Duration = Duration::from_secs(60);
+
+/// What is said when Claude, in a new tab, asks whether to trust the folder.
+fn trust_problem(project: &relay_core::starting::Project) -> String {
+    format!("Claude is asking whether to trust {} in the new iTerm2 tab on the Mac. Answer it there once; next time it starts directly.", project.name)
+}
+
 /// Start Claude in a new iTerm2 tab in the folder, wait until it is ready (a minute at
 /// most), and give it the first message. Answers the new session's id, or why it failed.
 /// Takes its time: for a thread of its own. Each step goes to the log (ears.log).
 fn start_session(home: &Path, key: &str, project: &relay_core::starting::Project, first: &str, name: &str, place: &str) -> Result<String, String> {
     if let Ok(file) = std::env::var(PRETEND_OPEN) {
-        let line = format!("{}\t{}\n", project.path, relay_core::sessions::typed_text(first));
+        // In the checks, a start that fails as it would on a Mac: the words in this file.
+        if let Ok(why) = std::fs::read_to_string(format!("{file}.fail")) { return Err(why.trim().to_string()) }
+        let line = format!("{}\t{}\t{}\n", project.path, relay_core::sessions::typed_text(first), relay_core::starting::shell_line(project));
         let mut kept = std::fs::read_to_string(&file).unwrap_or_default();
         kept.push_str(&line);
         std::fs::write(&file, kept).map_err(|e| format!("The pretend opening could not be written ({e})."))?;
@@ -1250,11 +1284,13 @@ fn start_session(home: &Path, key: &str, project: &relay_core::starting::Project
         return Ok(String::new());
     }
     let tty = relay_core::starting::open_in_iterm(project)?;
-    eprintln!("NEW SESSION: opened tab {tty} in {}", project.path);
+    let profile = project.profile();
+    eprintln!("NEW SESSION: opened tab {tty} in {}{}", project.path, if profile.is_empty() { String::new() } else { format!(" (profile {profile})") });
     let asks_dir = home.join("asks");
     let user = PathBuf::from(std::env::var("HOME").unwrap_or_default());
     let began = Instant::now();
     let mut ready = Readiness::default();
+    let mut looked: Option<Instant> = None;
     loop {
         let sessions = relay_core::sessions::local(&user, &asks_dir, relay_core::sessions::ps_procs);
         if let Some(id) = ready.look(&sessions, &tty, Instant::now()) {
@@ -1266,8 +1302,25 @@ fn start_session(home: &Path, key: &str, project: &relay_core::starting::Project
             eprintln!("NEW SESSION: first message sent to {id}");
             return Ok(id);
         }
-        if began.elapsed() > Duration::from_secs(60) {
-            return Err(format!("iTerm2 opened a tab in {}, but Claude was not ready there within a minute. Look at that tab on the Mac: Claude may be asking something there.", project.name));
+        // No session seen on the tab yet, while Claude runs there: it may be asking whether
+        // to trust the folder, which nobody at the Mac answers. Its screen is read (only
+        // read), every few seconds.
+        let seen = sessions.iter().any(|s| s.tty == tty && s.status == "idle");
+        if !seen && began.elapsed() >= LOOK_AT_THE_TAB_AFTER && looked.is_none_or(|at| at.elapsed() >= Duration::from_secs(4)) {
+            looked = Some(Instant::now());
+            if relay_core::starting::claude_on_tty(&tty) && relay_core::starting::tab_text(&tty).is_some_and(|text| relay_core::starting::asks_for_trust(&text)) {
+                eprintln!("NEW SESSION: Claude asks to trust {} on {tty}", project.path);
+                return Err(trust_problem(project));
+            }
+        }
+        if began.elapsed() > READY_WITHIN {
+            let plugin = relay_core::starting::relay_plugin_on(&user, &project.config) == Some(false);
+            let profile_note = if !plugin { String::new() } else if profile.is_empty() {
+                " The claude-relay plugin is not on in Claude Code, so the Mac may not see Claude there: connect it in Droid Ears' Settings.".to_string()
+            } else {
+                format!(" Claude runs there with the {profile} profile, which does not have the claude-relay plugin on, so the Mac may not see it: connect it in Droid Ears' Settings.")
+            };
+            return Err(format!("iTerm2 opened a tab in {}, but Claude was not ready there within a minute. Look at that tab on the Mac: Claude may be asking something there.{profile_note}", project.name));
         }
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -1285,6 +1338,8 @@ impl Part for NewSessions {
     fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
         match message {
             Message::WantFolders => {
+                // In the checks, a Mac that never answers (as an older or stuck one would).
+                if std::env::var(PRETEND_OPEN).is_ok_and(|file| Path::new(&format!("{file}.silent")).exists()) { return Ok(true) }
                 let problem = NewSessions::refused(with);
                 let offered = if problem.is_some() { vec![] } else {
                     let (sessions, _) = Talk::sessions(with);
@@ -1306,12 +1361,14 @@ impl Part for NewSessions {
                     StartDecision::Begin(project) => {
                         let (home, key) = (with.home.to_path_buf(), with.key.to_string());
                         let (id, text, name, place) = (id.clone(), text.clone(), with.peer.name.clone(), with.peer.place.clone());
-                        std::thread::spawn(move || {
-                            let outcome = start_session(&home, &key, &project, &text, &name, &place);
-                            let (session, problem) = match outcome { Ok(session) => (session, String::new()), Err(why) => (String::new(), why) };
-                            if problem.is_empty() { eprintln!("NEW SESSION: done for {device} ({id})") } else { eprintln!("NEW SESSION: failed: {problem}") }
-                            start_finished(&home, &key, Message::Started { id, session, title: project.name, problem });
+                        let (home2, key2, id2, title2) = (home.clone(), key.clone(), id.clone(), project.name.clone());
+                        let began = std::thread::Builder::new().name("new-session".into()).spawn(move || {
+                            let title = project.name.clone();
+                            run_start(&home, &key, id, title, &device, || start_session(&home, &key, &project, &text, &name, &place));
                         });
+                        if let Err(e) = began {
+                            run_start(&home2, &key2, id2, title2, "", || Err(format!("The Mac could not begin starting Claude ({e}). Try again.")));
+                        }
                     }
                 }
             }
@@ -1744,7 +1801,7 @@ mod tests {
         let home = std::env::temp_dir().join(format!("phone-link-starts-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(home.join("shop")).unwrap();
-        let shop = relay_core::starting::Project { path: home.join("shop").to_string_lossy().into_owned(), name: "shop".into() };
+        let shop = relay_core::starting::Project { path: home.join("shop").to_string_lossy().into_owned(), name: "shop".into(), ..Default::default() };
         let key = "abc";
         with_starts(&home, key, |s| s.offered = vec![shop.clone()]);
         let problem = |d: StartDecision| match d { StartDecision::Answer(Message::Started { problem, .. }) => problem, other => panic!("{other:?}") };
@@ -1765,15 +1822,68 @@ mod tests {
         // Sent already, and asked again: said again, still nothing opened.
         assert_eq!(decide_start(&home, key, "n-1", &shop.path, None), StartDecision::Answer(outcome));
 
-        // Droid Ears started again: what was asked for is still known, from the device's folder.
+        // Droid Ears started again: what was asked for is still known, from the device's
+        // folder, so no second tab opens; what it came to is not, and that is said, rather
+        // than leaving the phone waiting for an answer that never comes.
         starts().lock().unwrap().clear();
         with_starts(&home, key, |s| s.offered = vec![shop.clone()]);
-        assert_eq!(decide_start(&home, key, "n-1", &shop.path, None), StartDecision::Nothing);
+        assert_eq!(problem(decide_start(&home, key, "n-1", &shop.path, None)), LOST_START);
         // A refused start is not remembered: allowed again, it begins.
         assert!(problem(decide_start(&home, key, "n-3", &shop.path, Some("off".into()))).contains("off"));
         assert_eq!(decide_start(&home, key, "n-3", &shop.path, None), StartDecision::Begin(shop.clone()));
         // An id that is not one is refused, and never written down.
         assert!(problem(decide_start(&home, "other", "a\nb", &shop.path, None)).contains("proper id"));
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn the_profile_a_folder_starts_with_is_the_macs_never_the_phones() {
+        let home = std::env::temp_dir().join(format!("phone-link-profile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("asesorar")).unwrap();
+        let path = home.join("asesorar").to_string_lossy().into_owned();
+        let offered = relay_core::starting::Project { path: path.clone(), name: "asesorar".into(), config: "/Users/you/.claude-personal".into() };
+        with_starts(&home, "k", |s| s.offered = vec![offered.clone()]);
+        // What the phone sends is a path; anything else in it is not read.
+        let sent: Message = serde_json::from_str(&format!(r#"{{"kind":"start","id":"n-1","folder":"{path}","text":"","config":"/Users/you/.claude-evil"}}"#)).unwrap();
+        let Message::Start { id, folder, .. } = sent else { panic!("{sent:?}") };
+        match decide_start(&home, "k", &id, &folder, None) {
+            StartDecision::Begin(project) => assert_eq!(project.config, "/Users/you/.claude-personal"),
+            other => panic!("{other:?}"),
+        }
+        // A folder list from a phone is not one the Mac takes.
+        let mut with_config = serde_json::to_value(&offered).unwrap();
+        assert_eq!(with_config["config"], "/Users/you/.claude-personal", "it travels to the phone, to be shown there");
+        with_config.as_object_mut().unwrap().remove("config");
+        let older: relay_core::starting::Project = serde_json::from_value(with_config).unwrap();
+        assert_eq!(older.config, "", "a list without it (an older Mac) reads as the default profile");
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn a_start_is_never_left_under_way() {
+        let home = std::env::temp_dir().join(format!("phone-link-under-way-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("shop")).unwrap();
+        let shop = relay_core::starting::Project { path: home.join("shop").to_string_lossy().into_owned(), name: "shop".into(), ..Default::default() };
+        with_starts(&home, "k", |s| s.offered = vec![shop.clone()]);
+        let outcome_of = |id: &str| with_starts(&home, "k", |s| s.due.iter().find_map(|m| match m { Message::Started { id: got, problem, .. } if got == id => Some(problem.clone()), _ => None }));
+        let mut n = 0;
+        let mut begin = || { n += 1; let id = format!("n-{n}"); assert_eq!(decide_start(&home, "k", &id, &shop.path, None), StartDecision::Begin(shop.clone())); id };
+        // It failed: said, and the next one may begin.
+        let id = begin();
+        run_start(&home, "k", id.clone(), "shop".into(), "phone", || Err(trust_problem(&shop)));
+        assert!(outcome_of(&id).unwrap().contains("Claude is asking whether to trust shop in the new iTerm2 tab on the Mac. Answer it there once"));
+        assert_eq!(with_starts(&home, "k", |s| s.under_way.clone()), None);
+        // It went wrong in a way nobody thought of (a panic): said too, and not under way.
+        let id = begin();
+        run_start(&home, "k", id.clone(), "shop".into(), "phone", || panic!("made up"));
+        assert!(outcome_of(&id).unwrap().contains("Something went wrong on the Mac"));
+        assert_eq!(with_starts(&home, "k", |s| s.under_way.clone()), None);
+        let id = begin();
+        run_start(&home, "k", id.clone(), "shop".into(), "phone", || Ok("s-1".into()));
+        assert_eq!(outcome_of(&id).as_deref(), Some(""));
+        assert_eq!(with_starts(&home, "k", |s| s.under_way.clone()), None);
         let _ = std::fs::remove_dir_all(home);
     }
 
