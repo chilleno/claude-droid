@@ -107,7 +107,7 @@ pub fn guide(label: &str) -> String {
 }
 
 /// The lines around the guide. The version is the guide's: it changes when the text does.
-pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v6: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
+pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v7: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
 pub const GUIDE_END: &str = "<!-- end of the claude-droid home guide -->";
 /// Said between a guide from before the lines that the user changed, kept, and the guide of now.
 const CHANGED_BEFORE: &str = "The guide below is the one of now, written by Droid Ears: where it differs from the text above, it holds.";
@@ -179,6 +179,27 @@ word for word:]` was picked for that session on the Mac or a phone: send the tex
 line and `[End of the message to pass on.]` with `claude-relay request ID` exactly as it is (if that
 says NOT_SENT, with SendMessage as it says), do not act on it yourself, and confirm in one short
 sentence once it went (or say why it could not).
+
+## The status of everything
+
+When the user asks how everything is going ("what's going on?", "status of everything", "where
+do things stand?"), run:
+
+```bash
+claude-relay status          # every session, needs you first: state, what it is on, its last report, what waits; your open tasks and next reminder
+claude-relay status --all    # also sessions that ended this week, and each last report in full
+claude-relay status --json   # the same for a program
+```
+
+Answer from it in a few sentences, grouped: first what needs the user (the question or
+permission that waits, and where), then what is working (what each is on), then what is done
+(what its last report says), and the open tasks and next reminder in a line if there are any.
+Name sessions by their title, not their id. Then offer next steps with AskUserQuestion (answer
+what waits, go on with a suggested next step, ask a session for a report). For a session marked
+`stale` (it finished with no report since, or long ago), offer to ask it with `claude-relay
+request-report SESSION_ID` rather than guessing from its last lines. A session marked `reach: …
+SendMessage` runs in the Claude app: `request` and `request-report` print the text to send it with
+SendMessage. Sessions marked `view only` take nothing from here.
 
 ## Starting a session in a project
 
@@ -638,6 +659,12 @@ pub fn report(data: &Path, sessions: &[Session], from: Option<&Session>, text: &
         None => ("unknown".to_string(), "a session".to_string(), String::new()),
     };
     let message = report_message(text, &id, &name, &computer);
+    // Kept for the overview (`claude-relay status`, the Attention screens), whether it reaches
+    // the home session now or later.
+    if let Some(s) = from {
+        let live: Vec<String> = sessions.iter().map(|s| s.id.clone()).collect();
+        if let Err(e) = crate::reports::keep_report(data, &crate::reports::Who::of(s), text, now(), &live) { eprintln!("HOME: the report could not be kept ({e})") }
+    }
     let handed = hand(data, sessions, &message)?;
     if let Some(home_id) = home_id {
         for phone in asked_by(data, &id, now()) {
@@ -1226,18 +1253,21 @@ mod tests {
                      "claude-relay snooze ID [10m]", "Read `tasks.md` and `notes.md` when you start"] {
             assert!(text.contains(part), "{part}")
         }
-        assert!(GUIDE_BEGIN.contains(" v6:"));
+        assert!(GUIDE_BEGIN.contains(" v7:"));
+        for part in ["## The status of everything", "claude-relay status ", "claude-relay status --all", "claude-relay status --json", "`stale`", "request-report SESSION_ID` rather than guessing"] {
+            assert!(text.contains(part), "{part}")
+        }
         // Its own files are made beside the guide, and a start later leaves them as they are.
         for name in ["tasks.md", "notes.md", "reminders.json"] { assert!(folder.join(name).exists(), "{name}") }
         std::fs::write(folder.join("tasks.md"), "- [ ] Mine\n").unwrap();
         prepare(&folder, "Jarvis").unwrap();
         assert_eq!(std::fs::read_to_string(folder.join("tasks.md")).unwrap(), "- [ ] Mine\n");
         assert!(!prepare(&folder, "Jarvis").unwrap(), "the guide of now already: not written again");
-        // The guide of an earlier version, between its lines: written anew, as v6.
-        let v5 = text.replace(GUIDE_BEGIN, &GUIDE_BEGIN.replace(" v6:", " v5:")).replace("## Tasks, notes and reminders", "## Gone");
-        std::fs::write(&file, &v5).unwrap();
+        // The guide of an earlier version, between its lines: written anew, as v7.
+        let v6 = text.replace(GUIDE_BEGIN, &GUIDE_BEGIN.replace(" v7:", " v6:")).replace("## The status of everything", "## Gone");
+        std::fs::write(&file, &v6).unwrap();
         assert!(prepare(&folder, "Jarvis").unwrap());
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "v5 becomes v6");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "v6 becomes v7");
         // The user's own notes around the guide stay; the guide between its lines is written anew.
         let older = text.replace("Your job is to orchestrate", "Your old job");
         std::fs::write(&file, format!("My notes first.\n\n{older}\nMy notes after.\n")).unwrap();
@@ -1442,6 +1472,11 @@ mod tests {
         crate::owed::expect_answer(&data, "kitchen", "h", "what time is it");
         report(&data, &sessions, Some(&shop), "Deployed.").unwrap();
         assert_eq!(crate::owed::awaited(&data, "kitchen").unwrap().text, "what time is it");
+        // Both reports are kept for the overview, the newest last; none of the home session's own.
+        let kept = crate::reports::load(&data, "a").unwrap();
+        assert_eq!(kept.reports.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["Tests pass.", "Deployed."]);
+        assert_eq!(kept.folder, "/Users/me/shop");
+        assert!(crate::reports::load(&data, "h").is_none());
         let _ = std::fs::remove_dir_all(data);
     }
 

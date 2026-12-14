@@ -209,16 +209,27 @@ private let exampleSession = SessionLabel(title: "Checkout page", cwd: "/Users/m
 /// question and another computer's permission that need you, two working (one through its
 /// subagents), two done, the home session first among them; with the permission's card
 /// open to answer it there, or no session at all.
-@MainActor private func attention(open: Bool, empty: Bool = false) -> NSBitmapImageRep? {
+@MainActor private func attention(open: Bool, empty: Bool = false, reports: Bool = false, reportOpen: Bool = false) -> NSBitmapImageRep? {
     let model = AttentionModel()
     if !empty {
         let now = exampleDate(29, 12, 0)
         let question = exampleAsk().item!
         let far = AskItem(id: "r", kind: .permission, pid: 0, place: "render", questions: [], tool: "Bash", detail: "make deploy",
                           session: SessionLabel(title: "Render farm scripts", cwd: "/Users/me/render", line: "render · main · Sonnet 5.5", branch: "main"), remote: true)
+        // With reports: what each session is on, and its last report under its row.
+        let shown: [String: SessionReport] = !reports ? [:] : [
+            "a": SessionReport(line: "One-page checkout, or keep the two steps?", at: now - 600, state: "needs a decision",
+                               text: "One-page checkout, or keep the two steps?\n\n- Done: the cart and the address form are on one page behind a flag.\n- Open: the payment step still opens its own page.\n- Next: say which; both are a few lines from here.",
+                               request: "Make the checkout one page"),
+            "b": SessionReport(line: "", at: 0, state: "", text: "", request: "Find why the service restarts every night"),
+            "c": SessionReport(line: "Buttons and sticks work; the triggers are next", at: now - 2 * 3600, state: "working",
+                               text: "Buttons and sticks work; the triggers are next.\nState: in progress", request: "Add game controller support"),
+            "e": SessionReport(line: "The pipeline deploys to staging in 4 minutes", at: now - 25 * 3600, state: "done",
+                               text: "The pipeline deploys to staging in 4 minutes.\nState: done", request: ""),
+        ]
         func session(_ id: String, _ title: String, _ line: String, _ status: String, agents: UInt32 = 0, ago: Double, computer: String = "", home: Bool = false, asks: [String] = []) -> AttentionSession {
             AttentionSession(id: id, computerKey: computer.isEmpty ? "" : "ab12", title: title, line: [computer, line].filter { !$0.isEmpty }.joined(separator: " · "),
-                             status: status, agents: agents, since: now - ago, home: home, waiting: !asks.isEmpty, asks: asks)
+                             status: status, agents: agents, since: now - ago, home: home, waiting: !asks.isEmpty, asks: asks, report: shown[id] ?? SessionReport())
         }
         model.pending.items = [question, far]
         model.homeLabel = "Jarvis"
@@ -231,8 +242,9 @@ private let exampleSession = SessionLabel(title: "Checkout page", cwd: "/Users/m
             session("h", "Jarvis", "home · Opus 5.5", "idle", ago: 3600, home: true),
         ], asks: [question, far], now: now))
         if open { model.opened = "ab12/d" }
+        if reportOpen { model.reportsOpen = ["/a"] }
     } else { model.take([]) }
-    return draw(AttentionView(model: model), width: 560, height: empty ? 320 : 640, dark: false)
+    return draw(AttentionView(model: model), width: 560, height: empty ? 320 : reports ? 760 : 640, dark: false)
 }
 
 @MainActor private func reminder(_ item: RingingReminder, others: Int) -> NSBitmapImageRep? {
@@ -577,6 +589,8 @@ func pretendHomeScreen(cols: Int) -> [UInt8] {
         ("attention", { attention(open: false) }),
         ("attention-answer", { attention(open: true) }),
         ("attention-empty", { attention(open: false, empty: true) }),
+        ("attention-reports", { attention(open: false, reports: true) }),
+        ("attention-report-open", { attention(open: false, reports: true, reportOpen: true) }),
         ("sessions-prompt-edit", {
             let model = SessionsModel()
             model.editing = PromptDraft(was: "Run the tests", name: "Run the tests", text: examplePrompts[0].text)

@@ -15,10 +15,10 @@ EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=180
 T="$(mktemp -d -t eyes-e2e)"
 HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
-RPID=0; EPID=0; CPID=0; HPID=0; OPID=0; WPID=0; DPID=0; SAYPID=0
+RPID=0; EPID=0; CPID=0; HPID=0; OPID=0; WPID=0; DPID=0; SAYPID=0; REPPID=0
 # Only what was started is stopped: a 0 here would stop this script's whole group.
 stop() { local pid; for pid in "$@"; do [ "$pid" -gt 1 ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null; done; }
-trap 'stop $RPID $EPID $CPID $HPID $OPID $WPID $DPID $SAYPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
+trap 'stop $RPID $EPID $CPID $HPID $OPID $WPID $DPID $SAYPID $REPPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/mac/asks" "$T/phone" "$T/home"
 # The home session is switched on, named and given a folder of its own, as Settings does: its
 # name is the first wake word.
@@ -102,7 +102,8 @@ until_line "/assistant$" "$T/started-once" 60 || { echo "FAIL: the home session 
 check "and no iTerm2 tab was opened for it" "$(cat "$T/opened" 2>/dev/null | grep -c "^$HOME_SESSION_DIR	")" "0"
 check "its folder tells it what it is for" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay say SESSION_ID TEXT"
 check "and how work goes to a session and comes back as a report" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay request SESSION_ID TEXT"
-check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v6:"
+check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v7:"
+check "and how it answers for the status of everything" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay status --all"
 check "and how it keeps tasks, notes and reminders" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay remind WHEN TEXT [--alarm] [--repeat daily|weekdays|weekly]"
 check "its own files are made beside it" "$(cd "$HOME_SESSION_DIR" 2>/dev/null && ls tasks.md notes.md reminders.json 2>&1 | tr '\n' ' ')" "notes.md reminders.json tasks.md "
 check "the phone is listed as there" "$(mac device list)" "Kitchen phone"
@@ -369,6 +370,34 @@ if [ -x "$RELAY" ]; then
   until_line "^TASKS Send the release notes$" "$T/phone.out" 60 || { echo "FAIL: the ticked task stayed on the phone"; failed=1; }
   for i in $(seq 1 50); do grep -q -- '- \[x\] Book the dentist' "$HOME_SESSION_DIR/tasks.md" && break; sleep 0.1; done
   check "ticked on the phone, done in tasks.md" "$(cat "$HOME_SESSION_DIR/tasks.md")" "- [x] Book the dentist"
+  # A session reports to the home session (`claude-relay report`, run inside it): the report is
+  # kept, the phone's Attention screen shows its first line under the session's row with its
+  # state, and `claude-relay status` has it in the overview of everything. The session is a
+  # pretend Claude Code (a script called claude) that leaves its mark, reports, and stays.
+  mkdir -p "$T/rep"
+  cat > "$T/rep/claude" <<'FAKE'
+#!/bin/bash
+printf '{"id":"sess-r","cwd":"%s","status":"idle","at":%s}' "$E2E_CWD" "$(date +%s)" > "$E2E_MARKS/$$.json"
+"$E2E_RELAY" report "$@" > "$E2E_OUT"
+while :; do sleep 1; done
+FAKE
+  chmod +x "$T/rep/claude"
+  HOME="$T/home" DROID_HOME="$T/mac" E2E_CWD="$T/home/shop" E2E_MARKS="$T/mac/asks/started" E2E_RELAY="$RELAY" E2E_OUT="$T/rep/out" \
+    "$T/rep/claude" "Needs the staging password to test the redirect.
+State: blocked" </dev/null &
+  REPPID=$!
+  for i in $(seq 1 100); do [ -s "$T/rep/out" ] && break; sleep 0.1; done
+  check "a session's report goes to the home session" "$(cat "$T/rep/out" 2>&1)" "SENT: the report went to the home session."
+  check "and is kept for the overview" "$(cat "$T/mac/reports/sess-r.json" 2>&1)" '"state": "blocked"'
+  until_line "^REPORTS .*sess-r: Report just now · blocked: Needs the staging password to test the redirect" "$T/phone.out" 80 || { echo "FAIL: the phone's Attention screen does not show the session's last report: $(grep '^REPORTS' "$T/phone.out" | tail -1)"; failed=1; }
+  check "the overview of everything lists it, with its last report" "$(relay status)" "- shop  [shop · this Mac]  sess-r
+    state: Done"
+  check "the report's first line and state" "$(relay status)" "last report: just now (blocked): Needs the staging password to test the redirect."
+  check "the home session's open tasks are counted" "$(relay status | head -1)" "tasks: 1 open"
+  check "and the whole report with --all" "$(relay status --all)" "      State: blocked"
+  check "and as JSON" "$(relay status --json)" '"state": "blocked"'
+  check "an unknown option is refused" "$(relay status --everything)" "usage: claude-relay status [--all] [--json]"
+  stop "$REPPID"; REPPID=0
 fi
 check "what is said after the wake word goes into the terminal" "$(HOME="$T/home" mac device heard - run the tests)" "HANDED: to Jarvis"
 until_line "^TERM_LINE got: run the tests \[Said aloud to the phone" "$T/phone.out" 40 || { echo "FAIL: the words for the home session were not typed into its terminal"; failed=1; }
@@ -754,5 +783,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session in a terminal of its own that it shows and types into, and that passes messages on, rewritten with lenses when asked, and rings its reminders and alarms there$([ "$steps" = 201 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session in a terminal of its own that it shows and types into, and that passes messages on, rewritten with lenses when asked, and rings its reminders and alarms there, and shows each session's last report$([ "$steps" = 201 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

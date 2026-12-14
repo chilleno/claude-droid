@@ -287,30 +287,35 @@ struct AttentionRowView: View {
     var body: some View {
         let needs = row.state == .needsYou
         let colour = needs ? Look.accent : row.state == .done ? Look.good : Look.quiet
-        Button { model.openRow(row) } label: {
-            HStack(spacing: 12) {
-                sign.frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    // The home session: with a house, under the name it was given on the Mac.
-                    Label { Text(row.title) } icon: { if row.home { Image(systemName: "house.fill") } }
-                        .labelStyle(.titleAndIcon).font(row.state == .working ? .subheadline : .headline).lineLimit(1)
-                        .foregroundStyle(row.state == .working ? Look.quiet : Color.white)
-                    if needs, !row.what.isEmpty {
-                        Text(row.what).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
+        VStack(alignment: .leading, spacing: 6) {
+            Button { model.openRow(row) } label: {
+                HStack(spacing: 12) {
+                    sign.frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        // The home session: with a house, under the name it was given on the Mac.
+                        Label { Text(row.title) } icon: { if row.home { Image(systemName: "house.fill") } }
+                            .labelStyle(.titleAndIcon).font(row.state == .working ? .subheadline : .headline).lineLimit(1)
+                            .foregroundStyle(row.state == .working ? Look.quiet : Color.white)
+                        if needs, !row.what.isEmpty {
+                            Text(row.what).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
+                        }
+                        Text(row.words).font(.subheadline).lineLimit(1).foregroundStyle(colour)
                     }
-                    Text(row.words).font(.subheadline).lineLimit(1).foregroundStyle(colour)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").foregroundStyle(Look.quiet).font(.footnote)
                 }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right").foregroundStyle(Look.quiet).font(.footnote)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14).padding(.vertical, needs ? 12 : 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(needs ? Look.accent.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(needs ? Look.accent.opacity(0.6) : Look.card))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            if !row.report.request.isEmpty || !row.reportWords.isEmpty {
+                ReportLines(model: model, row: row).padding(.leading, 40)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 14).padding(.vertical, needs ? 12 : 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(needs ? Look.accent.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(needs ? Look.accent.opacity(0.6) : Look.card))
     }
 
     @ViewBuilder private var sign: some View {
@@ -320,6 +325,43 @@ struct AttentionRowView: View {
         case .working: Image(systemName: "ellipsis").font(.body).foregroundStyle(Look.quiet)
             // Still in a picture: a moving sign is drawn differently each time.
             .symbolEffect(.variableColor.iterative, isActive: model.pretendTime == nil)
+        }
+    }
+}
+
+/// Under a session's row: what it is on (the last request the home session handed it), and
+/// its last report in a line with how long ago it came; a tap shows the whole report.
+struct ReportLines: View {
+    let model: EyesModel
+    let row: AttentionRow
+    var body: some View {
+        let open = model.reportsOpen.contains(row.key)
+        let state = row.report.state
+        let colour = state == "blocked" || state == "needs a decision" ? Look.accent : state == "done" ? Look.good : Look.quiet
+        VStack(alignment: .leading, spacing: 4) {
+            if !row.report.request.isEmpty {
+                Label { Text("On: \(row.report.request)").lineLimit(1) } icon: { Image(systemName: "arrow.turn.down.right") }
+                    .font(.footnote).foregroundStyle(Look.quiet)
+            }
+            if !row.reportWords.isEmpty {
+                Button { model.toggleReport(row.key) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: open ? "chevron.down" : "text.bubble").font(.caption)
+                        Text(row.reportWords).font(.footnote).lineLimit(open ? 3 : 1).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(colour).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(row.reportWords))
+                .accessibilityHint(Text(open ? "Shows only its first line" : "Shows the whole report"))
+                if open, !row.report.text.isEmpty {
+                    Text(Words.format(row.report.text)).font(.footnote).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                        .background(Look.card, in: RoundedRectangle(cornerRadius: 10))
+                        .textSelection(.enabled)
+                }
+            }
         }
     }
 }

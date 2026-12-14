@@ -278,6 +278,10 @@ pub struct DeviceSession {
     /// The ids of its questions and permissions that wait, oldest first (none from an older
     /// Mac, which says only `waiting`).
     pub asks: Vec<String>,
+    /// Its last report to the home session and the last request it was handed; empty: none
+    /// kept (an older Mac tells none).
+    #[uniffi(default)]
+    pub report: relay_kit::SessionReport,
 }
 
 /// One picture of what a device's camera sees, for the window on the Mac.
@@ -386,7 +390,8 @@ impl DeviceLink {
             Event::Reminders { next, next_at, ringing, tasks } => DeviceEvent::Reminders { next, next_at, tasks, ringing: ringing.into_iter().map(|r| DeviceReminder {
                 id: r.id, text: r.text, alarm: r.alarm, rang: r.rang, missed: r.missed }).collect() },
             Event::Sessions { sessions, home, relays, terminal, lenses, reminders } => DeviceEvent::Sessions { home, relays, terminal, lenses, reminders, sessions: sessions.into_iter().map(|s| DeviceSession {
-                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home, asks: s.asks }).collect() },
+                id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home, asks: s.asks,
+                report: relay_kit::SessionReport { line: s.report, at: s.report_at, state: s.report_state, text: s.report_text, request: s.request } }).collect() },
             Event::Told { id, session, problem, waits } => DeviceEvent::Told { id, session, problem, waits },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
             Event::Lines { session, lines } => DeviceEvent::Lines { session, lines: lines.into_iter().map(|l| DeviceLine { user: l.user, text: l.text, lenses: l.lenses }).collect() },

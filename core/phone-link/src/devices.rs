@@ -534,8 +534,37 @@ pub fn briefs(sessions: &[relay_core::sessions::Session], asks: &[asks::Ask], ch
             agents: s.agents,
             home: is_home(s),
             asks: asks.iter().filter(|a| asks::belongs_to(a, &s.id, pid)).map(|a| a.id.clone()).collect(),
+            ..Default::default()
         }
     }).collect()
+}
+
+/// The whole of a report a phone is sent, at most (its first line is always sent).
+pub const REPORT_SENT: usize = 1_500;
+/// The list of sessions a phone is sent stays this far inside a frame: whole reports are
+/// left out, the oldest first, until it does.
+pub const SESSIONS_ROOM: usize = pair_net::frame::MAX_FRAME - 8_192;
+
+/// Each session's last report and request (`relay_core::reports`) on its brief, the whole of
+/// the reports only as long as the list stays inside a frame.
+pub fn with_reports(mut briefs: Vec<crate::wire::SessionBrief>, kept: &[relay_core::reports::Kept]) -> Vec<crate::wire::SessionBrief> {
+    use relay_core::reports;
+    for brief in briefs.iter_mut() {
+        let Some(kept) = kept.iter().find(|k| k.session == brief.id) else { continue };
+        if let Some(report) = kept.last() {
+            brief.report = reports::first_line(&report.text, 140);
+            brief.report_at = report.at;
+            brief.report_state = report.state.clone();
+            brief.report_text = report.text.chars().take(REPORT_SENT).collect();
+        }
+        if let Some(request) = &kept.request { brief.request = reports::first_line(&request.text, 140) }
+    }
+    let size = |briefs: &[crate::wire::SessionBrief]| serde_json::to_vec(briefs).map_or(0, |b| b.len());
+    while size(&briefs) > SESSIONS_ROOM {
+        let Some(oldest) = briefs.iter_mut().filter(|b| !b.report_text.is_empty()).min_by(|a, b| a.report_at.total_cmp(&b.report_at)) else { break };
+        oldest.report_text.clear();
+    }
+    briefs
 }
 
 /// The home session among this Mac's sessions, when it is switched on and runs: its id and
@@ -937,7 +966,8 @@ impl Part for Talk {
             let (mut sessions, asks_dir) = Talk::sessions(with);
             sessions.extend(Talk::others(with).into_iter().map(|(_, s)| s));
             let home = home_session(with.home, &sessions);
-            (briefs(&sessions, &asks::pending(&asks_dir), chosen_session(with.home, with.key).as_deref(), home.as_ref().map(|(id, name)| (id.as_str(), name.as_str()))),
+            (with_reports(briefs(&sessions, &asks::pending(&asks_dir), chosen_session(with.home, with.key).as_deref(), home.as_ref().map(|(id, name)| (id.as_str(), name.as_str()))),
+                          &relay_core::reports::all(with.home)),
              home_name(with.home))
         } else { (vec![], String::new()) };
         if self.told.as_ref() != Some(&told) {
@@ -2030,6 +2060,31 @@ mod tests {
         assert_eq!((told[0].title.as_str(), told[0].home), ("Jarvis", true));
         assert!(told[1..].iter().all(|b| !b.home));
         assert!(!briefs(&sessions, &[], None, Some(("far-5", "Jarvis")))[0].home, "another computer's session is never the home session");
+    }
+
+    #[test]
+    fn each_session_carries_its_last_report_and_request_and_the_list_stays_inside_a_frame() {
+        use relay_core::reports::{Kept, Said};
+        let brief = |id: &str| crate::wire::SessionBrief { id: id.into(), title: id.into(), ..Default::default() };
+        let kept = vec![
+            Kept { session: "a".into(), request: Some(Said { at: 5.0, state: String::new(), text: "Fix the login redirect\nand test it".into() }),
+                   reports: vec![Said { at: 8.0, state: "done".into(), text: "old".into() }, Said { at: 9.0, state: "blocked".into(), text: "**Report:** Needs the staging password\nState: blocked".into() }],
+                   ..Default::default() },
+            Kept { session: "gone".into(), reports: vec![Said { at: 1.0, state: String::new(), text: "x".into() }], ..Default::default() },
+        ];
+        let told = with_reports(vec![brief("a"), brief("b")], &kept);
+        assert_eq!((told[0].report.as_str(), told[0].report_at, told[0].report_state.as_str()), ("Needs the staging password", 9.0, "blocked"));
+        assert_eq!(told[0].report_text, "**Report:** Needs the staging password\nState: blocked");
+        assert_eq!(told[0].request, "Fix the login redirect");
+        assert_eq!(told[1], brief("b"), "nothing kept: nothing added");
+        // Many sessions with long reports: the whole reports go, the oldest first, never the first lines.
+        let many: Vec<Kept> = (0..60).map(|i| Kept { session: format!("s{i}"), reports: vec![Said { at: i as f64, state: String::new(), text: format!("Line {i}\n{}", "é".repeat(3000)) }], ..Default::default() }).collect();
+        let told = with_reports((0..60).map(|i| brief(&format!("s{i}"))).collect(), &many);
+        let message = crate::wire::Message::Sessions { sessions: told.clone(), home: String::new(), relays: true, terminal: true, lenses: true, reminders: true };
+        assert!(message.to_bytes().len() < pair_net::frame::MAX_FRAME - 1024);
+        assert!(told.iter().all(|b| b.report.starts_with("Line ")));
+        assert!(told[0].report_text.is_empty() && !told[59].report_text.is_empty(), "the newest keep theirs");
+        assert!(told[59].report_text.chars().count() <= REPORT_SENT);
     }
 
     #[test]

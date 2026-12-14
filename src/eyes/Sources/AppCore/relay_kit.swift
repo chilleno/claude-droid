@@ -1017,6 +1017,15 @@ public struct AttentionRow: Equatable, Hashable {
      */
     public var ask: String
     public var home: Bool
+    /**
+     * Its last report and request, as they came.
+     */
+    public var report: SessionReport
+    /**
+     * The line under the row: "Report 12 min ago · blocked: Needs the staging password";
+     * empty: no report is kept.
+     */
+    public var reportWords: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1036,7 +1045,14 @@ public struct AttentionRow: Equatable, Hashable {
          */what: String, 
         /**
          * The ask a tap opens; empty: a tap opens the session's conversation.
-         */ask: String, home: Bool) {
+         */ask: String, home: Bool, 
+        /**
+         * Its last report and request, as they came.
+         */report: SessionReport = SessionReport(), 
+        /**
+         * The line under the row: "Report 12 min ago · blocked: Needs the staging password";
+         * empty: no report is kept.
+         */reportWords: String = "") {
         self.key = key
         self.session = session
         self.computerKey = computerKey
@@ -1047,6 +1063,8 @@ public struct AttentionRow: Equatable, Hashable {
         self.what = what
         self.ask = ask
         self.home = home
+        self.report = report
+        self.reportWords = reportWords
     }
 
     
@@ -1074,7 +1092,9 @@ public struct FfiConverterTypeAttentionRow: FfiConverterRustBuffer {
                 words: FfiConverterString.read(from: &buf), 
                 what: FfiConverterString.read(from: &buf), 
                 ask: FfiConverterString.read(from: &buf), 
-                home: FfiConverterBool.read(from: &buf)
+                home: FfiConverterBool.read(from: &buf), 
+                report: FfiConverterTypeSessionReport.read(from: &buf), 
+                reportWords: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -1089,6 +1109,8 @@ public struct FfiConverterTypeAttentionRow: FfiConverterRustBuffer {
         FfiConverterString.write(value.what, into: &buf)
         FfiConverterString.write(value.ask, into: &buf)
         FfiConverterBool.write(value.home, into: &buf)
+        FfiConverterTypeSessionReport.write(value.report, into: &buf)
+        FfiConverterString.write(value.reportWords, into: &buf)
     }
 }
 
@@ -1134,6 +1156,10 @@ public struct AttentionSession: Equatable, Hashable {
      * The ids of its asks that wait, oldest first.
      */
     public var asks: [String]
+    /**
+     * Its last report and request; empty: none known (an older Mac tells a phone none).
+     */
+    public var report: SessionReport
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1149,7 +1175,10 @@ public struct AttentionSession: Equatable, Hashable {
          */waiting: Bool, 
         /**
          * The ids of its asks that wait, oldest first.
-         */asks: [String]) {
+         */asks: [String], 
+        /**
+         * Its last report and request; empty: none known (an older Mac tells a phone none).
+         */report: SessionReport = SessionReport()) {
         self.id = id
         self.computerKey = computerKey
         self.title = title
@@ -1160,6 +1189,7 @@ public struct AttentionSession: Equatable, Hashable {
         self.home = home
         self.waiting = waiting
         self.asks = asks
+        self.report = report
     }
 
     
@@ -1187,7 +1217,8 @@ public struct FfiConverterTypeAttentionSession: FfiConverterRustBuffer {
                 since: FfiConverterDouble.read(from: &buf), 
                 home: FfiConverterBool.read(from: &buf), 
                 waiting: FfiConverterBool.read(from: &buf), 
-                asks: FfiConverterSequenceString.read(from: &buf)
+                asks: FfiConverterSequenceString.read(from: &buf), 
+                report: FfiConverterTypeSessionReport.read(from: &buf)
         )
     }
 
@@ -1202,6 +1233,7 @@ public struct FfiConverterTypeAttentionSession: FfiConverterRustBuffer {
         FfiConverterBool.write(value.home, into: &buf)
         FfiConverterBool.write(value.waiting, into: &buf)
         FfiConverterSequenceString.write(value.asks, into: &buf)
+        FfiConverterTypeSessionReport.write(value.report, into: &buf)
     }
 }
 
@@ -1678,6 +1710,11 @@ public struct SessionItem: Equatable, Hashable {
      * The ids of its questions and permissions that wait, oldest first.
      */
     public var asks: [String]
+    /**
+     * Its last report to the home session, and the last request it was handed
+     * (`SessionReport`); empty when none is kept.
+     */
+    public var report: SessionReport
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1730,7 +1767,11 @@ public struct SessionItem: Equatable, Hashable {
          */since: Double, 
         /**
          * The ids of its questions and permissions that wait, oldest first.
-         */asks: [String]) {
+         */asks: [String], 
+        /**
+         * Its last report to the home session, and the last request it was handed
+         * (`SessionReport`); empty when none is kept.
+         */report: SessionReport = SessionReport()) {
         self.id = id
         self.computerKey = computerKey
         self.computer = computer
@@ -1746,6 +1787,7 @@ public struct SessionItem: Equatable, Hashable {
         self.home = home
         self.since = since
         self.asks = asks
+        self.report = report
     }
 
     
@@ -1778,7 +1820,8 @@ public struct FfiConverterTypeSessionItem: FfiConverterRustBuffer {
                 transcript: FfiConverterString.read(from: &buf), 
                 home: FfiConverterBool.read(from: &buf), 
                 since: FfiConverterDouble.read(from: &buf), 
-                asks: FfiConverterSequenceString.read(from: &buf)
+                asks: FfiConverterSequenceString.read(from: &buf), 
+                report: FfiConverterTypeSessionReport.read(from: &buf)
         )
     }
 
@@ -1798,6 +1841,7 @@ public struct FfiConverterTypeSessionItem: FfiConverterRustBuffer {
         FfiConverterBool.write(value.home, into: &buf)
         FfiConverterDouble.write(value.since, into: &buf)
         FfiConverterSequenceString.write(value.asks, into: &buf)
+        FfiConverterTypeSessionReport.write(value.report, into: &buf)
     }
 }
 
@@ -1974,6 +2018,106 @@ public func FfiConverterTypeSessionLine_lift(_ buf: RustBuffer) throws -> Sessio
 #endif
 @Sendable public func FfiConverterTypeSessionLine_lower(_ value: SessionLine) -> RustBuffer {
     return FfiConverterTypeSessionLine.lower(value)
+}
+
+
+/**
+ * What a session last reported to the home session, and the request it was last handed
+ * (`relay_core::reports`), as the Attention screens show it.
+ */
+public struct SessionReport: Equatable, Hashable {
+    /**
+     * Its first line; empty: no report is kept.
+     */
+    public var line: String
+    /**
+     * When it came, seconds since 1970; 0: none.
+     */
+    public var at: Double
+    /**
+     * "done", "blocked", "needs a decision", "working"; empty: it does not say.
+     */
+    public var state: String
+    /**
+     * The whole of it.
+     */
+    public var text: String
+    /**
+     * The last request the home session handed the session, in one short line.
+     */
+    public var request: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its first line; empty: no report is kept.
+         */line: String = "", 
+        /**
+         * When it came, seconds since 1970; 0: none.
+         */at: Double = Double(0), 
+        /**
+         * "done", "blocked", "needs a decision", "working"; empty: it does not say.
+         */state: String = "", 
+        /**
+         * The whole of it.
+         */text: String = "", 
+        /**
+         * The last request the home session handed the session, in one short line.
+         */request: String = "") {
+        self.line = line
+        self.at = at
+        self.state = state
+        self.text = text
+        self.request = request
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SessionReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSessionReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SessionReport {
+        return
+            try SessionReport(
+                line: FfiConverterString.read(from: &buf), 
+                at: FfiConverterDouble.read(from: &buf), 
+                state: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                request: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SessionReport, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.line, into: &buf)
+        FfiConverterDouble.write(value.at, into: &buf)
+        FfiConverterString.write(value.state, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterString.write(value.request, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSessionReport_lift(_ buf: RustBuffer) throws -> SessionReport {
+    return try FfiConverterTypeSessionReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSessionReport_lower(_ value: SessionReport) -> RustBuffer {
+    return FfiConverterTypeSessionReport.lower(value)
 }
 
 
@@ -3045,6 +3189,19 @@ public func reactionEvents() -> [String]  {
 })
 }
 /**
+ * The line a row shows of a session's last report: "Report 12 min ago · blocked: Needs the
+ * staging password"; empty when none is kept.
+ */
+public func reportWords(report: SessionReport, now: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_report_words(
+        FfiConverterTypeSessionReport_lower(report),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
  * The last `count` things said in a session, oldest first.
  */
 public func sessionLines(session: SessionItem, count: UInt32) -> [SessionLine]  {
@@ -3222,6 +3379,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_reaction_events() != 60921) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_report_words() != 38241) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_session_lines() != 44376) {

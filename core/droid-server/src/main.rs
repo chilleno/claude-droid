@@ -205,7 +205,7 @@ fn main() {
         println!("That is claude-phones': phonectl {}", args[1..].join(" "));
         std::process::exit(64);
     }
-    if ["ask", "channel", "remote", "sessions"].contains(&verb) {
+    if ["ask", "channel", "remote", "sessions", "status"].contains(&verb) {
         println!("That is claude-relay's: claude-relay {}", args.join(" "));
         std::process::exit(64);
     }

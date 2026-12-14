@@ -204,6 +204,45 @@ pub struct SessionItem {
     pub since: f64,
     /// The ids of its questions and permissions that wait, oldest first.
     pub asks: Vec<String>,
+    /// Its last report to the home session, and the last request it was handed
+    /// (`SessionReport`); empty when none is kept.
+    #[uniffi(default)]
+    pub report: SessionReport,
+}
+
+/// What a session last reported to the home session, and the request it was last handed
+/// (`relay_core::reports`), as the Attention screens show it.
+#[derive(uniffi::Record, Clone, Debug, Default, PartialEq)]
+pub struct SessionReport {
+    /// Its first line; empty: no report is kept.
+    #[uniffi(default)]
+    pub line: String,
+    /// When it came, seconds since 1970; 0: none.
+    #[uniffi(default)]
+    pub at: f64,
+    /// "done", "blocked", "needs a decision", "working"; empty: it does not say.
+    #[uniffi(default)]
+    pub state: String,
+    /// The whole of it.
+    #[uniffi(default)]
+    pub text: String,
+    /// The last request the home session handed the session, in one short line.
+    #[uniffi(default)]
+    pub request: String,
+}
+
+/// What is kept of the session `id` (from `relay_core::reports::all`), as it is shown.
+pub fn session_report(kept: &[relay_core::reports::Kept], id: &str) -> SessionReport {
+    use relay_core::reports;
+    let Some(kept) = kept.iter().find(|k| k.session == id) else { return SessionReport::default() };
+    let mut shown = SessionReport { request: kept.request.as_ref().map(|r| reports::first_line(&r.text, 140)).unwrap_or_default(), ..Default::default() };
+    if let Some(report) = kept.last() {
+        shown.line = reports::first_line(&report.text, 140);
+        shown.at = report.at;
+        shown.state = report.state.clone();
+        shown.text = report.text.clone();
+    }
+    shown
 }
 
 /// One thing said in a session.
@@ -232,7 +271,7 @@ pub fn session_item(session: relay_core::sessions::Session, key: &str, asks: &[r
         via: via.to_string(),
         since: session.updated, asks: waiting,
         id: session.id, status: session.status, agents: session.agents, place: session.place, can_send: note.is_empty(), note, transcript: session.transcript,
-        home: false,
+        home: false, report: SessionReport::default(),
     }
 }
 
@@ -248,9 +287,11 @@ pub fn sessions_local() -> Vec<SessionItem> {
     let settings = relay_core::settings::Settings::new(home.join("config"));
     let home_id = relay_core::home::running_id(&settings, &home, &sessions);
     let label = relay_core::home::Home::read(&settings, &home).label();
+    let kept = relay_core::reports::all(&home);
     let mut items: Vec<SessionItem> = sessions.into_iter().map(|s| {
         let is_home = home_id.as_deref() == Some(s.id.as_str());
         let mut item = session_item(s, "", &asks);
+        item.report = session_report(&kept, &item.id);
         if is_home { item.home = true; item.title = label.clone(); }
         item
     }).collect();
@@ -269,8 +310,10 @@ pub fn sessions_remote(now: f64) -> Vec<SessionItem> {
     // Their questions wait in this Mac's asks folder too: which session each is of is known
     // by the session's record.
     let asks = relay_core::asks::pending(&home.join("asks"));
+    let kept = relay_core::reports::all(&home);
     relay_core::sessions::remote(&home, now).into_iter()
-        .flat_map(|(key, report)| { let asks = asks.clone(); report.sessions.into_iter().map(move |s| session_item(s, &key, &asks)) }).collect()
+        .flat_map(|(key, report)| { let asks = asks.clone(); report.sessions.into_iter().map(move |s| session_item(s, &key, &asks)) })
+        .map(|mut item| { item.report = session_report(&kept, &item.id); item }).collect()
 }
 
 // ---- the Attention screen ----
@@ -315,6 +358,9 @@ pub struct AttentionSession {
     pub waiting: bool,
     /// The ids of its asks that wait, oldest first.
     pub asks: Vec<String>,
+    /// Its last report and request; empty: none known (an older Mac tells a phone none).
+    #[uniffi(default)]
+    pub report: SessionReport,
 }
 
 /// One row of the Attention screen: a session, or a question no listed session owns.
@@ -336,6 +382,13 @@ pub struct AttentionRow {
     /// The ask a tap opens; empty: a tap opens the session's conversation.
     pub ask: String,
     pub home: bool,
+    /// Its last report and request, as they came.
+    #[uniffi(default)]
+    pub report: SessionReport,
+    /// The line under the row: "Report 12 min ago · blocked: Needs the staging password";
+    /// empty: no report is kept.
+    #[uniffi(default)]
+    pub report_words: String,
 }
 
 /// Every session in its state, needs you first, then working, then done; the home session
@@ -362,6 +415,7 @@ pub fn attention_rows(sessions: Vec<AttentionSession>, asks: Vec<AskItem>, now: 
             title: s.title.clone(), line: s.line.clone(), state: state.into(),
             words: attention::words(state, s.agents, s.since, now), what,
             ask: held.first().map(|a| a.id.clone()).unwrap_or_default(), home: s.home,
+            report_words: words_of_report(&s.report, now), report: s.report.clone(),
         };
         (entry, row)
     }).collect();
@@ -371,10 +425,23 @@ pub fn attention_rows(sessions: Vec<AttentionSession>, asks: Vec<AskItem>, now: 
         rows.push((entry, AttentionRow {
             key: format!("ask/{}", item.id), session: String::new(), computer_key: String::new(), title, line: item.session.line.clone(),
             state: AttentionState::NeedsYou, words: attention::heading(attention::State::NeedsYou).into(), what: what_of(item), ask: item.id.clone(), home: false,
+            report: SessionReport::default(), report_words: String::new(),
         }));
     }
     let entries: Vec<Entry> = rows.iter().map(|(e, _)| e.clone()).collect();
     attention::order(&entries, &order_of).into_iter().map(|i| rows[i].1.clone()).collect()
+}
+
+/// The line a row shows of a session's last report: "Report 12 min ago · blocked: Needs the
+/// staging password"; empty when none is kept.
+#[uniffi::export]
+pub fn report_words(report: SessionReport, now: f64) -> String { words_of_report(&report, now) }
+
+fn words_of_report(report: &SessionReport, now: f64) -> String {
+    if report.line.is_empty() && report.at <= 0.0 { return String::new() }
+    let when = relay_core::attention::ago(report.at, now).map(|ago| format!(" {ago}")).unwrap_or_default();
+    let state = if report.state.is_empty() { String::new() } else { format!(" · {}", report.state) };
+    format!("Report{when}{state}: {}", report.line)
 }
 
 /// How many rows need the user: what the menu and the phone's home screen count.
@@ -626,7 +693,7 @@ mod tests {
 
     fn session(id: &str, status: &str, agents: u32, since: f64, asks: &[&str]) -> AttentionSession {
         AttentionSession { id: id.into(), computer_key: String::new(), title: id.into(), line: String::new(), status: status.into(), agents, since,
-                           home: false, waiting: false, asks: asks.iter().map(|a| a.to_string()).collect() }
+                           home: false, waiting: false, asks: asks.iter().map(|a| a.to_string()).collect(), report: SessionReport::default() }
     }
 
     fn ask(id: &str, kind: AskKind, question: &str, tool: &str, detail: &str, title: &str) -> AskItem {
@@ -664,6 +731,27 @@ mod tests {
             ("/odd", AttentionState::Done, "Done", "", ""),
         ]);
         assert_eq!(rows[1].title, "Render farm");
+        assert!(rows.iter().all(|r| r.report_words.is_empty()), "no report kept: no line");
         assert_eq!(attention_needs_count(rows), 3);
+    }
+
+    #[test]
+    fn a_row_says_its_last_report_in_one_line_with_its_age_and_state() {
+        use relay_core::reports::{Kept, Said};
+        let kept = vec![Kept { session: "shop".into(), request: Some(Said { at: 100.0, state: String::new(), text: "Fix the login redirect".into() }),
+                               reports: vec![Said { at: 280.0, state: "blocked".into(), text: "**Report:** Needs the staging password\nState: blocked".into() }], ..Default::default() }];
+        let report = session_report(&kept, "shop");
+        assert_eq!((report.line.as_str(), report.state.as_str(), report.request.as_str()), ("Needs the staging password", "blocked", "Fix the login redirect"));
+        assert!(report.text.starts_with("**Report:**"));
+        assert_eq!(session_report(&kept, "other"), SessionReport::default());
+        let mut shop = session("shop", "idle", 0, 900.0, &[]);
+        shop.report = report.clone();
+        let rows = attention_rows(vec![shop], vec![], 1000.0);
+        assert_eq!(rows[0].report_words, "Report 12 min ago · blocked: Needs the staging password");
+        assert_eq!(rows[0].report, report);
+        // A report that does not say its state, and one whose time is not known.
+        assert_eq!(report_words(SessionReport { line: "Tests pass".into(), at: 995.0, ..Default::default() }, 1000.0), "Report just now: Tests pass");
+        assert_eq!(report_words(SessionReport { line: "Tests pass".into(), ..Default::default() }, 1000.0), "Report: Tests pass");
+        assert_eq!(report_words(SessionReport { request: "Fix it".into(), ..Default::default() }, 1000.0), "");
     }
 }

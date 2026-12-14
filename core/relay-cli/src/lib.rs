@@ -164,6 +164,9 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
         "request-report" => ask_session(argument(1), &text_of(&args[2.min(args.len())..]), true),
         // claude-relay report TEXT   (TEXT also on standard input) a session's report for the home session
         "report" => report(&text_of(&args[1.min(args.len())..])),
+        // claude-relay status [--all] [--json]   every session in its state, what it is on, its last report,
+        // what waits; the home session's open tasks and next reminder. Only reads.
+        "status" => status(&args[1..]),
         // claude-relay projects [WORDS]   the trusted project folders a session may be started in
         "projects" => projects(&args[1..]),
         // claude-relay start PROJECT [--name TITLE] [TEXT]   (TEXT also on standard input) a new session there,
@@ -393,6 +396,7 @@ fn ask_session(id: &str, text: &str, for_report: bool) {
     match outcome {
         Ok((handed, place)) => {
             house::note_asked(&home(), id, &home_id, now());
+            keep_asked_of(&running, &others, id, text, for_report);
             let report = if place == "this Mac" { "Its report comes to you as a message." } else { "It ends its turn with its report: read it with `claude-relay sessions` once it is idle." };
             match handed {
                 house::Handed::Sent => println!("SENT: to {id} on {place}. {report}"),
@@ -410,6 +414,54 @@ fn ask_session(id: &str, text: &str, for_report: bool) {
             None => not_sent(&why),
         },
     }
+}
+
+/// A request (or the ask for a report) went to the session `id`: kept for the overview
+/// (`claude-relay status`), with what is known of the session.
+fn keep_asked_of(running: &[relay_core::sessions::Session], others: &[(String, relay_core::sessions::Report)], id: &str, text: &str, for_report: bool) {
+    use relay_core::reports;
+    let session = running.iter().chain(others.iter().flat_map(|(_, r)| r.sessions.iter())).find(|s| s.id == id);
+    let who = session.map(reports::Who::of).unwrap_or_else(|| reports::Who { id: id.to_string(), ..Default::default() });
+    let live: Vec<String> = running.iter().chain(others.iter().flat_map(|(_, r)| r.sessions.iter())).map(|s| s.id.clone()).collect();
+    let kept = if for_report { reports::keep_asked(&home(), &who, now(), &live) } else { reports::keep_request(&home(), &who, text, now(), &live) };
+    if let Err(e) = kept { eprintln!("the request could not be kept ({e})") }
+}
+
+/// `claude-relay status [--all] [--json]`: the status of everything (`relay_core::overview`).
+/// Only reads: nothing is sent, written or pruned.
+fn status(args: &[String]) {
+    use relay_core::{overview, reminders as r};
+    let (mut all, mut json) = (false, false);
+    for arg in args {
+        match arg.as_str() {
+            "--all" | "-a" => all = true,
+            "--json" => json = true,
+            _ => { println!("usage: claude-relay status [--all] [--json]"); std::process::exit(64) }
+        }
+    }
+    let user_home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let asks_dir = home().join("asks");
+    let now = now();
+    let running = relay_core::sessions::local(&user_home, &asks_dir, relay_core::sessions::ps_procs);
+    let others = relay_core::sessions::remote(&home(), now);
+    let asks = relay_core::asks::pending(&asks_dir);
+    let kept = relay_core::reports::all(&home());
+    let settings = settings();
+    let house = relay_core::home::Home::read(&settings, &home());
+    let home_id = relay_core::home::running_id(&settings, &home(), &running);
+    let (tasks, next_reminder, ringing) = if house.on {
+        let list = r::all(&house.folder);
+        let next = r::next_up(&list).and_then(|one| one.next().map(|at| overview::Next {
+            id: one.id.clone(), text: one.text.clone(), at, when: format!("{} ({})", r::when_words(at, now, &r::System), r::how_soon(at, now)) }));
+        let ringing = list.iter().filter(|one| one.ringing()).map(|one| format!("{} \"{}\"", one.id, one.text)).collect();
+        (r::open_tasks(&house.folder, 1000), next, ringing)
+    } else { (vec![], None, vec![]) };
+    let label = if house.on { house.label() } else { String::new() };
+    let found = overview::assemble(overview::Parts {
+        local: &running, remote: &others, asks: &asks, kept: &kept, home_id: home_id.as_deref(), home_label: &label,
+        tasks, next_reminder, ringing, now, all,
+    });
+    if json { println!("{}", serde_json::to_string_pretty(&found).unwrap_or_default()) } else { print!("{}", overview::text(&found, all)) }
 }
 
 /// `claude-relay report TEXT`: the report of the session this runs in, for the home session: at
@@ -529,7 +581,13 @@ fn start(args: &[String]) {
         Err(why) => not_started(&why),
         Ok(answer) if !answer.problem.is_empty() => not_started(&answer.problem),
         Ok(answer) => {
-            if !home_id.is_empty() && !answer.session.is_empty() { house::note_asked(&home(), &answer.session, &home_id, now()) }
+            if !home_id.is_empty() && !answer.session.is_empty() {
+                house::note_asked(&home(), &answer.session, &home_id, now());
+                let who = relay_core::reports::Who { id: answer.session.clone(), title: answer.title.clone(), folder: project.path.clone(), computer: String::new() };
+                let mut live: Vec<String> = running.iter().map(|s| s.id.clone()).collect();
+                live.push(answer.session.clone());
+                if let Err(e) = relay_core::reports::keep_request(&home(), &who, &text, now(), &live) { eprintln!("the request could not be kept ({e})") }
+            }
             println!("STARTED {} {}", if answer.session.is_empty() { "-" } else { &answer.session }, answer.title);
         }
     }

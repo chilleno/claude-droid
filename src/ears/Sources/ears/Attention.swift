@@ -14,7 +14,7 @@ extension SessionItem {
     /// As the Attention screen takes it. Another computer's says which computer.
     var attention: AttentionSession {
         AttentionSession(id: id, computerKey: computerKey, title: title, line: [computer, line].filter { !$0.isEmpty }.joined(separator: " · "),
-                         status: status, agents: agents, since: since, home: home, waiting: !asks.isEmpty, asks: asks)
+                         status: status, agents: agents, since: since, home: home, waiting: !asks.isEmpty, asks: asks, report: report)
     }
     var state: AttentionState { attentionState(status: status, waiting: !asks.isEmpty, agents: agents) }
     /// "Needs you", "Working · 2 agents", "Done · 4 min ago".
@@ -37,6 +37,9 @@ extension AttentionState {
     var loaded = false
     /// The row whose question is open, by its key.
     var opened: String?
+    /// The rows whose last report is shown whole, by their key.
+    var reportsOpen: Set<String> = []
+    func toggleReport(_ key: String) { if reportsOpen.contains(key) { reportsOpen.remove(key) } else { reportsOpen.insert(key) } }
     /// The questions and permissions that wait, answered with the Pending window's cards.
     let pending = PendingModel()
 
@@ -140,6 +143,9 @@ private struct AttentionLine: View {
             }
             .buttonStyle(.plain)
             .help(needs && !row.ask.isEmpty ? "Answer it here" : "Open its conversation")
+            if !row.report.request.isEmpty || !row.reportWords.isEmpty {
+                AttentionReport(model: model, row: row).padding(.leading, 16)
+            }
             if model.opened == row.key, let item = model.pending.items.first(where: { $0.id == row.ask }) {
                 PendingCard(model: model.pending, item: item)
             }
@@ -148,6 +154,42 @@ private struct AttentionLine: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10).fill(needs ? Theme.needsYou.opacity(0.12) : Color.clear))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(needs ? Theme.needsYou.opacity(0.5) : Color.secondary.opacity(0.2)))
+    }
+}
+
+/// Under a session's row: what it is on (the last request the home session handed it), and
+/// its last report in a line with how long ago it came; a click shows the whole report.
+private struct AttentionReport: View {
+    @Bindable var model: AttentionModel
+    let row: AttentionRow
+
+    var body: some View {
+        let open = model.reportsOpen.contains(row.key)
+        let state = row.report.state
+        let colour: Color = state == "blocked" || state == "needs a decision" ? Theme.needsYou : state == "done" ? Theme.done : .secondary
+        VStack(alignment: .leading, spacing: 3) {
+            if !row.report.request.isEmpty {
+                Label { Text("On: \(row.report.request)").lineLimit(1) } icon: { Image(systemName: "arrow.turn.down.right") }
+                    .font(Theme.tiny).foregroundStyle(.secondary)
+            }
+            if !row.reportWords.isEmpty {
+                Button { model.toggleReport(row.key) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold))
+                        Text(row.reportWords).font(Theme.tiny).lineLimit(open ? 3 : 1)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(colour).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(open ? "Show only its first line" : "Show the whole report")
+                if open, !row.report.text.isEmpty {
+                    Text((try? AttributedString(markdown: row.report.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(row.report.text)).font(Theme.note).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
+                }
+            }
+        }
     }
 }
 

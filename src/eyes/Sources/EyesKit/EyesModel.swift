@@ -280,6 +280,10 @@ public enum LensDecision { case send, edit, original, cancel }
     public var attentionOpen = false { didSet { if !attentionOpen { attentionAsk = nil } } }
     /// The ask opened from the Attention screen: its card is shown there.
     public var attentionAsk: String?
+    /// The rows of the Attention screen whose last report is shown whole, by their key.
+    public var reportsOpen: Set<String> = []
+    /// Show a row's whole report, or only its first line again.
+    public func toggleReport(_ key: String) { if reportsOpen.contains(key) { reportsOpen.remove(key) } else { reportsOpen.insert(key) } }
     /// The Mac speaks another version than this app: which one to update, in a sentence.
     /// Empty when they speak alike.
     public var macBanner = ""
@@ -406,7 +410,7 @@ public extension DeviceSession {
 
     /// As the Attention screen takes it.
     var attention: AttentionSession {
-        AttentionSession(id: id, computerKey: "", title: title, line: line, status: status, agents: agents, since: since, home: home, waiting: waiting, asks: asks)
+        AttentionSession(id: id, computerKey: "", title: title, line: line, status: status, agents: agents, since: since, home: home, waiting: waiting, asks: asks, report: report)
     }
 }
 

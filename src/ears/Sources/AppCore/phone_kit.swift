@@ -1908,6 +1908,11 @@ public struct DeviceSession: Equatable, Hashable {
      * Mac, which says only `waiting`).
      */
     public var asks: [String]
+    /**
+     * Its last report to the home session and the last request it was handed; empty: none
+     * kept (an older Mac tells none).
+     */
+    public var report: SessionReport
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1937,7 +1942,11 @@ public struct DeviceSession: Equatable, Hashable {
         /**
          * The ids of its questions and permissions that wait, oldest first (none from an older
          * Mac, which says only `waiting`).
-         */asks: [String]) {
+         */asks: [String], 
+        /**
+         * Its last report to the home session and the last request it was handed; empty: none
+         * kept (an older Mac tells none).
+         */report: SessionReport = SessionReport()) {
         self.id = id
         self.title = title
         self.line = line
@@ -1949,6 +1958,7 @@ public struct DeviceSession: Equatable, Hashable {
         self.agents = agents
         self.home = home
         self.asks = asks
+        self.report = report
     }
 
     
@@ -1977,7 +1987,8 @@ public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
                 since: FfiConverterDouble.read(from: &buf), 
                 agents: FfiConverterUInt32.read(from: &buf), 
                 home: FfiConverterBool.read(from: &buf), 
-                asks: FfiConverterSequenceString.read(from: &buf)
+                asks: FfiConverterSequenceString.read(from: &buf), 
+                report: FfiConverterTypeSessionReport.read(from: &buf)
         )
     }
 
@@ -1993,6 +2004,7 @@ public struct FfiConverterTypeDeviceSession: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.agents, into: &buf)
         FfiConverterBool.write(value.home, into: &buf)
         FfiConverterSequenceString.write(value.asks, into: &buf)
+        FfiConverterTypeSessionReport.write(value.report, into: &buf)
     }
 }
 

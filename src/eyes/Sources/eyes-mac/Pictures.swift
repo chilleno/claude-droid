@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "session-new-starting", "session-new-failed", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast", "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed", "home-reminder", "alarm", "home-tasks", "session-home-tasks-button"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "session-new-starting", "session-new-failed", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast", "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed", "home-reminder", "alarm", "home-tasks", "session-home-tasks-button", "attention-reports", "attention-report-open"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -186,7 +186,7 @@ enum Pictures {
                 model.sessions[1].asks = ["q"]; model.sessions[3].asks = ["p"]
                 model.asksAside = true
             }
-        case "attention", "attention-answer", "attention-empty", "version-banner":
+        case "attention", "attention-answer", "attention-empty", "version-banner", "attention-reports", "attention-report-open":
             // The Attention screen: every session of the Mac and of the Mac mini paired with
             // it, in three groups; what waits answered right there.
             let at = (model.pretendTime ?? Date()).timeIntervalSince1970
@@ -205,6 +205,16 @@ enum Pictures {
             model.asksAside = true
             if name == "attention-answer" { model.opened = "p"; model.asksAside = false; model.attentionAsk = "p" }
             if name == "version-banner" { model.macBanner = deviceVersionBanner(protocol: deviceProtocol() + 1) }
+            // Each session's last report under its row, with what it is on; a tap shows it whole.
+            if name.hasPrefix("attention-report") {
+                model.sessions[1].report = SessionReport(line: "Needs the staging password to test the redirect", at: at - 720, state: "blocked",
+                                                         text: "Needs the staging password to test the redirect.\n\n- Done: the redirect now waits for the session to be saved.\n- Open: can't log in to staging without the password.\n- Next: paste it in the session, or test on a local copy.",
+                                                         request: "Fix the redirect after login")
+                model.sessions[2].report = SessionReport(line: "", at: 0, state: "", text: "", request: "Write the release notes for 0.20")
+                model.sessions[4].report = SessionReport(line: "All 214 tests pass on main", at: at - 3 * 3600, state: "done",
+                                                         text: "All 214 tests pass on main.\n\nState: done\nNext: tag the release.", request: "Run the API tests")
+                if name == "attention-report-open" { model.reportsOpen = ["/a"] }
+            }
         case "watched": model.watched = true
         case "watched-question": model.watched = true; model.asks = [ask("a", .question, [which])]
         default: return nil

@@ -128,6 +128,9 @@ enum Headless {
                 return "\(state.word):" + (keys.isEmpty ? "-" : keys.joined(separator: ","))
             }
             tell("attention", model.mac == nil ? "" : "ATTENTION " + [AttentionState.needsYou, .working, .done].map(group).joined(separator: " "))
+            // Under each row of the Attention screen: what it is on, and its last report's line.
+            tell("reports", all.contains { !$0.reportWords.isEmpty || !$0.report.request.isEmpty }
+                 ? "REPORTS " + all.filter { !$0.reportWords.isEmpty || !$0.report.request.isEmpty }.map { "\($0.session): \($0.reportWords)\($0.report.request.isEmpty ? "" : " [on: \($0.report.request)]")" }.joined(separator: " ; ") : "")
             tell("attentionopen", model.attentionOpen ? "ATTENTION_OPEN\(model.attentionAsk.map { " card \($0)" } ?? "")" : (said["attentionopen"] == nil ? "" : "ATTENTION_CLOSED"))
             tell("version", model.macBanner.isEmpty ? "" : "VERSION_BANNER \(model.macBanner)")
             tell("talkto", model.there ? "TALK_TO \(model.talkTarget?.id ?? "new")" : "")

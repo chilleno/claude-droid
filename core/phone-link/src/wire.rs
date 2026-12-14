@@ -256,7 +256,25 @@ pub struct SessionBrief {
     /// answers them from its Attention screen. An older Mac sends none (only `waiting`).
     #[serde(default)]
     pub asks: Vec<String>,
+    /// Its last report to the home session (`relay_core::reports`): its first line, when it
+    /// came (seconds since 1970, by the Mac's clock), the state it says ("done", "blocked",
+    /// "needs a decision", "working"; empty: it does not say) and the whole of it, shown when
+    /// the row is opened (left out when the message would grow too large). Empty: none kept;
+    /// an older Mac sends none, and an older phone reads past them.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub report: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub report_at: f64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub report_state: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub report_text: String,
+    /// The last request the home session handed it, in one short line: what it is on.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub request: String,
 }
+
+fn is_zero(v: &f64) -> bool { *v == 0.0 }
 
 /// A reminder of the home session that rings now, as a phone shows it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -362,7 +380,8 @@ mod tests {
             Message::Unwatch,
             Message::Dictate { id: "d".into() },
             Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
-            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }], home: "Jarvis".into(), relays: true, terminal: true, lenses: true, reminders: true },
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()],
+                report: "Fixed the redirect".into(), report_at: 1765000100.0, report_state: "done".into(), report_text: "Fixed the redirect\nState: done".into(), request: "Fix the login".into() }], home: "Jarvis".into(), relays: true, terminal: true, lenses: true, reminders: true },
             Message::Reminders { next: "Stretch".into(), next_at: 1765000000.0, ringing: vec![ReminderBrief { id: "r2".into(), text: "Pills".into(), alarm: true, rang: 1765000001.0, missed: "missed at today 09:00".into() }], tasks: vec!["Call the bank".into()] },
             Message::ReminderDo { id: "r2".into(), action: "snooze".into(), minutes: 10 },
             Message::TaskDone { task: "Call the bank".into() },
@@ -397,6 +416,11 @@ mod tests {
         assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: true, lenses: false, reminders: false }.to_bytes()).unwrap().contains("lenses"));
         // Nor of reminders, and a reminder's message from a phone or Mac of before reads as the defaults.
         assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: true, lenses: true, reminders: false }.to_bytes()).unwrap().contains("reminders"));
+        // A session's last report and request: from an older Mac none, and none sent when there are none.
+        let old: SessionBrief = serde_json::from_str("{\"id\":\"s1\",\"title\":\"shop\"}").unwrap();
+        assert_eq!((old.report.as_str(), old.report_at, old.request.as_str()), ("", 0.0, ""));
+        let bare = serde_json::to_string(&SessionBrief { id: "s1".into(), ..Default::default() }).unwrap();
+        assert!(!bare.contains("report") && !bare.contains("request"), "{bare}");
         assert_eq!(Message::from_bytes(b"{\"kind\":\"reminders\"}").unwrap(), Message::Reminders { next: String::new(), next_at: 0.0, ringing: vec![], tasks: vec![] });
         assert_eq!(Message::from_bytes(b"{\"kind\":\"reminder_do\",\"id\":\"r1\",\"action\":\"done\"}").unwrap(), Message::ReminderDo { id: "r1".into(), action: "done".into(), minutes: 0 });
         assert!(!Message::from_bytes(b"{\"kind\":\"device\",\"state\":{\"model\":\"iPhone\"}}").map(|m| matches!(m, Message::Device { state } if state.reminders)).unwrap(), "a phone of before knows none");
