@@ -505,6 +505,9 @@ private struct NotchOnScreen: View {
         ("sessions-no-prompts", { sessions { $0.prompts = [] } }),
         ("sessions-home", { sessions(home: true) { $0.pick("/h"); $0.lines = [] } }),
         ("sessions-home-off", { sessions(homeOn: true) }),
+        // The home session's conversation with another session picked at its top: what is
+        // written goes to the home session, which passes it on.
+        ("sessions-home-relay", { sessions(home: true) { $0.pick("/h"); $0.lines = []; $0.relay(to: "/a"); $0.draft = "Run the tests again and tell me what fails." } }),
         ("droid-view", { droidView(following: true) }),
         ("droid-view-idle", { droidView(following: false) }),
         ("devices", { devices(nil) }),

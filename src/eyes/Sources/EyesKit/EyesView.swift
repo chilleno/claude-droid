@@ -859,11 +859,20 @@ public struct SessionsSheet: View {
         }
         if session.chosen { Label("Its answers are read aloud here", systemImage: "speaker.wave.2.fill").font(.footnote).foregroundStyle(Look.accent) }
         else { Text("Tap the mic to hear its answers here.").font(.footnote).foregroundStyle(Look.quiet) }
+        // The home session's conversation: what is written may be for another session,
+        // which the home session passes on.
+        if session.home, model.offersRelay { RelayPicker(model: model, home: session, now: now) }
         chat
         // The question waits on the home screen, which this sheet covers.
         if session.waiting { answerIt("Claude asks you something here. Answer it") }
         if session.whyNot.isEmpty {
-            WordsField(model: model, placeholder: "Write to Claude…", text: $model.writing, spoken: $model.writingSpoken, lines: 1...5, label: "Message for \(session.title)")
+            let via = session.home && model.offersRelay ? model.relayTarget : nil
+            if let via {
+                Label("To: \(via.title) via \(session.title)", systemImage: "arrow.turn.up.right")
+                    .font(.callout.weight(.semibold)).foregroundStyle(Look.accent).lineLimit(1)
+            }
+            WordsField(model: model, placeholder: via.map { "Write to \($0.title)…" } ?? "Write to Claude…", text: $model.writing, spoken: $model.writingSpoken, lines: 1...5,
+                       label: via.map { "Message for \($0.title), passed on by \(session.title)" } ?? "Message for \(session.title)")
             if !model.talkNote.isEmpty { Text(model.talkNote).font(.callout).foregroundStyle(Look.bad) }
             HStack(spacing: 12) {
                 TalkButton(model: model)
@@ -917,6 +926,51 @@ public struct SessionsSheet: View {
             .onAppear { if !model.lines.isEmpty { reader.scrollTo(model.lines.count - 1, anchor: .bottom) } }
         }
         .frame(maxHeight: .infinity)
+    }
+}
+
+/// At the top of the home session's conversation: who what is written there is for. The
+/// home session itself, or another session (this Mac's or a paired computer's), to which the
+/// home session passes it on word for word. Picked again each time the conversation opens.
+struct RelayPicker: View {
+    let model: EyesModel
+    let home: DeviceSession
+    let now: Date
+    var body: some View {
+        let target = model.relayTarget
+        Menu {
+            Button { model.relay(to: nil) } label: {
+                Label("\(home.title) itself", systemImage: target == nil ? "checkmark" : "house.fill")
+            }
+            Divider()
+            ForEach(model.otherSessions, id: \.id) { other in
+                Button { model.relay(to: other) } label: {
+                    if target?.id == other.id { Label(other.title, systemImage: "checkmark") } else { Text(other.title) }
+                    Text(other.statusLine(now))
+                }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: target == nil ? "house.fill" : "arrow.turn.up.right").font(.body.weight(.semibold))
+                    .foregroundStyle(target == nil ? Look.quiet : Look.accent).frame(width: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(target == nil ? "To \(home.title)" : "To \(target?.title ?? "") via \(home.title)").font(.callout.weight(.semibold)).lineLimit(1)
+                    Text(target.map { $0.words(now) + ($0.line.isEmpty ? "" : " · " + $0.line) } ?? "Or pick a session for \(home.title) to pass it on to")
+                        .font(.footnote).foregroundStyle(target.map { $0.state == .needsYou ? Look.accent : Look.quiet } ?? Look.quiet).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Look.quiet)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Look.card, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(target == nil ? Color.clear : Look.accent.opacity(0.7), lineWidth: 1.5))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .foregroundStyle(.white)
+        .accessibilityLabel(Text(target.map { "Writing to \($0.title), passed on by \(home.title)" } ?? "Writing to \(home.title)"))
+        .accessibilityHint(Text("Picks the session what you write goes to"))
     }
 }
 

@@ -138,6 +138,24 @@ struct PromptDraft: Identifiable, Equatable {
     /// This Mac's other sessions: the home session runs them and is never listed among them.
     var others: [SessionItem] { local.filter { !$0.home } }
 
+    /// In the home session's conversation: the session what is written there is for, by its
+    /// key. It still goes to the home session, which passes it on word for word. Nil: for
+    /// the home session itself. Back to nil when another session is picked or the window closes.
+    var relayTo: String?
+    /// Its name, for the note should it stop running.
+    var relayName = ""
+    /// The sessions the home session can pass a message on to: this Mac's others, then the
+    /// paired computers'.
+    var relayChoices: [SessionItem] { others + remote }
+    /// The session picked to pass on to, while it runs.
+    var relayTarget: SessionItem? { relayTo.flatMap { key in relayChoices.first { $0.key == key } } }
+
+    func relay(to key: String?) {
+        relayTo = key
+        relayName = relayTarget?.title ?? ""
+        status = ""
+    }
+
     var all: [SessionItem] { local + remote }
     /// For pictures: the time the words are said at ("Done · 4 min ago").
     var pretendTime: Date?
@@ -163,6 +181,11 @@ struct PromptDraft: Identifiable, Equatable {
         if self.remote != remote { self.remote = remote }
         if self.computers != computers { self.computers = computers }
         loaded = true
+        // The session picked to pass on to no longer runs: what is written goes home again.
+        if relayTo != nil, relayTarget == nil {
+            relayTo = nil
+            status = "\(relayName.isEmpty ? "That session" : relayName) is no longer running: messages go to \(homeSession?.title ?? homeLabel) again."
+        }
         if selected == nil || picked == nil { selected = all.first?.key; onPick() }
     }
 
@@ -201,6 +224,7 @@ struct PromptDraft: Identifiable, Equatable {
         lines = []
         expanded = []
         status = ""
+        relayTo = nil
         onPick()
     }
 }
@@ -330,6 +354,12 @@ struct SessionsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 Divider()
+                // The home session's conversation: what is written may be for another
+                // session, which the home session passes on.
+                if session.home, !model.relayChoices.isEmpty {
+                    relayPicker(session)
+                    Divider()
+                }
                 said(session)
                 Divider()
                 composer(session)
@@ -338,6 +368,33 @@ struct SessionsView: View {
             ContentUnavailableView("No session picked", systemImage: "bubble.left.and.bubble.right",
                                    description: Text("Pick a session to see what was last said in it."))
         }
+    }
+
+    /// Who what is written in the home session's conversation is for: the home session
+    /// itself, or another session (this Mac's or a paired computer's) that it passes it on to.
+    private func relayPicker(_ home: SessionItem) -> some View {
+        let target = model.relayTarget
+        return HStack(spacing: 8) {
+            Text("To").font(Theme.hint).foregroundStyle(.secondary)
+            Picker("To", selection: Binding(get: { model.relayTo ?? "" }, set: { model.relay(to: $0.isEmpty ? nil : $0) })) {
+                Label("\(home.title) itself", systemImage: "house.fill").tag("")
+                Divider()
+                ForEach(model.relayChoices) { other in
+                    Text("\(other.title) — \(other.computer.isEmpty ? "this Mac" : other.computer) · \(other.words(model.now))").tag(other.key)
+                }
+            }
+            .labelsHidden().fixedSize()
+            if let target {
+                Circle().fill(target.state.colour).frame(width: 8, height: 8).help(target.words(model.now))
+                Text("via \(home.title)").font(Theme.tiny).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            if target == nil {
+                Text("Or pick a session for \(home.title) to pass the message on to.").font(Theme.tiny).foregroundStyle(.tertiary).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 7)
+        .background(target == nil ? Color.clear : Theme.accent.opacity(0.10))
     }
 
     @ViewBuilder private func said(_ session: SessionItem) -> some View {
@@ -392,8 +449,13 @@ struct SessionsView: View {
     // MARK: a message for it
 
     @ViewBuilder private func composer(_ session: SessionItem) -> some View {
+        let via = session.home ? model.relayTarget : nil
         VStack(alignment: .leading, spacing: 8) {
             prompts(session)
+            if let via {
+                Label("To: \(via.title) via \(session.title)", systemImage: "arrow.turn.up.right")
+                    .font(Theme.hint).foregroundStyle(Theme.accent).lineLimit(1)
+            }
             if session.reachable {
                 HStack(alignment: .bottom, spacing: 8) {
                     if model.speaking {
@@ -405,7 +467,7 @@ struct SessionsView: View {
                         }
                         .padding(.vertical, 4)
                     } else {
-                        TextField("A message for this session", text: $model.draft, axis: .vertical)
+                        TextField(via.map { "A message for \($0.title), passed on by \(session.title)" } ?? "A message for this session", text: $model.draft, axis: .vertical)
                             .textFieldStyle(.roundedBorder)
                             .lineLimit(1...6)
                             .focused($writing)
@@ -422,6 +484,7 @@ struct SessionsView: View {
                 }
                 Text(!model.status.isEmpty ? model.status
                      : !session.canSend ? session.note
+                     : via != nil ? "Send hands the message to \(session.title), which passes it on to \(via?.title ?? "") word for word with claude-relay say."
                      : session.via == "remote" ? "Send hands the message to \(session.computer), which gives it to this session through the plugin's channel. Nothing is typed."
                      : session.via == "channel" ? "Send hands the message to this session through the plugin's channel. Nothing is typed."
                      : "Send types the message into this session's iTerm2 tab and presses Return.")
@@ -593,6 +656,8 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         timer?.invalidate()
         timer = nil
+        // The pick of a session to pass on to is for this time only.
+        model.relayTo = nil
         stopSpeaking()
     }
 
@@ -623,15 +688,19 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
     private func send(_ session: SessionItem, _ text: String) {
         model.sending = true
         model.status = session.via == "remote" ? "Sending… waiting for \(session.computer) to take it." : "Sending…"
+        // In the home session's conversation, for another session picked there: the home
+        // session gets it, wrapped so that it passes it on word for word.
+        let via = session.home ? model.relayTarget : nil
         work.async { [weak self] in
-            let problem = sessionSend(id: session.id, computerKey: session.computerKey, text: text)
+            let problem = via.map { sessionSendViaHome(home: session.id, target: $0.id, targetKey: $0.computerKey, text: text) }
+                ?? sessionSend(id: session.id, computerKey: session.computerKey, text: text)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.model.sending = false
                 if problem.isEmpty {
-                    print("SESSIONS: a message was sent to \(session.title) (\(session.via))")
+                    print("SESSIONS: a message was sent to \(session.title) (\(session.via))\(via == nil ? "" : ", to pass on")")
                     self.model.draft = ""
-                    self.model.status = "Sent to \(session.title)."
+                    self.model.status = via.map { "Sent to \(session.title), to pass on to \($0.title)." } ?? "Sent to \(session.title)."
                     // Claude Code writes it into the record a moment later.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.look() }
                 } else {

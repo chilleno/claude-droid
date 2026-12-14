@@ -929,7 +929,7 @@ impl Part for Talk {
              home_name(with.home))
         } else { (vec![], String::new()) };
         if self.told.as_ref() != Some(&told) {
-            with.channel.send(&Message::Sessions { sessions: told.0.clone(), home: told.1.clone() })?;
+            with.channel.send(&Message::Sessions { sessions: told.0.clone(), home: told.1.clone(), relays: true })?;
             self.told = Some(told);
         }
         Ok(())
@@ -946,7 +946,7 @@ impl Part for Talk {
                 self.read = None;
                 if self.open.is_some() { with.channel.send(&Message::Lines { session: session.clone(), lines: vec![] })?; }
             }
-            Message::Tell { id, session, text } if with.peer.listen && Talk::computer_of(with, session).is_some() => {
+            Message::Tell { id, session, text, relay } if relay.is_empty() && with.peer.listen && Talk::computer_of(with, session).is_some() => {
                 // Another computer's session: handed over when that computer next reports,
                 // which may take a few seconds; the connection does not wait for it.
                 let key = Talk::computer_of(with, session).unwrap_or_default();
@@ -962,11 +962,18 @@ impl Part for Talk {
                     due.lock().unwrap().push(told);
                 });
             }
-            Message::Tell { id, session, text } => {
+            Message::Tell { id, session, text, relay } => {
                 let outcome = if !with.peer.listen { Err("Talking to Claude from this phone is switched off on the Mac (My devices › Listening).".to_string()) } else {
                     let (sessions, asks_dir) = Talk::sessions(with);
-                    let title = sessions.iter().find(|s| &s.id == session).map(|s| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() });
-                    hand_or_keep(with.home, with.key, &sessions, &asks_dir, session, &written_message(text, &with.peer.name, &with.peer.place), text)
+                    // The home session under its name, as the phone shows it.
+                    let title = match home_session(with.home, &sessions) {
+                        Some((id, name)) if &id == session => Some(name),
+                        _ => sessions.iter().find(|s| &s.id == session).map(|s| if s.info.title.is_empty() { s.info.folder() } else { s.info.title.clone() }),
+                    };
+                    // Written in the home session's conversation for another session: to the
+                    // home session, wrapped so that it passes it on as it is.
+                    let words = if relay.is_empty() { Ok(text.clone()) } else { relay_text(with, &sessions, session, relay, text) };
+                    words.and_then(|words| hand_or_keep(with.home, with.key, &sessions, &asks_dir, session, &written_message(&words, &with.peer.name, &with.peer.place), &words))
                         .map(|waits| (title.unwrap_or_default(), waits))
                 };
                 let (session, problem, waits) = match outcome { Ok((title, waits)) => (title, String::new(), waits), Err(why) => (String::new(), why, false) };
@@ -978,6 +985,17 @@ impl Part for Talk {
         }
         Ok(true)
     }
+}
+
+/// What was written in the home session's conversation (`home`) for the session `target`
+/// (this Mac's or a paired computer's), as the home session is to get it; Err: `home` is not
+/// the home session, or `target` is not running.
+fn relay_text(with: &With, local: &[relay_core::sessions::Session], home: &str, target: &str, text: &str) -> Result<String, String> {
+    let house = home_session(with.home, local).map(|(id, _)| id);
+    if house.as_deref() != Some(home) { return Err("Only the home session passes messages on to other sessions.".into()) }
+    let mut all = local.to_vec();
+    all.extend(Talk::others(with).into_iter().map(|(_, s)| s));
+    relay_core::home::relay_for(&all, target, house.as_deref(), text)
 }
 
 /// Starting a new session from the device: it is offered this Mac's recent project folders

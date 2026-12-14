@@ -105,7 +105,7 @@ public struct ShownText: Equatable {
 
     // Talking to Claude from here: the sessions on the Mac, the one picked, what is written.
     public var sessions: [DeviceSession] = []
-    public var sessionsOpen = false { didSet { if sessionsOpen != oldValue { lines = []; onOpen(sessionsOpen ? picked ?? "" : "") } } }
+    public var sessionsOpen = false { didSet { if sessionsOpen != oldValue { lines = []; relayTo = nil; onOpen(sessionsOpen ? picked ?? "" : "") } } }
     /// The session the Talk button of the home screen talks to: the one marked with the mic
     /// (`chosen`), else the home session when the Mac keeps one. None: what is said there
     /// starts a new session.
@@ -123,7 +123,22 @@ public struct ShownText: Equatable {
     /// The sessions other than the home session: the regular list.
     public var otherSessions: [DeviceSession] { sessions.filter { !$0.home } }
     /// The session picked in the list, by its id.
-    public var picked: String? { didSet { if picked != oldValue { lines = []; onOpen(sessionsOpen ? picked ?? "" : "") } } }
+    public var picked: String? { didSet { if picked != oldValue { lines = []; relayTo = nil; onOpen(sessionsOpen ? picked ?? "" : "") } } }
+    /// The Mac passes on what is written through the home session (false: an older Mac, and
+    /// no other session is offered in the home session's conversation).
+    public var relays = false
+    /// In the home session's conversation: the session what is written there is for, by its
+    /// id. It still goes to the home session, which passes it on word for word. None: for
+    /// the home session itself. Back to none on leaving the conversation.
+    public var relayTo: String?
+    /// Its name, kept for the note should it stop running.
+    public var relayName = ""
+    /// The session picked to pass on to, while it runs.
+    public var relayTarget: DeviceSession? { relayTo.flatMap { id in otherSessions.first { $0.id == id } } }
+    /// The home session's conversation is the one open.
+    public var homeOpen: Bool { sessionsOpen && !newOpen && picked != nil && picked == homeSession?.id }
+    /// Another session can be picked there.
+    public var offersRelay: Bool { relays && homeOpen && !otherSessions.isEmpty }
     /// What was last said in the session picked, oldest first.
     public var lines: [DeviceLine] = []
     /// The Talk button: recording now; the words as the phone makes them out meanwhile;
@@ -246,6 +261,22 @@ public extension EyesModel {
     func needsCount(_ now: Date) -> Int { rows(now).filter { $0.state == .needsYou }.count }
     /// The rows of one group.
     func rows(_ now: Date, _ state: AttentionState) -> [AttentionRow] { rows(now).filter { $0.state == state } }
+
+    /// The session the home session's conversation writes to: another one, passed on by the
+    /// home session, or (nil) the home session itself.
+    func relay(to session: DeviceSession?) {
+        relayTo = session?.id; relayName = session?.title ?? ""; toldNote = ""; toldFailed = false
+    }
+
+    /// The sessions were told afresh: a session picked to pass on to that no longer runs is
+    /// let go, and the note says that what is written goes to the home session again.
+    func keepRelay() {
+        guard relayTo != nil, relayTarget == nil || !relays else { return }
+        let name = relayName.isEmpty ? "That session" : relayName
+        relayTo = nil
+        toldFailed = true
+        toldNote = relays ? "\(name) is no longer running: what you write goes to \(homeTitle) again." : "The Mac no longer passes messages on: what you write goes to \(homeTitle)."
+    }
 
     /// The Attention screen's rows without the home session's, which has its own card.
     func regularRows(_ now: Date) -> [AttentionRow] { rows(now).filter { !$0.home } }

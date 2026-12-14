@@ -11,14 +11,14 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=122
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=132
 T="$(mktemp -d -t eyes-e2e)"
 HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
-RPID=0; EPID=0; CPID=0; HPID=0; OPID=0; WPID=0; DPID=0
+RPID=0; EPID=0; CPID=0; HPID=0; OPID=0; WPID=0; DPID=0; SAYPID=0
 # Only what was started is stopped: a 0 here would stop this script's whole group.
 stop() { local pid; for pid in "$@"; do [ "$pid" -gt 1 ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null; done; }
-trap 'stop $RPID $EPID $CPID $HPID $OPID $WPID $DPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
+trap 'stop $RPID $EPID $CPID $HPID $OPID $WPID $DPID $SAYPID; exec 3>&- 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/mac/asks" "$T/phone" "$T/home"
 # The home session is switched on, named and given a folder of its own, as Settings does: its
 # name is the first wake word.
@@ -224,7 +224,7 @@ PY
   echo "talk $RECORDING" >&3
   check "with Talk, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
   sed -i '' '/^ears_translate=/d' "$T/mac/config"
-  steps=143
+  steps=153
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -419,7 +419,40 @@ until_line "^DICTATED to sess-h" "$T/phone.out" 30 || { echo "FAIL: the words of
 echo "home" >&3
 check "what is said after the wake word goes to the home session" "$(HOME="$PHONE_HOME" mac device heard - run the tests)" "Jarvis: Runs in a terminal other than iTerm2"
 check "the home session was started once" "$(grep -c "^$HOME_SESSION_DIR	" "$T/opened")" "1"
-stop "$HPID" "$OPID"; HPID=0; OPID=0
+# In the home session's conversation another session is picked at the top: what is written
+# (here said with Talk) still goes to the home session, wrapped so that it passes it on word
+# for word. The home session runs with this plugin's channel now (a pretend one, read here):
+# the message it gets is read as it got it. When the picked session ends, the pick falls back
+# to the home session, and says so.
+stop "$HPID"
+"$T/bin/claude" --channels plugin:claude-relay@claude-droid &
+HPID=$!
+mkdir -p "$T/mac/asks/relay"; echo "$$" > "$T/mac/asks/relay/$HPID.pid"
+echo "{\"id\":\"sess-h\",\"cwd\":\"$HOME_SESSION_DIR\",\"status\":\"idle\",\"at\":$(python3 -c 'import time; print(time.time() - 60)')}" > "$T/mac/asks/started/$HPID.json"
+echo "open sess-h" >&3
+until_last "^RELAY_TO" "RELAY_TO home" "$T/phone.out" 40 || { echo "FAIL: the home session's conversation does not offer the other sessions, with itself first"; failed=1; }
+echo "relay sess-2" >&3
+until_last "^RELAY_TO" "RELAY_TO sess-2" "$T/phone.out" 30 || { echo "FAIL: another session could not be picked in the home session's conversation"; failed=1; }
+echo "dictated run the tests in the shop" >&3
+until_line "^WRITING .*run the tests in the shop" "$T/phone.out" 30 || { echo "FAIL: in the home session's conversation the Talk words did not land in its box"; failed=1; }
+# The channel's side: what is left for the home session is taken, and kept to be read.
+( for i in $(seq 1 300); do for f in "$T/mac/asks/say/$HPID"-*.say; do [ -f "$f" ] && { cat "$f" > "$T/home-got"; rm -f "$f"; exit 0; }; done; sleep 0.1; done ) &
+SAYPID=$!
+echo "send" >&3
+until_line "^TOLD ok: Sent to Jarvis, to pass on to shop" "$T/phone.out" 60 || { echo "FAIL: what was written for another session did not go to the home session to pass on"; failed=1; }
+stop "$SAYPID"; SAYPID=0
+RELAYED="$(cat "$T/home-got" 2>&1)"
+check "the home session gets it wrapped to pass on" "$RELAYED" '[Pass this to session "shop" (sess-2 on this Mac) with claude-relay say, word for word:]
+'
+check "with the words, then where they end" "$RELAYED" 'run the tests in the shop
+[End of the message to pass on.]'
+check "word for word, to that session, and not to act on it" "$RELAYED" 'claude-relay say sess-2`. Do not act on it yourself'
+check "and where it was written, for the answer" "$RELAYED" '[Written on the phone "Kitchen phone"'
+stop "$OPID"; OPID=0
+until_line "^TOLD failed: shop is no longer running: what you write goes to Jarvis again." "$T/phone.out" 60 || { echo "FAIL: the picked session ended, and the pick did not fall back to the home session in words"; failed=1; }
+until_last "^RELAY_TO" "RELAY_TO none" "$T/phone.out" 30 || { echo "FAIL: with no other session left, a pick is still offered"; failed=1; }
+echo "home" >&3
+stop "$HPID"; HPID=0
 
 # Notifications through Apple while the app is not in front. The phone gives its address;
 # a notice of the Mac (as Droid Ears gets one from the hooks) makes one for it, signed with
@@ -500,5 +533,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, keeps a home session$([ "$steps" = 143 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, keeps a home session that passes messages on$([ "$steps" = 153 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

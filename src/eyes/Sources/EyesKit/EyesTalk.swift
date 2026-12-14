@@ -41,7 +41,15 @@ extension Eyes {
             guard let session = model.picked, !text.isEmpty, !model.telling else { return }
             model.telling = true; model.toldNote = ""; model.toldFailed = false
             telling = UUID().uuidString
-            link.tell(id: telling, session: session, text: text)
+            // In the home session's conversation, for another session picked there: the home
+            // session gets it, and passes it on word for word.
+            if model.homeOpen, model.relays, let target = model.relayTarget {
+                tellingVia = target.title
+                link.tellViaHome(id: telling, home: session, target: target.id, text: text)
+            } else {
+                tellingVia = ""
+                link.tell(id: telling, session: session, text: text)
+            }
         }
         model.onNewSession = { [unowned self] in
             model.newOpen = true; model.foldersLoading = true; model.foldersNote = ""

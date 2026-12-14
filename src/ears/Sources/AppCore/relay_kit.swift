@@ -2701,6 +2701,23 @@ public func sessionSend(id: String, computerKey: String, text: String) -> String
 })
 }
 /**
+ * Send a message written in the home session's conversation for another session (`target`,
+ * on the computer `target_key`; empty: this Mac): the home session (`home`, its id) gets it,
+ * wrapped so that it passes it on word for word (`relay_core::home::relay_request`).
+ * Answers "" when it went, else what stood in the way. Not for the main thread.
+ */
+public func sessionSendViaHome(home: String, target: String, targetKey: String, text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_session_send_via_home(
+        FfiConverterString.lower(home),
+        FfiConverterString.lower(target),
+        FfiConverterString.lower(targetKey),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
  * The Claude Code sessions running on this Mac, the one heard from last first. Not for the
  * main thread: it asks `ps`.
  */
@@ -2823,6 +2840,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_session_send() != 61793) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_session_send_via_home() != 31444) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_sessions_local() != 51056) {

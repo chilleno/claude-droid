@@ -735,6 +735,13 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
      */
     func tell(id: String, session: String, text: String) 
     
+    /**
+     * Text written in the home session's conversation (`home`) for another session
+     * (`target`): the home session gets it, wrapped by the Mac so that it passes it on word
+     * for word. A `Told` event answers with the same id.
+     */
+    func tellViaHome(id: String, home: String, target: String, text: String) 
+    
     func there()  -> Bool
     
     /**
@@ -1078,6 +1085,23 @@ open func tell(id: String, session: String, text: String)  {try! rustCall() {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(session),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Text written in the home session's conversation (`home`) for another session
+     * (`target`): the home session gets it, wrapped by the Mac so that it passes it on word
+     * for word. A `Told` event answers with the same id.
+     */
+open func tellViaHome(id: String, home: String, target: String, text: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_tell_via_home(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(home),
+        FfiConverterString.lower(target),
         FfiConverterString.lower(text),uniffiCallStatus
     )
 }
@@ -1941,8 +1965,10 @@ public enum DeviceEvent: Equatable, Hashable {
     /**
      * `home`: the home session's name while the Mac keeps one switched on, also while it is
      * not running (then none of `sessions` is `home`); empty: off, or an older Mac.
+     * `relays`: the Mac passes on what is written through the home session (`tell_via_home`);
+     * false: an older Mac, and the pick of another session is not offered.
      */
-    case sessions(sessions: [DeviceSession], home: String
+    case sessions(sessions: [DeviceSession], home: String, relays: Bool
     )
     case told(id: String, session: String, problem: String, waits: Bool
     )
@@ -2029,7 +2055,7 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case 12: return .watch(on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 13: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf), home: try FfiConverterString.read(from: &buf)
+        case 13: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf), home: try FfiConverterString.read(from: &buf), relays: try FfiConverterBool.read(from: &buf)
         )
         
         case 14: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf), waits: try FfiConverterBool.read(from: &buf)
@@ -2132,10 +2158,11 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             FfiConverterBool.write(on, into: &buf)
             
         
-        case let .sessions(sessions,home):
+        case let .sessions(sessions,home,relays):
             writeInt(&buf, Int32(13))
             FfiConverterSequenceTypeDeviceSession.write(sessions, into: &buf)
             FfiConverterString.write(home, into: &buf)
+            FfiConverterBool.write(relays, into: &buf)
             
         
         case let .told(id,session,problem,waits):
@@ -2787,6 +2814,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_tell() != 43378) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_tell_via_home() != 25155) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_there() != 54021) {

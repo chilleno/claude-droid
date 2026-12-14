@@ -181,7 +181,9 @@ pub enum DeviceEvent {
     Watch { on: bool },
     /// `home`: the home session's name while the Mac keeps one switched on, also while it is
     /// not running (then none of `sessions` is `home`); empty: off, or an older Mac.
-    Sessions { sessions: Vec<DeviceSession>, home: String },
+    /// `relays`: the Mac passes on what is written through the home session (`tell_via_home`);
+    /// false: an older Mac, and the pick of another session is not offered.
+    Sessions { sessions: Vec<DeviceSession>, home: String, relays: bool },
     Told { id: String, session: String, problem: String, waits: bool },
     Dictated { id: String, text: String, problem: String },
     Lines { session: String, lines: Vec<DeviceLine> },
@@ -339,7 +341,7 @@ impl DeviceLink {
             Event::Names { names, pause } => DeviceEvent::Names { names, pause },
             Event::Lost { id, why } => DeviceEvent::Lost { id, why },
             Event::Watch { on } => DeviceEvent::Watch { on },
-            Event::Sessions { sessions, home } => DeviceEvent::Sessions { home, sessions: sessions.into_iter().map(|s| DeviceSession {
+            Event::Sessions { sessions, home, relays } => DeviceEvent::Sessions { home, relays, sessions: sessions.into_iter().map(|s| DeviceSession {
                 id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home, asks: s.asks }).collect() },
             Event::Told { id, session, problem, waits } => DeviceEvent::Told { id, session, problem, waits },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
@@ -374,6 +376,10 @@ impl DeviceLink {
     pub fn dictate(&self, id: String) { self.link.dictate(&id) }
     /// Text written at the device for one session; a `Told` event answers with the same id.
     pub fn tell(&self, id: String, session: String, text: String) { self.link.tell(&id, &session, &text) }
+    /// Text written in the home session's conversation (`home`) for another session
+    /// (`target`): the home session gets it, wrapped by the Mac so that it passes it on word
+    /// for word. A `Told` event answers with the same id.
+    pub fn tell_via_home(&self, id: String, home: String, target: String, text: String) { self.link.tell_via_home(&id, &home, &target, &text) }
     /// The Mac's recent project folders are wanted; a `Folders` event answers.
     pub fn want_folders(&self) { self.link.want_folders() }
     /// Start a new session in one of those folders (by its path), with `text` first when

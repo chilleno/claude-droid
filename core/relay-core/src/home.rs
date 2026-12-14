@@ -120,6 +120,11 @@ ListAgents and SendMessage you may use them too.
 After sending, look again with `claude-relay sessions SESSION_ID` once the session is idle, and
 report what it did.
 
+A message that begins with `[Pass this to session "NAME" (ID on COMPUTER) with claude-relay say,
+word for word:]` was picked for that session on the Mac or a phone: send the text between that
+line and `[End of the message to pass on.]` with `claude-relay say ID TEXT` exactly as it is,
+do not act on it yourself, and confirm in one short sentence once it went (or say why it could not).
+
 ## Permissions
 
 You run in Claude Code's normal permission mode. Reading sessions and sending them messages is
@@ -180,6 +185,42 @@ pub fn spoken_to<'a>(on: bool, home: Option<&'a str>) -> Spoken<'a> { if on { Sp
 pub fn talk_to<'a>(sessions: &'a [(String, bool)], picked: Option<&str>, home: Option<&str>) -> Option<&'a str> {
     let able = |id: &str| sessions.iter().find(|(s, can)| s == id && *can).map(|(s, _)| s.as_str());
     picked.and_then(able).or_else(|| home.and_then(able))
+}
+
+// ---- passing a message on ----
+//
+// On the Mac and on the phones a message written in the home session's conversation may be
+// meant for another session, picked above it: it still goes to the home session, wrapped so
+// that it passes it on as it is (with `claude-relay say`) instead of acting on it. Written
+// here only, so the Mac and the phones wrap alike.
+
+/// The line that ends a message to pass on.
+pub const RELAY_END: &str = "[End of the message to pass on.]";
+
+/// `text`, wrapped for the home session to pass on to the session `id` (shown as `name`, on
+/// `computer`; empty: this Mac) word for word.
+pub fn relay_request(text: &str, id: &str, name: &str, computer: &str) -> String {
+    let name = name.replace('"', "'");
+    let name = if name.trim().is_empty() { id.to_string() } else { name.trim().to_string() };
+    let computer = if computer.trim().is_empty() { "this Mac" } else { computer.trim() };
+    format!("[Pass this to session \"{name}\" ({id} on {computer}) with claude-relay say, word for word:]\n{}\n{RELAY_END}\n\
+             [Send it as it is with `claude-relay say {id}`. Do not act on it yourself; confirm in one short sentence once it went.]",
+            text.trim())
+}
+
+/// The name a session is shown under: its title, else its folder.
+pub fn shown_name(session: &Session) -> String {
+    if session.info.title.trim().is_empty() { session.info.folder() } else { session.info.title.clone() }
+}
+
+/// The message for the home session when `text` was written for `target` (its id) through
+/// it: the session must be running and be another than the home session (`home`, its id).
+/// Err says why not, in words.
+pub fn relay_for(sessions: &[Session], target: &str, home: Option<&str>, text: &str) -> Result<String, String> {
+    if text.trim().is_empty() { return Err("There is nothing to send.".into()) }
+    if home == Some(target) { return Err("That is the home session itself.".into()) }
+    let Some(session) = sessions.iter().find(|s| s.id == target) else { return Err("That session is no longer running.".into()) };
+    Ok(relay_request(text, &session.id, &shown_name(session), &session.info.computer))
 }
 
 // ---- keeping it running ----
@@ -511,6 +552,30 @@ mod tests {
         assert_eq!(talk_to(&sessions, Some("v"), Some("h")), Some("h"), "picked, but it cannot take a message");
         assert_eq!(talk_to(&sessions, Some("gone"), None), None, "no home session: a new session");
         assert_eq!(talk_to(&sessions, None, None), None);
+    }
+
+    #[test]
+    fn a_message_for_another_session_is_wrapped_for_home_to_pass_on() {
+        let session = |id: &str, title: &str, cwd: &str, computer: &str| {
+            let mut s = Session { id: id.into(), ..Default::default() };
+            s.info.title = title.into(); s.info.cwd = cwd.into(); s.info.computer = computer.into();
+            s
+        };
+        let all = [session("h", "", "/Users/me/home", ""), session("a", "Checkout page", "/Users/me/shop", ""),
+                   session("d", "", "/Users/me/render", "Mac mini")];
+        assert_eq!(relay_for(&all, "a", Some("h"), "  run the tests \n").unwrap(),
+                   "[Pass this to session \"Checkout page\" (a on this Mac) with claude-relay say, word for word:]\nrun the tests\n\
+                    [End of the message to pass on.]\n[Send it as it is with `claude-relay say a`. Do not act on it yourself; confirm in one short sentence once it went.]");
+        let far = relay_for(&all, "d", Some("h"), "render it").unwrap();
+        assert!(far.starts_with("[Pass this to session \"render\" (d on Mac mini) with claude-relay say, word for word:]\nrender it\n"), "{far}");
+        assert_eq!(relay_for(&all, "gone", Some("h"), "hi"), Err("That session is no longer running.".into()));
+        assert!(relay_for(&all, "h", Some("h"), "hi").is_err(), "not to itself");
+        assert!(relay_for(&all, "a", Some("h"), "  ").is_err());
+        // A quote in a name cannot end the name early; no name: its id.
+        assert!(relay_request("x", "q", "say \"hi\"", "").starts_with("[Pass this to session \"say 'hi'\" (q on this Mac)"));
+        assert!(relay_request("x", "q", " ", "").starts_with("[Pass this to session \"q\" (q on this Mac)"));
+        // Home's guide says what to do with one.
+        assert!(guide("Jarvis").contains("[Pass this to session") && guide("Jarvis").contains(RELAY_END));
     }
 
     #[test]

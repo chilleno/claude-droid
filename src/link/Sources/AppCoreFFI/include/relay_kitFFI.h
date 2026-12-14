@@ -402,6 +402,11 @@ RustBuffer uniffi_relay_kit_fn_func_session_lines(RustBuffer session, uint32_t c
 RustBuffer uniffi_relay_kit_fn_func_session_send(RustBuffer id, RustBuffer computer_key, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_SESSION_SEND_VIA_HOME
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_SESSION_SEND_VIA_HOME
+RustBuffer uniffi_relay_kit_fn_func_session_send_via_home(RustBuffer home, RustBuffer target, RustBuffer target_key, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_SESSIONS_LOCAL
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_SESSIONS_LOCAL
 RustBuffer uniffi_relay_kit_fn_func_sessions_local(RustCallStatus *_Nonnull out_status
@@ -826,6 +831,12 @@ uint16_t uniffi_relay_kit_checksum_func_session_lines(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_SESSION_SEND
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_SESSION_SEND
 uint16_t uniffi_relay_kit_checksum_func_session_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_SESSION_SEND_VIA_HOME
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_SESSION_SEND_VIA_HOME
+uint16_t uniffi_relay_kit_checksum_func_session_send_via_home(void
     
 );
 #endif

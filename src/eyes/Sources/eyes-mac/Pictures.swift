@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "attention", "attention-answer", "attention-empty", "version-banner"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "attention", "attention-answer", "attention-empty", "version-banner"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -51,20 +51,29 @@ enum Pictures {
                              DeviceFolder(path: "/Users/me/Documents/GitHub/claude-droid", name: "claude-droid"), DeviceFolder(path: "/Users/me/notes", name: "notes")]
             model.newFolder = "/Users/me/work/shop-api"
             model.firstMessage = "Look at why the orders endpoint is slow."
-        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home":
+        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home", "session-home-relay":
             model.names = ["claudito"]
             model.sessions = [
                 DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "idle", whyNot: "", chosen: true, waiting: false, since: 0, agents: 0, home: false, asks: []),
                 DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main", status: "busy", whyNot: "", chosen: false, waiting: name == "session-busy", since: 0, agents: name == "sessions" ? 1 : 0, home: false, asks: []),
                 DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0, home: false, asks: [])]
             // The Mac keeps a home session: its card first, apart from the others, working.
-            if name == "sessions-home" {
+            if name == "sessions-home" || name == "session-home-relay" {
                 model.names = ["Jarvis", "claudito"]; model.homeName = "Jarvis"; model.sessions[0].chosen = false
                 model.sessions.insert(DeviceSession(id: "h", title: "Jarvis", line: "home · Opus 5.5", status: "busy", whyNot: "", chosen: false, waiting: false, since: 0, agents: 2, home: true, asks: []), at: 0)
             }
             let said = [DeviceLine(user: true, text: "Why does the login send people back to the start page?"),
                         DeviceLine(user: false, text: "`onLogin` moves on before the session is saved, so the next page finds nobody logged in and sends them back.\n\nI can make it **wait for the session** first. One place to change."),
                         DeviceLine(user: true, text: "Do it.")]
+            // The home session's conversation, with another session picked at its top: what
+            // is written goes to the home session, which passes it on.
+            if name == "session-home-relay" {
+                model.relays = true; model.sessionsOpen = true; model.picked = "h"
+                model.lines = [DeviceLine(user: true, text: "What is running now?"),
+                               DeviceLine(user: false, text: "Three sessions: **Fix the login redirect** is done, the release notes are being written, shop-api is idle.")]
+                model.relay(to: model.sessions[1])
+                model.writing = "Run the tests again and tell me what fails."
+            }
             if name == "session-write" { model.picked = "a"; model.lines = said; model.writing = "Run the tests again and tell me what fails."; model.toldNote = "Sent to Fix the login redirect" }
             // Said with the Talk button: the words are read, not edited, until they are tapped.
             if name == "session-spoken" { model.picked = "a"; model.lines = said; model.writing = "Run the tests again and tell me what fails."; model.writingSpoken = true }

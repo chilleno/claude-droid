@@ -41,7 +41,8 @@ pub enum Event {
     Watch { on: bool },
     /// The Claude sessions on the Mac that this device may talk to, and the home session's
     /// name while it is switched on there (empty: off, or not told).
-    Sessions { sessions: Vec<crate::wire::SessionBrief>, home: String },
+    /// `relays`: the Mac passes on what is written through the home session (`tell_via_home`).
+    Sessions { sessions: Vec<crate::wire::SessionBrief>, home: String, relays: bool },
     /// What the Mac understood of what was said with the Talk button, or why nothing.
     Dictated { id: String, text: String, problem: String },
     /// What was last said in the session that is open here.
@@ -222,7 +223,13 @@ impl Link {
     /// each time; a `Dictated` answers with the words.
     pub fn dictate(&self, id: &str) { self.begin(Message::Dictate { id: id.into() }, id) }
     /// Text written here for one session of the Mac. `id` is new each time; a `Told` answers.
-    pub fn tell(&self, id: &str, session: &str, text: &str) { self.send(Message::Tell { id: id.into(), session: session.into(), text: text.into() }) }
+    pub fn tell(&self, id: &str, session: &str, text: &str) { self.send(Message::Tell { id: id.into(), session: session.into(), text: text.into(), relay: String::new() }) }
+    /// Text written in the home session's conversation (`home`, its id) for another session
+    /// (`target`): it goes to the home session, wrapped by the Mac so that it passes it on.
+    /// A `Told` answers, as for `tell`.
+    pub fn tell_via_home(&self, id: &str, home: &str, target: &str, text: &str) {
+        self.send(Message::Tell { id: id.into(), session: home.into(), text: text.into(), relay: target.into() })
+    }
     /// The folders a new session can be started in are wanted; a `Folders` answers.
     pub fn want_folders(&self) { self.send(Message::WantFolders) }
     /// Start a new session in one of those folders (by its path), with `text` first when
@@ -428,7 +435,7 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Follow { on } => tell(shared, Event::Follow { on }),
             Message::Names { names, pause } => tell(shared, Event::Names { names, pause }),
             Message::Watch { on } => tell(shared, Event::Watch { on }),
-            Message::Sessions { sessions, home } => tell(shared, Event::Sessions { sessions, home }),
+            Message::Sessions { sessions, home, relays } => tell(shared, Event::Sessions { sessions, home, relays }),
             Message::Told { id, session, problem, waits } => tell(shared, Event::Told { id, session, problem, waits }),
             Message::Lines { session, lines } => tell(shared, Event::Lines { session, lines }),
             Message::Dictated { id, text, problem } => tell(shared, Event::Dictated { id, text, problem }),

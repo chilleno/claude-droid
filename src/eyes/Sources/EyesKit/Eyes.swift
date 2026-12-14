@@ -30,6 +30,8 @@ public final class Eyes: NSObject {
     var wakeIds: [String] = []
     /// The id of what was last written for a session and is not answered yet.
     var telling = ""
+    /// The session what is being sent is passed on to by the home session ("": none).
+    var tellingVia = ""
     /// The id of the new session being started, while the Mac has not answered. Kept over a
     /// lost connection: the Mac sends the outcome on the next one, and the Start itself is
     /// never sent again (a second one could open a second tab).
@@ -353,9 +355,11 @@ public final class Eyes: NSObject {
             // The screen says so for as long as it lasts.
             model.watched = on && model.cameraOn
             applyWatching()
-        case .sessions(let sessions, let home):
+        case .sessions(let sessions, let home, let relays):
             model.sessions = takesMessages ? sessions : []
             model.homeName = takesMessages ? home : ""
+            model.relays = relays
+            model.keepRelay()
             if let picked = model.picked, !sessions.contains(where: { $0.id == picked }) { model.picked = nil }
             // The session started here is listed now: its conversation is shown.
             if let awaited = model.awaitedSession, sessions.contains(where: { $0.id == awaited }) {
@@ -380,7 +384,10 @@ public final class Eyes: NSObject {
             telling = ""; model.telling = false
             model.toldFailed = !problem.isEmpty
             // Claude was working there: the Mac keeps it and types it in once it is idle.
-            model.toldNote = !problem.isEmpty ? problem : waits ? "Claude is working in \(session): it goes once Claude is idle" : "Sent to \(session)"
+            let via = tellingVia; tellingVia = ""
+            model.toldNote = !problem.isEmpty ? problem
+                : !via.isEmpty ? (waits ? "\(session) is working: it gets this once idle, to pass on to \(via)" : "Sent to \(session), to pass on to \(via)")
+                : waits ? "Claude is working in \(session): it goes once Claude is idle" : "Sent to \(session)"
             if problem.isEmpty { model.writing = "" }
         case .folders(let folders, let problem):
             model.folders = folders; model.foldersNote = problem; model.foldersLoading = false

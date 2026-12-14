@@ -75,9 +75,14 @@ pub enum Message {
     /// `home`: the home session's name while it is switched on on the Mac, also while it is
     /// not running (then no session of the list is `home`); empty while it is off, while
     /// talking from this device is off, or from an older Mac (which marks it only in the list).
-    Sessions { sessions: Vec<SessionBrief>, #[serde(default)] home: String },
+    /// `relays`: this Mac passes a `Tell` with `relay` on (false: an older one, which would
+    /// hand the words to the home session as they are; the phone offers no pick then).
+    Sessions { sessions: Vec<SessionBrief>, #[serde(default)] home: String, #[serde(default)] relays: bool },
     /// From the device: text written there for one session (`id` is new each time).
-    Tell { id: String, session: String, text: String },
+    /// `relay`: written in the home session's conversation (`session`) for another session,
+    /// by its id: the Mac wraps it so that the home session passes it on
+    /// (`relay_core::home::relay_request`); empty: for `session` itself.
+    Tell { id: String, session: String, text: String, #[serde(default)] relay: String },
     /// To the device: what became of a `Tell`: the session it went to, or why it did not.
     /// `waits`: Claude was working there, so it waits on the Mac and goes once it is idle.
     Told { id: String, #[serde(default)] session: String, #[serde(default)] problem: String, #[serde(default)] waits: bool },
@@ -281,8 +286,8 @@ mod tests {
             Message::Unwatch,
             Message::Dictate { id: "d".into() },
             Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
-            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }], home: "Jarvis".into() },
-            Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into() },
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }], home: "Jarvis".into(), relays: true },
+            Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into(), relay: "s2".into() },
             Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new(), waits: true },
             Message::Choose { session: "s1".into() },
             Message::Open { session: "s1".into() },
@@ -300,7 +305,10 @@ mod tests {
         // A phone that does not say which service it was built for: the production one.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"push_token\",\"token\":\"ab\"}").unwrap(), Message::PushToken { token: "ab".into(), sandbox: false });
         // An older Mac does not name the home session beside the list.
-        assert_eq!(Message::from_bytes(b"{\"kind\":\"sessions\",\"sessions\":[]}").unwrap(), Message::Sessions { sessions: vec![], home: String::new() });
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"sessions\",\"sessions\":[]}").unwrap(), Message::Sessions { sessions: vec![], home: String::new(), relays: false });
+        // An older phone writes for the session itself only.
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"tell\",\"id\":\"t\",\"session\":\"s1\",\"text\":\"hi\"}").unwrap(),
+                   Message::Tell { id: "t".into(), session: "s1".into(), text: "hi".into(), relay: String::new() });
         // An older Mac does not say how long the pause is.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"names\",\"names\":[\"claudito\"]}").unwrap(), Message::Names { names: vec!["claudito".into()], pause: 0.0 });
         // What computers say to each other is not a phone's message.

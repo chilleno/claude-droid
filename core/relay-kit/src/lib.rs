@@ -416,6 +416,26 @@ pub fn session_send(id: String, computer_key: String, text: String) -> String {
     relay_core::sessions::send(&sessions, &remote_home().join("asks"), &id, &text).err().unwrap_or_default()
 }
 
+/// Send a message written in the home session's conversation for another session (`target`,
+/// on the computer `target_key`; empty: this Mac): the home session (`home`, its id) gets it,
+/// wrapped so that it passes it on word for word (`relay_core::home::relay_request`).
+/// Answers "" when it went, else what stood in the way. Not for the main thread.
+#[uniffi::export]
+pub fn session_send_via_home(home: String, target: String, target_key: String, text: String) -> String {
+    let data = remote_home();
+    let local = relay_core::sessions::local(&user_home(), &data.join("asks"), relay_core::sessions::ps_procs);
+    let settings = relay_core::settings::Settings::new(data.join("config"));
+    let house = relay_core::home::running_id(&settings, &data, &local);
+    if house.as_deref() != Some(home.as_str()) { return "The home session is not running.".into() }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let mut all: Vec<relay_core::sessions::Session> = if target_key.is_empty() { local.clone() } else { vec![] };
+    all.extend(relay_core::sessions::remote(&data, now).into_iter().filter(|(key, _)| *key == target_key).flat_map(|(_, report)| report.sessions));
+    match relay_core::home::relay_for(&all, &target, house.as_deref(), &text) {
+        Ok(message) => relay_core::sessions::send(&local, &data.join("asks"), &home, &message).err().unwrap_or_default(),
+        Err(why) => why,
+    }
+}
+
 // ---- saved prompts ----
 
 /// A message the user sends to sessions again and again, under a name.

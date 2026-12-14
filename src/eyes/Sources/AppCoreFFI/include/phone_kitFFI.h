@@ -363,6 +363,11 @@ void uniffi_phone_kit_fn_method_devicelink_target(uint64_t ptr, float bearing, f
 void uniffi_phone_kit_fn_method_devicelink_tell(uint64_t ptr, RustBuffer id, RustBuffer session, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TELL_VIA_HOME
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TELL_VIA_HOME
+void uniffi_phone_kit_fn_method_devicelink_tell_via_home(uint64_t ptr, RustBuffer id, RustBuffer home, RustBuffer target, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_THERE
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_THERE
 int8_t uniffi_phone_kit_fn_method_devicelink_there(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -960,6 +965,12 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_target(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL
 uint16_t uniffi_phone_kit_checksum_method_devicelink_tell(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL_VIA_HOME
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL_VIA_HOME
+uint16_t uniffi_phone_kit_checksum_method_devicelink_tell_via_home(void
     
 );
 #endif

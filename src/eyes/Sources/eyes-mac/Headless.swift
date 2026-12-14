@@ -53,6 +53,7 @@ final class PretendViewCamera: ViewCamera {
 ///   attend on|off                   "Listen here" and "Stop listening"
 ///   tell SESSION TEXT               write TEXT to the session with that id
 ///   choose SESSION                  what is said aloud goes to that session
+///   relay SESSION|-                 in the home session's conversation: write to that session through it ("-": to it)
 ///   folders                         the New session button: the Mac's folders are asked for
 ///   start PATH [TEXT]               start a new session in that folder, TEXT said first
 ///   start-again                     the last start sent once more, with the same id
@@ -109,6 +110,8 @@ enum Headless {
             // running while it is switched on), and never among the other sessions.
             tell("home", !model.hasHome ? "" : "HOME \(model.homeSession?.id ?? "-") \(model.homeTitle) \(model.homeSession?.state.word ?? "not-running")"
                  + " apart:\(!model.regularRows(Date()).contains { $0.home } && !model.otherSessions.contains { $0.home })")
+            // In the home session's conversation: whom what is written goes to.
+            tell("relay", !model.homeOpen ? "" : "RELAY_TO \(model.offersRelay ? model.relayTarget?.id ?? "home" : "none")")
             tell("first", model.firstMessage.isEmpty ? "" : "FIRST_MESSAGE \(model.firstMessage)")
             tell("ask", model.current.map { ask in
                 ask.kind == .permission ? "ASK \(ask.id) permission \(ask.tool): \(ask.detail)"
@@ -221,6 +224,9 @@ enum Headless {
                         model.newFolder = words[1]; model.firstMessage = words.dropFirst(2).joined(separator: " ")
                         model.onStart()
                     case "start-again": eyes.pretendRepeatStart(); print("STARTED_AGAIN")
+                    case "relay":
+                        let target = words.count > 1 ? model.otherSessions.first { $0.id == words[1] } : nil
+                        model.relay(to: target); print("RELAY \(target?.id ?? "-")")
                     case "choose": model.onChoose(words.count > 1 ? words[1] : ""); print("CHOSE \(words.count > 1 ? words[1] : "-")")
                     case "unwatch": model.onStopWatching(); print("STOPPED_WATCHING")
                     case "token":
