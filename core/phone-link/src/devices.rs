@@ -1943,6 +1943,15 @@ mod tests {
         assert_eq!(answer_to(&lines, "run the tests"), None);
         assert_eq!(answer_to(&lines, "something never asked"), None);
         assert_eq!(answer_to(&lines, "  "), None);
+        // A long message typed into a terminal is recorded partly as pasted: still found.
+        let long = written_message(&format!("run the tests {}", "and the lint ".repeat(80)), "Kitchen phone", "kitchen");
+        let typed = relay_core::sessions::typed_text(&long);
+        let (first, rest) = typed.split_at(1000);
+        let record = [
+            serde_json::json!({"type": "user", "message": {"role": "user", "content": format!("\n\n<pasted_content id=\"9f\">\n{first}\n</pasted_content id=\"9f\">\n\n{rest}")}}),
+            serde_json::json!({"type": "assistant", "message": {"model": "claude-opus-5-5", "content": [{"type": "text", "text": "Both pass."}]}}),
+        ].map(|e| e.to_string()).join("\n");
+        assert_eq!(answer_to(&relay_core::sessions::recent_in(&record, 12), &long).as_deref(), Some("Both pass."));
 
         // Said aloud: no code, no signs, the beginning only, ended at a sentence.
         let answer = "## Done\n\nThe **login** works now. I changed `onLogin`.\n\n```swift\nlet x = 1\n```\n\n| a | b |\n\n- Nothing is committed.";

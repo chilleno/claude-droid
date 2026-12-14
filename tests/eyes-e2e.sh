@@ -362,6 +362,9 @@ echo '{"type":"user","message":{"role":"user","content":"Look at the orders page
 until_line "^LINES 1" "$T/phone.out" 40 || { echo "FAIL: the phone did not see the new session's first message"; failed=1; }
 echo '{"type":"assistant","message":{"model":"claude-opus-5-5","content":[{"type":"text","text":"Looking at it now."}]}}' >> "$SHOP_RECORD"
 until_line "^LINES 2" "$T/phone.out" 40 || { echo "FAIL: Claude's words did not reach the phone while it worked"; failed=1; }
+# A long message typed into a terminal is recorded partly as pasted: it is the user's turn too.
+echo '{"type":"user","message":{"role":"user","content":"\n\n<pasted_content id=\"a1\">\nAnd the invoices pa\n</pasted_content id=\"a1\">\n\nge."}}' >> "$SHOP_RECORD"
+until_line "^LINES 3" "$T/phone.out" 40 || { echo "FAIL: the user's pasted words did not show in the conversation on the phone"; failed=1; }
 echo "home" >&3
 mark idle
 until_line "^STATES sess-1:done" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session finished"; failed=1; }

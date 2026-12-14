@@ -440,8 +440,9 @@ fn said(entry: &Value) -> Option<Line> {
     // then as a queued command, not as the user's entry: it is the user's turn all the same.
     if entry["type"] == "attachment" && entry["attachment"]["type"] == "queued_command" && entry["isSidechain"] != true {
         let text = entry["attachment"]["prompt"].as_str()?.trim();
-        if text.is_empty() || text.starts_with('<') || text.starts_with('/') { return None }
-        return Some(Line { user: true, text: crate::home::shown_words(text), at: entry["timestamp"].as_str().unwrap_or("").to_string(), lenses: crate::lenses::tag_of(text) });
+        if text.starts_with('/') { return None }
+        let text = typed_in(text)?;
+        return Some(Line { user: true, text: crate::home::shown_words(&text), at: entry["timestamp"].as_str().unwrap_or("").to_string(), lenses: crate::lenses::tag_of(&text) });
     }
     let user = match entry["type"].as_str()? { "user" => true, "assistant" => false, _ => return None };
     // What came through a channel (a message from the Sessions window) is the user's too,
@@ -457,7 +458,7 @@ fn said(entry: &Value) -> Option<Line> {
             // Claude Code may put its own notes (a reminder, an opened file) in tags before the
             // user's words: those blocks go, the words stay.
             blocks.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str())
-                .filter(|t| !(user && blocks.len() > 1 && t.trim_start().starts_with('<'))).collect::<Vec<_>>().join("\n\n")
+                .filter(|t| !(user && blocks.len() > 1 && typed_in(t).is_none())).collect::<Vec<_>>().join("\n\n")
         }
         _ => return None,
     };
@@ -467,12 +468,56 @@ fn said(entry: &Value) -> Option<Line> {
         text = text.strip_prefix("<channel").and_then(|t| t.split_once('>')).map_or(text, |(_, inside)| inside);
         text = text.strip_suffix("</channel>").unwrap_or(text).trim();
     }
-    // A user entry that starts with a tag is Claude Code's own (a command, a reminder).
-    if text.is_empty() || (user && (text.starts_with('<') || text.starts_with("[Request interrupted"))) { return None }
+    if text.is_empty() || (user && text.starts_with("[Request interrupted")) { return None }
+    if !user { return Some(Line { user, text: text.to_string(), at: entry["timestamp"].as_str().unwrap_or("").to_string(), lenses: String::new() }) }
+    // What the user typed or pasted, as they gave it; Claude Code's own notes go.
+    let text = typed_in(text)?;
     // The user's own words, without what the Mac and the home session wrap them in.
-    let lenses = if user { crate::lenses::tag_of(text) } else { String::new() };
-    let text = if user { crate::home::shown_words(text) } else { text.to_string() };
-    Some(Line { user, text, at: entry["timestamp"].as_str().unwrap_or("").to_string(), lenses })
+    let lenses = crate::lenses::tag_of(&text);
+    Some(Line { user, text: crate::home::shown_words(&text), at: entry["timestamp"].as_str().unwrap_or("").to_string(), lenses })
+}
+
+/// The user's input in what Claude Code recorded of it: a paste without the tags around it,
+/// a command as it was typed ("/name args", "! command"). None for what starts with another
+/// tag: Claude Code's own (a reminder, a command's output, a task's notification).
+fn typed_in(text: &str) -> Option<String> {
+    let text = unpasted(text);
+    let text = text.trim();
+    let inside = |tag: &str| text.split_once(&format!("<{tag}>")).and_then(|(_, rest)| rest.split_once(&format!("</{tag}>"))).map(|(words, _)| words.trim());
+    if text.starts_with("<command-name>") || text.starts_with("<command-message>") {
+        // A slash command; one Claude ran itself (a skill) is not the user's: it has no args.
+        let name = inside("command-name")?;
+        if text.contains("<skill-format>") { return None }
+        let name = if name.starts_with('/') { name.to_string() } else { format!("/{name}") };
+        return Some(format!("{name} {}", inside("command-args").unwrap_or("")).trim().to_string());
+    }
+    if text.starts_with("<bash-input>") { return inside("bash-input").filter(|c| !c.is_empty()).map(|c| format!("! {c}")) }
+    if text.is_empty() || text.starts_with('<') { return None }
+    Some(text.to_string())
+}
+
+/// The text without the tags Claude Code puts around what came at once (a paste, or the
+/// first part of a long message typed into its terminal, the rest following as typed):
+/// "\n\n<pasted_content id=\"X\">\nWORDS\n</pasted_content id=\"X\">\n\n". The words stay where
+/// they were; what was typed before them stays apart from them, what follows goes on.
+fn unpasted(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("<pasted_content") {
+        let Some(open) = rest[at..].find('>').map(|end| at + end + 1) else { break };
+        let Some(close) = rest[open..].find("</pasted_content").map(|c| open + c) else { break };
+        let Some(after) = rest[close..].find('>').map(|end| close + end + 1) else { break };
+        let before = rest[..at].trim_end();
+        // Typed before it: apart from it. Right after another (one long message): it goes on.
+        if !before.trim().is_empty() { out.push_str(before); out.push_str("\n\n") }
+        let words = &rest[open..close];
+        let words = words.strip_prefix('\n').unwrap_or(words);
+        out.push_str(words.strip_suffix('\n').unwrap_or(words));
+        let tail = &rest[after..];
+        rest = tail.strip_prefix("\n\n").or_else(|| tail.strip_prefix('\n')).unwrap_or(tail);
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The last `count` things said, oldest first, from the text of a record's end.
@@ -923,12 +968,58 @@ mod tests {
     }
 
     #[test]
+    fn what_came_at_once_into_the_terminal_shows_as_the_users_words() {
+        let user = |content: serde_json::Value| serde_json::json!({"type": "user", "message": {"role": "user", "content": content}}).to_string();
+        // Typed into the home session's terminal, a long message: Claude Code takes its first
+        // part as pasted and the rest as typed (here split in the middle of a word).
+        let passed = typed_text(&format!("{}\n\n[Written on the phone \"Kitchen\", by the user, who is there now.]",
+            crate::home::relay_request(&crate::lenses::marked("Run the whole test suite.", "es", "off"), "s2", "shop", "")));
+        let (first, rest) = passed.split_at(passed.find("whole").unwrap() + 2);
+        let split = format!("\n\n<pasted_content id=\"5a1f\">\n{first}\n</pasted_content id=\"5a1f\">\n\n{rest}");
+        let whole = format!("\n\n<pasted_content id=\"77b0\">\n{passed}\n</pasted_content id=\"77b0\">\n");
+        let record = [
+            user(split.clone().into()),
+            user(whole.into()),
+            // In a block, after Claude Code's own note.
+            user(serde_json::json!([{"type": "text", "text": "<system-reminder>x</system-reminder>"},
+                                    {"type": "text", "text": "<pasted_content id=\"c1\">\nline one\nline two\n</pasted_content id=\"c1\">"}])),
+            // Typed, then pasted, then typed.
+            user("look at this:\n\n<pasted_content id=\"d2\">\nerror: no such file\n</pasted_content id=\"d2\">\n\n and fix it".into()),
+            // A slash command, its args pasted; one with none; a shell command; a skill Claude ran.
+            user("<command-message>film</command-message>\n<command-name>/film</command-name>\n<command-args>voice: calm \n\n<pasted_content id=\"e3\">\nNine short videos.\n</pasted_content id=\"e3\">\n</command-args>".into()),
+            user("<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args></command-args>".into()),
+            user("<bash-input>git status</bash-input><bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>".into()),
+            user("<command-message>review</command-message>\n<command-name>review</command-name>\n<skill-format>true</skill-format>".into()),
+            // Claude Code's own, as before: not shown.
+            user("<local-command-stdout>Set model to Opus</local-command-stdout>".into()),
+            user("<task-notification>\n<task-id>b1</task-id>\n</task-notification>".into()),
+            // Only written about, not a paste: as it is.
+            user("it shows `<pasted_content id=…>` in the chat".into()),
+        ].join("\n");
+        let lines = recent_in(&record, 20);
+        let shown: Vec<(bool, &str)> = lines.iter().map(|l| (l.user, l.text.as_str())).collect();
+        assert_eq!(shown, vec![
+            (true, "→ shop: Run the whole test suite."), (true, "→ shop: Run the whole test suite."),
+            (true, "line one\nline two"), (true, "look at this:\n\nerror: no such file and fix it"),
+            (true, "/film voice: calm\n\nNine short videos."), (true, "/model"), (true, "! git status"),
+            (true, "it shows `<pasted_content id=…>` in the chat"),
+        ]);
+        // The lenses that rewrote it still show as a tag.
+        assert_eq!(lines[0].lenses, "Spanish");
+        assert_eq!(lines[1].lenses, "Spanish");
+        // As it would be queued while Claude works: the same.
+        let queued = serde_json::json!({"type": "attachment", "attachment": {"type": "queued_command", "prompt": split}}).to_string();
+        assert_eq!(recent_in(&queued, 5).iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), vec!["→ shop: Run the whole test suite."]);
+    }
+
+    #[test]
     fn only_what_was_said_is_shown_newest_last() {
         let lines = recent_in(&record(), 5);
         let shown: Vec<(bool, &str)> = lines.iter().map(|l| (l.user, l.text.as_str())).collect();
-        assert_eq!(shown, vec![(true, "Is the page up?"), (false, "Let me look."), (false, "Yes, it answers 200."), (true, "Good. Ship it.")]);
+        assert_eq!(shown, vec![(true, "Is the page up?"), (false, "Let me look."), (true, "/model"), (false, "Yes, it answers 200."), (true, "Good. Ship it.")]);
         assert_eq!(lines[0].at, "2026-12-03T10:00:00.000Z");
         assert_eq!(recent_in(&record(), 2).iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), vec!["Yes, it answers 200.", "Good. Ship it."]);
+        assert_eq!(recent_in(&record(), 4)[0].text, "Let me look.");
         assert_eq!(model_and_branch(&record()), ("Opus 5.5".into(), "feature/login".into()));
         assert!(recent("", 5).is_empty() && recent("/nowhere/at/all.jsonl", 5).is_empty());
     }
