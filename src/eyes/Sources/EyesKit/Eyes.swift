@@ -97,7 +97,7 @@ public final class Eyes: NSObject {
             if on { onWantsNotifications() }
             if !on {
                 if model.talking { endTalk(wanted: false) }
-                model.asks = []; model.shown = nil; model.sessions = []; model.sessionsOpen = false; model.attentionOpen = false; model.words = ""; voice.hush()
+                model.asks = []; model.shown = nil; model.sessions = []; model.homeName = ""; model.sessionsOpen = false; model.attentionOpen = false; model.words = ""; voice.hush()
             }
             applyListening()
             tick()
@@ -289,7 +289,7 @@ public final class Eyes: NSObject {
             // A recording, and the words awaited for one, are not lost with the connection:
             // the phone keeps what was said and sends it once the Mac is back, and the Mac
             // keeps its answer. Only when that cannot be (`lost`) is it said.
-            model.there = false; model.note = why; model.asks = []; model.sessions = []; model.telling = false
+            model.there = false; model.note = why; model.asks = []; model.sessions = []; model.homeName = ""; model.telling = false
             model.foldersLoading = false
             model.watched = false
             if model.following { setFollowing(false) }
@@ -353,8 +353,9 @@ public final class Eyes: NSObject {
             // The screen says so for as long as it lasts.
             model.watched = on && model.cameraOn
             applyWatching()
-        case .sessions(let sessions):
+        case .sessions(let sessions, let home):
             model.sessions = takesMessages ? sessions : []
+            model.homeName = takesMessages ? home : ""
             if let picked = model.picked, !sessions.contains(where: { $0.id == picked }) { model.picked = nil }
             // The session started here is listed now: its conversation is shown.
             if let awaited = model.awaitedSession, sessions.contains(where: { $0.id == awaited }) {

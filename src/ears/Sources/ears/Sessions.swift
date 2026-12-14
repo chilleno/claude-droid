@@ -128,6 +128,16 @@ struct PromptDraft: Identifiable, Equatable {
         return formatter
     }()
 
+    /// The home session as Settings has it: switched on, its name, how it stands. While it
+    /// runs it is `homeSession`, shown apart at the top; while it does not, its place says so.
+    var homeOn = false
+    var homeLabel = ""
+    var homeStatus = ""
+    /// The home session while it runs (this Mac's only).
+    var homeSession: SessionItem? { local.first { $0.home } }
+    /// This Mac's other sessions: the home session runs them and is never listed among them.
+    var others: [SessionItem] { local.filter { !$0.home } }
+
     var all: [SessionItem] { local + remote }
     /// For pictures: the time the words are said at ("Done · 4 min ago").
     var pretendTime: Date?
@@ -140,6 +150,12 @@ struct PromptDraft: Identifiable, Equatable {
         var names = computers
         for session in remote where !names.contains(session.computer) { names.append(session.computer) }
         return names.map { name in (name, remote.filter { $0.computer == name }) }
+    }
+
+    func take(home: HomeSettings) {
+        if homeOn != home.on { homeOn = home.on }
+        if homeLabel != home.label { homeLabel = home.label }
+        if homeStatus != home.status { homeStatus = home.status }
     }
 
     func take(local: [SessionItem], remote: [SessionItem], computers: [String]) {
@@ -214,12 +230,18 @@ struct SessionsView: View {
 
     private var list: some View {
         List(selection: Binding(get: { model.selected }, set: { model.pick($0) })) {
+            // The home session runs the others: its own place, above them.
+            if let home = model.homeSession {
+                Section("Home") { homeRow(home).tag(home.key) }
+            } else if model.homeOn {
+                Section("Home") { homeOff.selectionDisabled() }
+            }
             Section("On this Mac") {
-                if model.local.isEmpty {
-                    Text(model.loaded ? "No Claude Code session is running." : "Looking…")
+                if model.others.isEmpty {
+                    Text(!model.loaded ? "Looking…" : model.homeSession != nil ? "No other Claude Code session is running." : "No Claude Code session is running.")
                         .font(Theme.note).foregroundStyle(.secondary)
                 }
-                ForEach(model.local) { row($0).tag($0.key) }
+                ForEach(model.others) { row($0).tag($0.key) }
             }
             Section("On other computers") {
                 if model.groups.isEmpty {
@@ -240,6 +262,36 @@ struct SessionsView: View {
             }
         }
         .listStyle(.sidebar)
+    }
+
+    /// The home session: larger, with its house, its name and its state; picked, it is
+    /// written and talked to like any other.
+    private func homeRow(_ session: SessionItem) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "house.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.onAccent)
+                .frame(width: 30, height: 30).background(Theme.accent, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.title).font(Theme.rowTitle).lineLimit(1)
+                Text(session.words(model.now)).font(Theme.tiny).foregroundStyle(session.state == .done ? Color.secondary : session.state.colour).lineLimit(1)
+                Text("Runs your other sessions").font(Theme.tiny).foregroundStyle(.tertiary).lineLimit(1)
+            }
+        }
+        .padding(.vertical, 4)
+        .help(session.words(model.now))
+    }
+
+    /// Switched on, but not running: its place stays, and says why.
+    private var homeOff: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "house").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
+                .frame(width: 30, height: 30).background(Color.secondary.opacity(0.15), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.homeLabel).font(Theme.rowTitle).foregroundStyle(.secondary).lineLimit(1)
+                Text("Not running").font(Theme.tiny).foregroundStyle(.secondary)
+                if !model.homeStatus.isEmpty { Text(model.homeStatus).font(Theme.tiny).foregroundStyle(.tertiary).lineLimit(2) }
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     private func row(_ session: SessionItem) -> some View {
@@ -553,10 +605,12 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
             let local = sessionsLocal()
             let remote = sessionsRemote(now: Date().timeIntervalSince1970)
             let computers = remotePeers().filter { !$0.receiver }.map(\.name)
+            let home = homeSettings()
             let lines = picked.map { sessionLines(session: $0, count: SessionsModel.shown) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.looking = false
+                self.model.take(home: home)
                 self.model.take(local: local, remote: remote, computers: computers)
                 if let wanted = self.wanted, self.model.all.contains(where: { $0.key == wanted }) { self.wanted = nil; self.model.pick(wanted) }
                 if let picked, let lines { self.model.take(lines: lines, of: picked.key) }

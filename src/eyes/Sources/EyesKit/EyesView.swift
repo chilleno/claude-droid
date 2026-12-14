@@ -101,17 +101,19 @@ public struct EyesView: View {
     }
 }
 
-/// The home screen: the time; and, when there is any, what waits for an answer and what
-/// each session is doing, so that who needs the user is seen at a glance.
+/// The home screen: the time; the home session apart, at the top, when the Mac keeps one;
+/// and, when there is any, what waits for an answer and what each other session is doing,
+/// so that who needs the user is seen at a glance.
 struct Home: View {
     let model: EyesModel
-    private var lists: Bool { model.attending && !model.following && (!model.asks.isEmpty || !model.sessions.isEmpty) }
+    private var lists: Bool { model.attending && !model.following && (!model.asks.isEmpty || !model.sessions.isEmpty || model.hasHome) }
     var body: some View {
         if !lists { Idle(model: model) } else {
             TimelineView(.periodic(from: .now, by: 30)) { moment in
                 let now = model.pretendTime ?? moment.date
                 VStack(spacing: 14) {
                     Idle(model: model, small: true)
+                    if model.hasHome { HomeCard(model: model, now: now).frame(maxWidth: 640) }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
                             if !model.asks.isEmpty { PendingList(model: model) }
@@ -166,13 +168,63 @@ struct SessionStates: View {
     let model: EyesModel
     let now: Date
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Sessions").font(.headline)
-            // The questions no listed session owns are in the Pending list above.
-            ForEach(model.rows(now).filter { !$0.session.isEmpty }, id: \.key) { row in
-                AttentionRowView(model: model, row: row)
+        // The questions no listed session owns are in the Pending list above; the home
+        // session has its card at the top.
+        let rows = model.regularRows(now).filter { !$0.session.isEmpty }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Sessions").font(.headline)
+                ForEach(rows, id: \.key) { row in AttentionRowView(model: model, row: row) }
             }
         }
+    }
+}
+
+/// The home session, apart from the others and above them: the one that runs them. Its
+/// name, its state, and the way to it: a tap answers what it asks, or opens its conversation
+/// to write or talk to it. While it is switched on but not running, it says so.
+struct HomeCard: View {
+    let model: EyesModel
+    let now: Date
+    /// In the sessions list: a tap opens its conversation right there.
+    var inList = false
+    var body: some View {
+        let session = model.homeSession
+        let state = session?.state
+        let needs = state == .needsYou
+        let what = needs ? (model.homeRow(now)?.what ?? "") : ""
+        let words = session?.words(now) ?? "Not running · the Mac starts it"
+        let colour: Color = needs ? Look.accent : state == .done ? Look.good : Look.quiet
+        Button {
+            guard let session else { return }
+            if inList { model.picked = session.id; model.toldNote = "" } else { model.openHome(now) }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "house.fill").font(.title2).foregroundStyle(session == nil ? Look.quiet : Color.black)
+                    .frame(width: 48, height: 48).background(session == nil ? Look.card : Look.accent, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("HOME").font(.caption.weight(.bold)).foregroundStyle(session == nil ? Look.quiet : Look.accent)
+                    Text(model.homeTitle).font(.title3.weight(.bold)).lineLimit(1)
+                    if !what.isEmpty { Text(what).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading) }
+                    Text(words).font(.subheadline).foregroundStyle(colour).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if session != nil {
+                    Image(systemName: needs ? "hand.raised.fill" : "bubble.left.fill").font(.title3)
+                        .foregroundStyle(needs ? Look.accent : Look.quiet)
+                }
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(needs ? Look.accent.opacity(0.22) : Look.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Look.accent.opacity(session == nil ? 0.2 : needs ? 0.9 : 0.5), lineWidth: 1.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(session == nil)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Home session, \(model.homeTitle). \(what.isEmpty ? "" : what + ". ")\(words)"))
+        .accessibilityHint(Text(session == nil ? "" : needs ? "Opens what it asks" : "Opens its conversation"))
+        .accessibilityAddTraits(session == nil ? [] : .isButton)
     }
 }
 
@@ -275,11 +327,15 @@ struct AttentionPage: View {
             } else {
                 TimelineView(.periodic(from: .now, by: 30)) { moment in
                     let now = model.pretendTime ?? moment.date
-                    let rows = model.rows(now)
+                    // The home session has its card above the groups, never in them.
+                    let rows = model.regularRows(now)
+                    if model.hasHome { HomeCard(model: model, now: now) }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
                             if rows.isEmpty {
-                                Text(model.there ? "No Claude session runs on \(model.mac ?? "the Mac") or the computers paired with it." : "Not connected to \(model.mac ?? "the Mac").")
+                                Text(!model.there ? "Not connected to \(model.mac ?? "the Mac")."
+                                     : model.hasHome ? "No other Claude session runs on \(model.mac ?? "the Mac") or the computers paired with it."
+                                     : "No Claude session runs on \(model.mac ?? "the Mac") or the computers paired with it.")
                                     .foregroundStyle(Look.quiet).padding(.top, 30).frame(maxWidth: .infinity)
                             }
                             ForEach([AttentionState.needsYou, .working, .done], id: \.self) { state in
@@ -718,10 +774,13 @@ public struct SessionsSheet: View {
                     Label(model.startNote, systemImage: model.startFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                         .foregroundStyle(model.startFailed ? Look.bad : Look.good).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if model.sessions.isEmpty {
-                    Text("No Claude session runs on \(model.mac ?? "the Mac") right now.").foregroundStyle(Look.quiet).padding(.top, 40)
+                // The home session first, apart: the one that runs the others.
+                if model.hasHome { HomeCard(model: model, now: now, inList: true).padding(.bottom, 6) }
+                if model.otherSessions.isEmpty {
+                    Text(model.hasHome ? "No other Claude session runs on \(model.mac ?? "the Mac") right now." : "No Claude session runs on \(model.mac ?? "the Mac") right now.")
+                        .foregroundStyle(Look.quiet).padding(.top, model.hasHome ? 16 : 40)
                 }
-                ForEach(model.sessions, id: \.id) { session in
+                ForEach(model.otherSessions, id: \.id) { session in
                     Button { model.picked = session.id; model.toldNote = "" } label: {
                         HStack(spacing: 12) {
                             Circle().fill(colour(session)).frame(width: 12, height: 12)

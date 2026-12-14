@@ -1938,7 +1938,11 @@ public enum DeviceEvent: Equatable, Hashable {
     )
     case watch(on: Bool
     )
-    case sessions(sessions: [DeviceSession]
+    /**
+     * `home`: the home session's name while the Mac keeps one switched on, also while it is
+     * not running (then none of `sessions` is `home`); empty: off, or an older Mac.
+     */
+    case sessions(sessions: [DeviceSession], home: String
     )
     case told(id: String, session: String, problem: String, waits: Bool
     )
@@ -2025,7 +2029,7 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case 12: return .watch(on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 13: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf)
+        case 13: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf), home: try FfiConverterString.read(from: &buf)
         )
         
         case 14: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf), waits: try FfiConverterBool.read(from: &buf)
@@ -2128,9 +2132,10 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             FfiConverterBool.write(on, into: &buf)
             
         
-        case let .sessions(sessions):
+        case let .sessions(sessions,home):
             writeInt(&buf, Int32(13))
             FfiConverterSequenceTypeDeviceSession.write(sessions, into: &buf)
+            FfiConverterString.write(home, into: &buf)
             
         
         case let .told(id,session,problem,waits):

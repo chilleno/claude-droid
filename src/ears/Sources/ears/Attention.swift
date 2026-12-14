@@ -27,6 +27,12 @@ extension AttentionState {
 
 @Observable final class AttentionModel {
     var rows: [AttentionRow] = []
+    /// The home session's name while it is switched on; empty: off. Its row (while it runs)
+    /// is shown apart, above the groups.
+    var homeLabel = ""
+    var homeRow: AttentionRow? { rows.first { $0.home } }
+    /// The rows of the groups: every one but the home session's.
+    var regular: [AttentionRow] { rows.filter { !$0.home } }
     /// False until the first look came back.
     var loaded = false
     /// The row whose question is open, by its key.
@@ -65,10 +71,21 @@ struct AttentionView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             Divider()
-            if model.loaded, model.rows.isEmpty {
+            if let home = model.homeRow {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("HOME", systemImage: "house.fill").font(Theme.label).foregroundStyle(Theme.accent)
+                    AttentionLine(model: model, row: home)
+                }
+                .padding(.horizontal, 14).padding(.top, 12)
+            } else if !model.homeLabel.isEmpty {
+                // Switched on, but not running: its place says so.
+                Label("\(model.homeLabel) · not running", systemImage: "house").font(Theme.tiny).foregroundStyle(.secondary)
+                    .padding(.horizontal, 16).padding(.top, 10)
+            }
+            if model.loaded, model.regular.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "checkmark.circle").font(.system(size: 34)).foregroundStyle(.secondary)
-                    Text("No Claude session runs here or on the computers paired with this Mac.")
+                    Text(model.homeRow != nil ? "No other Claude session runs here or on the computers paired with this Mac." : "No Claude session runs here or on the computers paired with this Mac.")
                         .font(Theme.note).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -76,7 +93,7 @@ struct AttentionView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach([AttentionState.needsYou, .working, .done], id: \.self) { state in
-                            let group = model.rows.filter { $0.state == state }
+                            let group = model.regular.filter { $0.state == state }
                             if !group.isEmpty {
                                 VStack(alignment: .leading, spacing: 6) {
                                     HStack(spacing: 6) {
@@ -201,9 +218,12 @@ final class AttentionWindow: NSObject, NSWindowDelegate {
         if asks != model.pending.items { model.pending.items = asks }
         work.async { [weak self] in
             let rows = Self.rows(asks)
+            let home = homeSettings()
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.looking = false
+                let label = home.on ? home.label : ""
+                if self.model.homeLabel != label { self.model.homeLabel = label }
                 self.model.take(rows)
             }
         }

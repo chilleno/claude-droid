@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=121
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=122
 T="$(mktemp -d -t eyes-e2e)"
 HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
@@ -224,7 +224,7 @@ PY
   echo "talk $RECORDING" >&3
   check "with Talk, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
   sed -i '' '/^ears_translate=/d' "$T/mac/config"
-  steps=142
+  steps=143
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -234,6 +234,9 @@ check "following is refused without the app and a droid" "$(mac device follow -)
 # Talking to Claude from the phone: it is told the sessions there are (none in this home),
 # and what is written for one that is not there is refused in words, not lost.
 until_line "^SESSIONS 0" "$T/phone.out" 60 || { echo "FAIL: the phone was not told the sessions"; failed=1; }
+# The home session is switched on but runs nowhere here yet: the phone still shows its card
+# apart, under its name, saying it is not running.
+until_line "^HOME - Jarvis not-running apart:true" "$T/phone.out" 60 || { echo "FAIL: the phone does not show the home session apart while it is not running"; failed=1; }
 echo "tell nosuch run the tests" >&3
 until_line "^TOLD failed: That session is no longer running." "$T/phone.out" 60 || { echo "FAIL: writing to a session that is gone was not refused"; failed=1; }
 
@@ -398,7 +401,8 @@ until_last "^DOING" "sess-1: Done" "$T/phone.out" 80 || { echo "FAIL: the sessio
 stop "$CPID"; CPID=0
 
 # The home session runs (a pretend Claude in its folder) beside another session that was
-# heard from later: the phone lists it first, under its name; the Talk button goes to it
+# heard from later: the phone shows it on its own card, under its name and apart from the
+# other sessions (never in their list); the Talk button goes to it
 # with no session marked; and what is said after the wake word goes to it, never to the
 # other one. (Neither runs in iTerm2 here, so the home session says why nothing is typed.)
 "$T/bin/claude" &
@@ -407,7 +411,7 @@ echo "{\"id\":\"sess-h\",\"cwd\":\"$HOME_SESSION_DIR\",\"status\":\"idle\",\"at\
 "$T/bin/claude" &
 OPID=$!
 echo "{\"id\":\"sess-2\",\"cwd\":\"$T/home/shop\",\"status\":\"idle\",\"at\":$(python3 -c 'import time; print(time.time())')}" > "$T/mac/asks/started/$OPID.json"
-until_line "^HOME sess-h Jarvis first:true" "$T/phone.out" 80 || { echo "FAIL: the home session is not first on the phone, under its name"; failed=1; }
+until_line "^HOME sess-h Jarvis done apart:true" "$T/phone.out" 80 || { echo "FAIL: the home session is not apart on the phone, under its name, in its state"; failed=1; }
 echo "home" >&3
 until_last "^TALK_TO" "TALK_TO sess-h" "$T/phone.out" 30 || { echo "FAIL: with no session marked, Talk does not go to the home session"; failed=1; }
 echo "dictated what is running now" >&3
@@ -496,5 +500,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, keeps a home session$([ "$steps" = 142 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, keeps a home session$([ "$steps" = 143 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

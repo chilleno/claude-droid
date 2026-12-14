@@ -105,8 +105,10 @@ enum Headless {
             tell("attentionopen", model.attentionOpen ? "ATTENTION_OPEN\(model.attentionAsk.map { " card \($0)" } ?? "")" : (said["attentionopen"] == nil ? "" : "ATTENTION_CLOSED"))
             tell("version", model.macBanner.isEmpty ? "" : "VERSION_BANNER \(model.macBanner)")
             tell("talkto", model.there ? "TALK_TO \(model.talkTarget?.id ?? "new")" : "")
-            // The home session, first on the home screen, under its name.
-            tell("home", model.sessions.first { $0.home }.map { home in "HOME \(home.id) \(home.title) first:\(rows.first { $0.state == home.state }?.session == home.id)" } ?? "")
+            // The home session: its card apart, at the top, under its name, in its state (or not
+            // running while it is switched on), and never among the other sessions.
+            tell("home", !model.hasHome ? "" : "HOME \(model.homeSession?.id ?? "-") \(model.homeTitle) \(model.homeSession?.state.word ?? "not-running")"
+                 + " apart:\(!model.regularRows(Date()).contains { $0.home } && !model.otherSessions.contains { $0.home })")
             tell("first", model.firstMessage.isEmpty ? "" : "FIRST_MESSAGE \(model.firstMessage)")
             tell("ask", model.current.map { ask in
                 ask.kind == .permission ? "ASK \(ask.id) permission \(ask.tool): \(ask.detail)"

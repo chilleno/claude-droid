@@ -221,6 +221,7 @@ private let exampleSession = SessionLabel(title: "Checkout page", cwd: "/Users/m
                              status: status, agents: agents, since: now - ago, home: home, waiting: !asks.isEmpty, asks: asks)
         }
         model.pending.items = [question, far]
+        model.homeLabel = "Jarvis"
         model.take(attentionRows(sessions: [
             session("a", "Checkout page", "shop · feature/checkout · Opus 5.5", "busy", ago: 90, asks: ["q"]),
             session("d", "Render farm scripts", "render · main · Sonnet 5.5", "busy", ago: 30, computer: "Mac mini", asks: ["r"]),
@@ -375,14 +376,17 @@ private struct NotchOnScreen: View {
         return draw(DevicesView(model: model), width: 760, height: 620, dark: false)
     }
 
-    func sessions(home: Bool = false, _ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
+    /// `home`: the home session runs (apart, at the top); `homeOn`: it is switched on.
+    func sessions(home: Bool = false, homeOn: Bool = false, _ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
         func item(_ id: String, _ title: String, _ line: String, status: String = "idle", agents: UInt32 = 0, place: String = "iterm",
                   key: String = "", computer: String = "", via: String = "iterm", note: String = "", home: Bool = false, asks: [String] = []) -> SessionItem {
             SessionItem(id: id, computerKey: key, computer: computer, title: title, line: line, status: status, agents: agents, place: place,
                         via: via, canSend: note.isEmpty, note: note, transcript: "", home: home, since: 0, asks: asks)
         }
         let model = SessionsModel()
-        // The home session, when there is one, comes first under its name.
+        model.take(home: HomeSettings(on: home || homeOn, name: "Jarvis", label: "Jarvis", folder: "/Users/you/.claude-droid/home",
+                                      status: home ? "Running in /Users/you/.claude-droid/home (idle)." : "Started in a new iTerm2 tab, in /Users/you/.claude-droid/home."))
+        // The home session, when there is one, comes first, apart, under its name.
         model.take(local: (home ? [item("h", "Jarvis", "home · Opus 5.5", home: true)] : []) + [
             item("a", "Checkout page", "shop · feature/login · Opus 5.5"),
             item("b", "drvservice-51", "drvservice · main · Fable 5.2 · personal", status: "busy",
@@ -500,6 +504,7 @@ private struct NotchOnScreen: View {
         } }),
         ("sessions-no-prompts", { sessions { $0.prompts = [] } }),
         ("sessions-home", { sessions(home: true) { $0.pick("/h"); $0.lines = [] } }),
+        ("sessions-home-off", { sessions(homeOn: true) }),
         ("droid-view", { droidView(following: true) }),
         ("droid-view-idle", { droidView(following: false) }),
         ("devices", { devices(nil) }),

@@ -110,6 +110,18 @@ public struct ShownText: Equatable {
     /// (`chosen`), else the home session when the Mac keeps one. None: what is said there
     /// starts a new session.
     public var talkTarget: DeviceSession? { sessions.first { $0.chosen } ?? sessions.first { $0.home } }
+    /// The home session's name while the Mac keeps one switched on, running or not; empty
+    /// while it is off (or from an older Mac, which only marks it in the list).
+    public var homeName = ""
+    /// The home session, while it runs. It runs the other sessions, so it is shown apart, at
+    /// the top, never among them.
+    public var homeSession: DeviceSession? { sessions.first { $0.home } }
+    /// The Mac keeps a home session: its card is shown, also while it is not running.
+    public var hasHome: Bool { homeSession != nil || !homeName.isEmpty }
+    /// What its card is headed with: its name.
+    public var homeTitle: String { homeSession?.title ?? homeName }
+    /// The sessions other than the home session: the regular list.
+    public var otherSessions: [DeviceSession] { sessions.filter { !$0.home } }
     /// The session picked in the list, by its id.
     public var picked: String? { didSet { if picked != oldValue { lines = []; onOpen(sessionsOpen ? picked ?? "" : "") } } }
     /// What was last said in the session picked, oldest first.
@@ -234,6 +246,23 @@ public extension EyesModel {
     func needsCount(_ now: Date) -> Int { rows(now).filter { $0.state == .needsYou }.count }
     /// The rows of one group.
     func rows(_ now: Date, _ state: AttentionState) -> [AttentionRow] { rows(now).filter { $0.state == state } }
+
+    /// The Attention screen's rows without the home session's, which has its own card.
+    func regularRows(_ now: Date) -> [AttentionRow] { rows(now).filter { !$0.home } }
+    /// The home session's row, while it runs.
+    func homeRow(_ now: Date) -> AttentionRow? { rows(now).first { $0.home } }
+
+    /// The home session's card was tapped: what it asks opens on its card; else its
+    /// conversation opens, to read it and write or talk to it.
+    func openHome(_ now: Date) {
+        guard let home = homeSession else { return }
+        if let row = homeRow(now), !row.ask.isEmpty, asks.contains(where: { $0.id == row.ask }) {
+            if attentionOpen { openRow(row) } else { opened = row.ask; asksAside = false }
+        } else {
+            attentionOpen = false; attentionAsk = nil
+            picked = home.id; toldNote = ""; sessionsOpen = true
+        }
+    }
 
     /// A row of the Attention screen was tapped: what waits there opens on its card, right
     /// there; with nothing to answer here, its conversation opens.

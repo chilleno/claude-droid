@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "attention", "attention-answer", "attention-empty", "version-banner"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "attention", "attention-answer", "attention-empty", "version-banner"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -51,12 +51,17 @@ enum Pictures {
                              DeviceFolder(path: "/Users/me/Documents/GitHub/claude-droid", name: "claude-droid"), DeviceFolder(path: "/Users/me/notes", name: "notes")]
             model.newFolder = "/Users/me/work/shop-api"
             model.firstMessage = "Look at why the orders endpoint is slow."
-        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken":
+        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home":
             model.names = ["claudito"]
             model.sessions = [
                 DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "idle", whyNot: "", chosen: true, waiting: false, since: 0, agents: 0, home: false, asks: []),
                 DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main", status: "busy", whyNot: "", chosen: false, waiting: name == "session-busy", since: 0, agents: name == "sessions" ? 1 : 0, home: false, asks: []),
                 DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0, home: false, asks: [])]
+            // The Mac keeps a home session: its card first, apart from the others, working.
+            if name == "sessions-home" {
+                model.names = ["Jarvis", "claudito"]; model.homeName = "Jarvis"; model.sessions[0].chosen = false
+                model.sessions.insert(DeviceSession(id: "h", title: "Jarvis", line: "home · Opus 5.5", status: "busy", whyNot: "", chosen: false, waiting: false, since: 0, agents: 2, home: true, asks: []), at: 0)
+            }
             let said = [DeviceLine(user: true, text: "Why does the login send people back to the start page?"),
                         DeviceLine(user: false, text: "`onLogin` moves on before the session is saved, so the next page finds nobody logged in and sends them back.\n\nI can make it **wait for the session** first. One place to change."),
                         DeviceLine(user: true, text: "Do it.")]
@@ -77,7 +82,7 @@ enum Pictures {
         case "question-heard":
             model.asks = [ask("a", .question, [which])]
             model.draft.heard = "The server one, and tell me when the tests pass."
-        case "home", "home-sessions", "home-session-first":
+        case "home", "home-sessions", "home-session-first", "home-session-off":
             // The home screen: what waits for an answer, and what each session is doing.
             let at = (model.pretendTime ?? Date()).timeIntervalSince1970
             model.sessions = [
@@ -85,9 +90,11 @@ enum Pictures {
                 DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "busy", whyNot: "", chosen: name == "home", waiting: name == "home", since: at - 300, agents: 0, home: false, asks: []),
                 DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: at - 240, agents: 0, home: false, asks: []),
                 DeviceSession(id: "d", title: "Render farm scripts", line: "Mac mini · render · main", status: "busy", whyNot: "", chosen: false, waiting: false, since: at - 20, agents: 2, home: false, asks: [])]
-            // The Mac keeps a home session: first, with a house, and Talk goes to it.
+            // The Mac keeps a home session: on its own card at the top, and Talk goes to it.
+            // Switched on, but not running (the Mac is starting it): its card says so.
+            if name == "home-session-off" { model.names = ["Jarvis", "claudito"]; model.homeName = "Jarvis" }
             if name == "home-session-first" {
-                model.names = ["Jarvis", "claudito"]
+                model.names = ["Jarvis", "claudito"]; model.homeName = "Jarvis"
                 model.sessions.append(DeviceSession(id: "h", title: "Jarvis", line: "home · Opus 5.5", status: "idle", whyNot: "", chosen: false, waiting: false, since: at - 600, agents: 0, home: true, asks: []))
             }
             if name == "home" {
@@ -105,6 +112,7 @@ enum Pictures {
             let at = (model.pretendTime ?? Date()).timeIntervalSince1970
             model.attentionOpen = name != "version-banner"
             if name == "attention-empty" { break }
+            model.homeName = "Jarvis"
             model.sessions = [
                 DeviceSession(id: "h", title: "Jarvis", line: "home · Opus 5.5", status: "idle", whyNot: "", chosen: false, waiting: false, since: at - 600, agents: 0, home: true, asks: []),
                 DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "busy", whyNot: "", chosen: false, waiting: true, since: at - 300, agents: 0, home: false, asks: ["q"]),

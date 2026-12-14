@@ -179,7 +179,9 @@ pub enum DeviceEvent {
     /// (seconds, the Mac's own pause; 0: not told).
     Names { names: Vec<String>, pause: f32 },
     Watch { on: bool },
-    Sessions { sessions: Vec<DeviceSession> },
+    /// `home`: the home session's name while the Mac keeps one switched on, also while it is
+    /// not running (then none of `sessions` is `home`); empty: off, or an older Mac.
+    Sessions { sessions: Vec<DeviceSession>, home: String },
     Told { id: String, session: String, problem: String, waits: bool },
     Dictated { id: String, text: String, problem: String },
     Lines { session: String, lines: Vec<DeviceLine> },
@@ -337,7 +339,7 @@ impl DeviceLink {
             Event::Names { names, pause } => DeviceEvent::Names { names, pause },
             Event::Lost { id, why } => DeviceEvent::Lost { id, why },
             Event::Watch { on } => DeviceEvent::Watch { on },
-            Event::Sessions { sessions } => DeviceEvent::Sessions { sessions: sessions.into_iter().map(|s| DeviceSession {
+            Event::Sessions { sessions, home } => DeviceEvent::Sessions { home, sessions: sessions.into_iter().map(|s| DeviceSession {
                 id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home, asks: s.asks }).collect() },
             Event::Told { id, session, problem, waits } => DeviceEvent::Told { id, session, problem, waits },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },

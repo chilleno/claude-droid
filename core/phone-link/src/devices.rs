@@ -534,6 +534,13 @@ pub fn home_session(home: &Path, sessions: &[relay_core::sessions::Session]) -> 
     Some((id, relay_core::home::Home::read(&settings, home).label()))
 }
 
+/// The home session's name while it is switched on, running or not; empty while it is off.
+/// The phones show it apart from the other sessions, also while it is not running.
+pub fn home_name(home: &Path) -> String {
+    let house = relay_core::home::Home::read(&relay_core::settings::Settings::new(home.join("config")), home);
+    if house.on { house.label() } else { String::new() }
+}
+
 /// What became of what was said to a phone after its name: the session it went to (its
 /// title), and whether it waits there until Claude is idle.
 #[derive(Clone, Debug, PartialEq)]
@@ -827,7 +834,7 @@ impl Part for Questions {
 /// what it writes is refused.
 #[derive(Default)]
 struct Talk {
-    told: Option<Vec<crate::wire::SessionBrief>>, looked: Option<Instant>,
+    told: Option<(Vec<crate::wire::SessionBrief>, String)>, looked: Option<Instant>,
     /// The session whose conversation the device shows, what of it was last sent, and when
     /// it was last looked at.
     open: Option<String>, lines: Vec<relay_core::sessions::Line>, read: Option<Instant>,
@@ -914,15 +921,16 @@ impl Part for Talk {
         }
         if self.looked.is_some_and(|at| at.elapsed() < Duration::from_secs(3)) { return Ok(()) }
         self.looked = Some(Instant::now());
-        let list = if with.peer.listen && with.state.messages {
+        let told = if with.peer.listen && with.state.messages {
             let (mut sessions, asks_dir) = Talk::sessions(with);
             sessions.extend(Talk::others(with).into_iter().map(|(_, s)| s));
             let home = home_session(with.home, &sessions);
-            briefs(&sessions, &asks::pending(&asks_dir), chosen_session(with.home, with.key).as_deref(), home.as_ref().map(|(id, name)| (id.as_str(), name.as_str())))
-        } else { vec![] };
-        if self.told.as_ref() != Some(&list) {
-            with.channel.send(&Message::Sessions { sessions: list.clone() })?;
-            self.told = Some(list);
+            (briefs(&sessions, &asks::pending(&asks_dir), chosen_session(with.home, with.key).as_deref(), home.as_ref().map(|(id, name)| (id.as_str(), name.as_str()))),
+             home_name(with.home))
+        } else { (vec![], String::new()) };
+        if self.told.as_ref() != Some(&told) {
+            with.channel.send(&Message::Sessions { sessions: told.0.clone(), home: told.1.clone() })?;
+            self.told = Some(told);
         }
         Ok(())
     }
@@ -1763,6 +1771,38 @@ mod tests {
         assert_eq!((told[0].title.as_str(), told[0].home), ("Jarvis", true));
         assert!(told[1..].iter().all(|b| !b.home));
         assert!(!briefs(&sessions, &[], None, Some(("far-5", "Jarvis")))[0].home, "another computer's session is never the home session");
+    }
+
+    #[test]
+    fn the_phone_is_told_the_home_session_apart_while_it_is_on_running_or_not() {
+        let data = std::env::temp_dir().join(format!("phone-home-name-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(&data).unwrap();
+        let settings = relay_core::settings::Settings::new(data.join("config"));
+        let folder = data.join("assistant");
+        let in_folder = |id: &str, cwd: &std::path::Path, computer: &str| {
+            let mut s = relay_core::sessions::Session { id: id.into(), status: "idle".into(), updated: 1.0, ..Default::default() };
+            s.info.cwd = cwd.to_string_lossy().into_owned(); s.info.computer = computer.into();
+            s
+        };
+        let sessions = vec![in_folder("shop", &data.join("shop"), ""), in_folder("h", &folder, ""), in_folder("far", &folder, "Mac mini")];
+        // Off: no name, and no session of the list is the home session.
+        assert_eq!(home_name(&data), "");
+        assert_eq!(home_session(&data, &sessions), None);
+        // On, with no name given: "Home"; its folder's session on this Mac is it.
+        settings.set(relay_core::home::SWITCH, "on").unwrap();
+        settings.set(relay_core::home::FOLDER_KEY, &folder.to_string_lossy()).unwrap();
+        assert_eq!(home_name(&data), "Home");
+        assert_eq!(home_session(&data, &sessions), Some(("h".to_string(), "Home".to_string())));
+        settings.set(relay_core::home::NAME_KEY, "Jarvis").unwrap();
+        let (id, name) = home_session(&data, &sessions).unwrap();
+        let told = briefs(&sessions, &[], None, Some((&id, &name)));
+        assert_eq!(told.iter().filter(|b| b.home).map(|b| (b.id.as_str(), b.title.as_str())).collect::<Vec<_>>(), [("h", "Jarvis")],
+                   "only this Mac's session in its folder is marked, under its name");
+        // On but not running (none in its folder): still named, so the phone shows it apart.
+        assert_eq!(home_session(&data, &sessions[..1]), None);
+        assert_eq!(home_name(&data), "Jarvis");
+        let _ = std::fs::remove_dir_all(data);
     }
 
     #[test]

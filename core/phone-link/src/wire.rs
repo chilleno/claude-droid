@@ -72,7 +72,10 @@ pub enum Message {
     Unwatch,
     /// To the device: the Claude sessions on the Mac it may talk to, at the start and
     /// whenever they change. Empty when talking from this device is switched off.
-    Sessions { sessions: Vec<SessionBrief> },
+    /// `home`: the home session's name while it is switched on on the Mac, also while it is
+    /// not running (then no session of the list is `home`); empty while it is off, while
+    /// talking from this device is off, or from an older Mac (which marks it only in the list).
+    Sessions { sessions: Vec<SessionBrief>, #[serde(default)] home: String },
     /// From the device: text written there for one session (`id` is new each time).
     Tell { id: String, session: String, text: String },
     /// To the device: what became of a `Tell`: the session it went to, or why it did not.
@@ -278,7 +281,7 @@ mod tests {
             Message::Unwatch,
             Message::Dictate { id: "d".into() },
             Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
-            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }] },
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }], home: "Jarvis".into() },
             Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into() },
             Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new(), waits: true },
             Message::Choose { session: "s1".into() },
@@ -296,6 +299,8 @@ mod tests {
         assert!(Message::from_bytes(b"not json").is_err());
         // A phone that does not say which service it was built for: the production one.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"push_token\",\"token\":\"ab\"}").unwrap(), Message::PushToken { token: "ab".into(), sandbox: false });
+        // An older Mac does not name the home session beside the list.
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"sessions\",\"sessions\":[]}").unwrap(), Message::Sessions { sessions: vec![], home: String::new() });
         // An older Mac does not say how long the pause is.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"names\",\"names\":[\"claudito\"]}").unwrap(), Message::Names { names: vec!["claudito".into()], pause: 0.0 });
         // What computers say to each other is not a phone's message.

@@ -39,8 +39,9 @@ pub enum Event {
     Names { names: Vec<String>, pause: f32 },
     /// The Mac wants to see, or no longer wants to see, what the camera sees.
     Watch { on: bool },
-    /// The Claude sessions on the Mac that this device may talk to.
-    Sessions { sessions: Vec<crate::wire::SessionBrief> },
+    /// The Claude sessions on the Mac that this device may talk to, and the home session's
+    /// name while it is switched on there (empty: off, or not told).
+    Sessions { sessions: Vec<crate::wire::SessionBrief>, home: String },
     /// What the Mac understood of what was said with the Talk button, or why nothing.
     Dictated { id: String, text: String, problem: String },
     /// What was last said in the session that is open here.
@@ -427,7 +428,7 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Follow { on } => tell(shared, Event::Follow { on }),
             Message::Names { names, pause } => tell(shared, Event::Names { names, pause }),
             Message::Watch { on } => tell(shared, Event::Watch { on }),
-            Message::Sessions { sessions } => tell(shared, Event::Sessions { sessions }),
+            Message::Sessions { sessions, home } => tell(shared, Event::Sessions { sessions, home }),
             Message::Told { id, session, problem, waits } => tell(shared, Event::Told { id, session, problem, waits }),
             Message::Lines { session, lines } => tell(shared, Event::Lines { session, lines }),
             Message::Dictated { id, text, problem } => tell(shared, Event::Dictated { id, text, problem }),
