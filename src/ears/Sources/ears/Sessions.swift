@@ -484,7 +484,7 @@ struct SessionsView: View {
                 }
                 Text(!model.status.isEmpty ? model.status
                      : !session.canSend ? session.note
-                     : via != nil ? "Send hands the message to \(session.title), which passes it on to \(via?.title ?? "") word for word with claude-relay say."
+                     : via != nil ? "Send hands the message to \(session.title), which passes it on to \(via?.title ?? "") as a request: it works on it in a subagent and reports back to \(session.title)."
                      : session.via == "remote" ? "Send hands the message to \(session.computer), which gives it to this session through the plugin's channel. Nothing is typed."
                      : session.via == "channel" ? "Send hands the message to this session through the plugin's channel. Nothing is typed."
                      : "Send types the message into this session's iTerm2 tab and presses Return.")

@@ -149,7 +149,7 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
             let _ = settings().set("muted", &list.join(","));
             println!("muted events: {}", if list.is_empty() { "none".to_string() } else { list.join(",") });
         }
-        // claude-relay ask question|permission   (Claude Code's JSON on standard input; the answer for
+        // claude-relay request question|permission   (Claude Code's JSON on standard input; the answer for
         // Claude Code on standard output, or nothing: then the terminal asks as usual)
         "ask" => ask(argument(1)),
         // claude-relay channel   this plugin's Claude Code channel (an MCP server on standard input/output)
@@ -158,6 +158,12 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
         // claude-relay sessions [ID]   the Claude Code sessions running here; with an id, what was last said
         "sessions" => sessions(argument(1)),
         "say" => say(argument(1), &args.get(2..).unwrap_or(&[]).join(" ")),
+        // claude-relay request ID TEXT | request-report ID [TEXT]   (TEXT also on standard input) a request from the
+        // home session: worked on in a subagent, then reported; or a report asked for
+        "request" => ask_session(argument(1), &text_of(&args[2.min(args.len())..]), false),
+        "request-report" => ask_session(argument(1), &text_of(&args[2.min(args.len())..]), true),
+        // claude-relay report TEXT   (TEXT also on standard input) a session's report for the home session
+        "report" => report(&text_of(&args[1.min(args.len())..])),
         "config" => config(&args[1..]),
         _ => return false,
     }
@@ -319,6 +325,74 @@ fn say(id: &str, text: &str) {
     match outcome {
         Ok(place) => println!("SENT: to {id} on {place}. Look with `claude-relay sessions {id}` once it is idle."),
         Err(why) => { println!("NOT_SENT: {why}"); std::process::exit(1) }
+    }
+}
+
+/// The words of a command: its arguments, else what comes on standard input (a heredoc keeps
+/// quotes and long text intact).
+fn text_of(args: &[String]) -> String {
+    if !args.is_empty() { return args.join(" ") }
+    let mut text = String::new();
+    if unsafe { libc::isatty(libc::STDIN_FILENO) } != 1 { let _ = std::io::stdin().read_to_string(&mut text); }
+    text
+}
+
+/// `claude-relay request ID TEXT` (the home session hands a session work: it runs it in a subagent and
+/// reports) and `claude-relay request-report ID [TEXT]` (it asks a session where it stands). Wrapped here
+/// (`relay_core::home::work_request`, `report_request`); a session of this Mac that is busy gets it
+/// once it is idle.
+fn ask_session(id: &str, text: &str, for_report: bool) {
+    use relay_core::{home as house, sessions};
+    if id.is_empty() || (!for_report && text.trim().is_empty()) {
+        println!("usage: claude-relay request SESSION_ID TEXT | claude-relay request-report SESSION_ID [TEXT]   (TEXT also on standard input)");
+        std::process::exit(64)
+    }
+    let user_home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let asks_dir = home().join("asks");
+    let running = sessions::local(&user_home, &asks_dir, sessions::ps_procs);
+    let others = sessions::remote(&home(), now());
+    let not_sent = |why: &str| -> ! { println!("NOT_SENT: {why}"); std::process::exit(1) };
+    let Some(home_id) = house::running_id(&settings(), &home(), &running) else {
+        not_sent("No home session runs here, and a report goes to it. Send a plain message with `claude-relay say`.")
+    };
+    if id == home_id { not_sent("That is the home session itself.") }
+    let label = house::Home::read(&settings(), &home()).label();
+    let wrap = |remote: bool| if for_report { house::report_request(text, &home_id, &label, remote) } else { house::work_request(text, &home_id, &label, remote) };
+    let outcome = match route(&running, &others, id) {
+        None => Err("No running session has that id (claude-relay sessions).".to_string()),
+        Some(Route::Here) => house::send_or_keep(&home(), &running, id, &wrap(false)).map(|handed| (handed, "this Mac".to_string())),
+        Some(Route::Computer(key)) => {
+            sessions::watch(&home());
+            let computer = others.iter().find(|(k, _)| *k == key).map(|(_, r)| r.computer.clone()).unwrap_or_default();
+            sessions::send_remote(&home(), &key, id, &wrap(true), now(), 20.0).map(|()| (house::Handed::Sent, computer))
+        }
+    };
+    match outcome {
+        Ok((handed, place)) => {
+            house::note_asked(&home(), id, &home_id, now());
+            let report = if place == "this Mac" { "Its report comes to you as a message." } else { "It ends its turn with its report: read it with `claude-relay sessions` once it is idle." };
+            match handed {
+                house::Handed::Sent => println!("SENT: to {id} on {place}. {report}"),
+                house::Handed::Waits => println!("WAITS: {id} is busy; it gets this once it is idle (within half an hour, while Droid Ears runs). {report}"),
+            }
+        }
+        Err(why) => not_sent(&why),
+    }
+}
+
+/// `claude-relay report TEXT`: the report of the session this runs in, for the home session: at
+/// once, or once the home session is idle.
+fn report(text: &str) {
+    use relay_core::{home as house, sessions};
+    if text.trim().is_empty() { println!("usage: claude-relay report TEXT   (TEXT also on standard input)"); std::process::exit(64) }
+    let user_home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let running = sessions::local(&user_home, &home().join("asks"), sessions::ps_procs);
+    let claude = relay_core::relay::claude_above(std::process::id(), relay_core::relay::ps_lookup).map(|(pid, _)| pid);
+    let me = claude.and_then(|pid| running.iter().find(|s| s.pid == pid));
+    match house::report(&home(), &running, me, text) {
+        Ok(house::Handed::Sent) => println!("SENT: the report went to the home session."),
+        Ok(house::Handed::Waits) => println!("WAITS: the home session is busy or starting; it gets the report once it is idle."),
+        Err(why) => { println!("NOT_SENT: {why} End your turn with the report instead: the home session reads it there."); std::process::exit(1) }
     }
 }
 

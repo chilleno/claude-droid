@@ -377,20 +377,9 @@ fn from_phone(text: &str, name: &str, place: &str, how: &str, note: &str) -> Str
 // for the session to finish its turn, reads what Claude said last, and sends it to that
 // phone: shown whole, its beginning said aloud. Claude does nothing for it.
 
-/// What a phone waits for: the answer of `session` to what begins with `text`, asked at `at`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Awaited { pub session: String, pub text: String, pub at: f64 }
-
-/// A phone asked a session something: its answer is owed there. One at a time per phone;
-/// a new question replaces the one before.
-pub fn expect_answer(home: &Path, key: &str, session: &str, text: &str) {
-    let awaited = Awaited { session: session.into(), text: text.trim().chars().take(80).collect(), at: now() };
-    if let Ok(bytes) = serde_json::to_vec(&awaited) { let _ = std::fs::write(folder(home, key).join("answer.want"), bytes); }
-}
-pub fn awaited(home: &Path, key: &str) -> Option<Awaited> {
-    std::fs::read(folder(home, key).join("answer.want")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok())
-}
-pub fn answer_done(home: &Path, key: &str) { let _ = std::fs::remove_file(folder(home, key).join("answer.want")); }
+// Kept in the phone's folder by relay_core, so that the home session's answer to a report can
+// be owed to a phone too (`relay_core::home::report`).
+pub use relay_core::owed::{answer_done, awaited, expect_answer, Awaited};
 
 // ---- a message that waits for its session to be idle ----
 //

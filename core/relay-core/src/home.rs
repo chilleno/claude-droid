@@ -87,8 +87,97 @@ pub fn set_name(settings: &Settings, wanted: &str) -> std::io::Result<String> {
 }
 
 /// What the home session reads first, as its folder's CLAUDE.md: what it is there for, and
-/// the commands it does that with.
+/// the commands it does that with. Written between `GUIDE_BEGIN` and `GUIDE_END`, which Droid
+/// Ears rewrites as the home session starts (`prepare`); what the user writes outside them stays.
 pub fn guide(label: &str) -> String {
+    format!("{GUIDE_BEGIN}\n{}{GUIDE_END}\n", guide_text(label))
+}
+
+/// The lines around the guide. The version is the guide's: it changes when the text does.
+pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v2: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
+pub const GUIDE_END: &str = "<!-- end of the claude-droid home guide -->";
+/// Said between a guide from before the lines that the user changed, kept, and the guide of now.
+const CHANGED_BEFORE: &str = "The guide below is the one of now, written by Droid Ears: where it differs from the text above, it holds.";
+/// How the first line of the guide begins, whatever its version.
+const GUIDE_BEGINS: &str = "<!-- claude-droid home guide";
+
+fn guide_text(label: &str) -> String {
+    format!(r#"# {label}: the home session
+
+You are "{label}", the user's home session: the one Claude Code session that is always open on
+their Mac. The user talks to you, by voice or in writing, on the Mac or on a phone; the other
+Claude Code sessions do the work. Droid Ears (the user's app) keeps you running in an iTerm2 tab.
+
+Your job is to orchestrate:
+- hand requests to the right session, and send messages to sessions;
+- bring their reports back to the user, briefly: a sentence or two first, details only when
+  asked, so that the user never has to open a session and read through it. What is said to you
+  aloud is answered aloud on the phone it came from.
+- When it is not clear which session is meant, or something needs the user's decision, ask with
+  the AskUserQuestion tool (it reaches the user at the Mac's notch and on their phones). A
+  question written as plain text is not seen there.
+
+## Sessions: this Mac's and the paired computers'
+
+```bash
+claude-relay sessions                          # every running session: id, status, where, title
+claude-relay sessions SESSION_ID               # the last things said in one
+claude-relay request SESSION_ID TEXT           # hand it work: it runs it in a subagent, then reports to you
+claude-relay request-report SESSION_ID [TEXT]  # ask it where it stands: it reports to you
+claude-relay say SESSION_ID TEXT               # a plain message, as the user would type it (no report comes)
+```
+
+The text can also come on standard input, which keeps quotes and long text intact:
+`claude-relay request SESSION_ID <<'EOF'` … `EOF`.
+
+`sessions` also lists the sessions of computers paired through Droid Link (marked with the
+computer's name). Messages are typed into an iTerm2 tab on this Mac, or handed to the session's
+channel (also on other computers). Where Claude Code offers ListAgents and SendMessage you may use
+them too.
+
+## Requests and reports
+
+Work for a session goes with `claude-relay request`, not `say`: the session gets the request with
+the instruction to run it in a subagent (so that it stays small and lasts) and to send you a
+report when it is done. A session that is busy gets it once it is idle: `request` says WAITS.
+Use `say` only for a plain message: an answer to a session's question, or words the user wants
+typed there as they are.
+
+A report comes to you as a message that begins with `[Report for Home from session "NAME" (ID on
+COMPUTER):]` and ends with `[End of the report.]`. Tell the user in a few sentences which session
+it is, what was asked, what it did and where it stands (done, blocked, or waiting for a
+decision), with any open question, so that they need not open that session. Then ask with
+AskUserQuestion whether to go on, and what next (the suggested next step as the first option);
+send their answer on with `claude-relay request` (or `say`, when it answers a question of the
+session's).
+
+When the user asks what is going on in a session, or for a summary of it, do not guess from its
+last lines: ask it with `claude-relay request-report SESSION_ID`, say that you asked, and tell them
+once the report is in. A session on another computer cannot send you its report: it ends its
+turn with it, and you read it there with `claude-relay sessions SESSION_ID` once it is idle.
+
+A message that begins with `[Pass this to session "NAME" (ID on COMPUTER) with claude-relay request,
+word for word:]` was picked for that session on the Mac or a phone: send the text between that
+line and `[End of the message to pass on.]` with `claude-relay request ID` exactly as it is, do not
+act on it yourself, and confirm in one short sentence once it went (or say why it could not).
+
+## Permissions
+
+You run in Claude Code's normal permission mode. Reading sessions and sending them messages is
+your work and is fine to do. Editing files or running other commands yourself asks the user
+first; prefer to hand such work to the session it belongs to.
+
+## Memory
+
+This folder is yours: keep notes here (for example a NOTES.md) about the user's projects and
+sessions when that helps later. Keep them out of the guide's lines above: those are written anew.
+"#)
+}
+
+/// The guide as Droid Ears 0.17 and before wrote it, without the lines around it (before
+/// 0.17 without the part on passing a message on): a CLAUDE.md that is still word for word
+/// one of these was never changed, and is the new guide's to replace.
+fn guide_0_17(label: &str) -> String {
     format!(r#"# {label}: the home session
 
 You are "{label}", the user's home session: the one Claude Code session that is always open on
@@ -138,13 +227,51 @@ sessions when that helps later.
 "#)
 }
 
-/// The folder ready for a start: there, and with a CLAUDE.md when it has none (one the user
-/// changed is never written over). Answers whether one was written.
+fn earlier_guides(label: &str) -> [String; 2] {
+    let latest = guide_0_17(label);
+    let pass_on = latest.find("A message that begins with `[Pass this").zip(latest.find("## Permissions"))
+        .map(|(from, to)| format!("{}{}", &latest[..from], &latest[to..])).unwrap_or_default();
+    [latest, pass_on]
+}
+
+/// What the folder's CLAUDE.md is to be, from what it is (`None`: there is none): the
+/// guide between its lines, with the user's own text around them kept as it is. `None`: it
+/// stays as it is (it has the guide of now already).
+pub fn refreshed(current: Option<&str>, label: &str) -> Option<String> {
+    let new = guide(label);
+    let Some(current) = current else { return Some(new) };
+    if earlier_guides(label).iter().any(|old| old == current) { return Some(new) }
+    let wanted = if let Some(begin) = current.find(GUIDE_BEGINS) {
+        // Up to the end line and the line break after it; no end line: to the end.
+        let end = current[begin..].find(GUIDE_END).map(|at| {
+            let after = begin + at + GUIDE_END.len();
+            if current[after..].starts_with('\n') { after + 1 } else { after }
+        }).unwrap_or(current.len());
+        format!("{}{new}{}", &current[..begin], &current[end..])
+    } else {
+        // A guide the user changed, from before the lines: kept, with the guide of now after
+        // it, which says where the two differ.
+        format!("{}\n\n{CHANGED_BEFORE}\n\n{new}", current.trim_end())
+    };
+    (wanted != current).then_some(wanted)
+}
+
+/// The folder ready for a start: there, and with the guide of now in its CLAUDE.md (made
+/// when there is none; in one there is, only what is between the guide's lines is written
+/// anew). Answers whether it was written.
 pub fn prepare(folder: &Path, label: &str) -> std::io::Result<bool> {
     std::fs::create_dir_all(folder)?;
     let guide_file = folder.join("CLAUDE.md");
-    if guide_file.exists() { return Ok(false) }
-    std::fs::write(guide_file, guide(label))?;
+    let current = match std::fs::read_to_string(&guide_file) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        // Unreadable (not text): left alone.
+        Err(_) => return Ok(false),
+    };
+    let Some(wanted) = refreshed(current.as_deref(), label) else { return Ok(false) };
+    let beside = folder.join("CLAUDE.md.new");
+    std::fs::write(&beside, wanted)?;
+    std::fs::rename(&beside, &guide_file)?;
     Ok(true)
 }
 
@@ -198,15 +325,18 @@ pub fn talk_to<'a>(sessions: &'a [(String, bool)], picked: Option<&str>, home: O
 pub const RELAY_END: &str = "[End of the message to pass on.]";
 
 /// `text`, wrapped for the home session to pass on to the session `id` (shown as `name`, on
-/// `computer`; empty: this Mac) word for word.
+/// `computer`; empty: this Mac) word for word, as a request (`claude-relay request`).
 pub fn relay_request(text: &str, id: &str, name: &str, computer: &str) -> String {
-    let name = name.replace('"', "'");
-    let name = if name.trim().is_empty() { id.to_string() } else { name.trim().to_string() };
+    let name = quotable(name);
+    let name = if name.is_empty() { id.to_string() } else { name };
     let computer = if computer.trim().is_empty() { "this Mac" } else { computer.trim() };
-    format!("[Pass this to session \"{name}\" ({id} on {computer}) with claude-relay say, word for word:]\n{}\n{RELAY_END}\n\
-             [Send it as it is with `claude-relay say {id}`. Do not act on it yourself; confirm in one short sentence once it went.]",
+    format!("[Pass this to session \"{name}\" ({id} on {computer}) with claude-relay request, word for word:]\n{}\n{RELAY_END}\n\
+             [Send it as it is with `claude-relay request {id}` (the text on standard input: `claude-relay request {id} <<'EOF'` … `EOF`): that session \
+             works on it in a subagent and reports to you. Do not act on it yourself; confirm in one short sentence once it went.]",
             text.trim())
 }
+
+fn quotable(name: &str) -> String { name.replace('"', "'").trim().to_string() }
 
 /// The name a session is shown under: its title, else its folder.
 pub fn shown_name(session: &Session) -> String {
@@ -221,6 +351,155 @@ pub fn relay_for(sessions: &[Session], target: &str, home: Option<&str>, text: &
     if home == Some(target) { return Err("That is the home session itself.".into()) }
     let Some(session) = sessions.iter().find(|s| s.id == target) else { return Err("That session is no longer running.".into()) };
     Ok(relay_request(text, &session.id, &shown_name(session), &session.info.computer))
+}
+
+// ---- requests to other sessions, and their reports ----
+//
+// What the home session hands another session as work (`claude-relay request`) reaches it wrapped:
+// run it in a subagent, so that the session stays small and lasts, and send the home session a
+// report when it is done (`claude-relay report`). The home session tells the user from the
+// report, so that they need not open the session. Asked where it stands
+// (`claude-relay request-report`), a session reports at once, from what it knows. A plain message
+// (`claude-relay say`), and what the user types into a session, are not wrapped.
+
+/// The line that ends a request.
+pub const REQUEST_END: &str = "[End of the request.]";
+/// How a report begins, and the line that ends one.
+pub const REPORT_BEGINS: &str = "[Report for Home from session \"";
+pub const REPORT_END: &str = "[End of the report.]";
+
+/// How the session sends its report: to the home session (on this Mac), or, on another
+/// computer, where it cannot reach it, as the last words of its turn, which the home session reads.
+fn how_to_report(remote: bool) -> &'static str {
+    if remote {
+        "as the last message of your turn: the home session runs on another computer and reads it there once you are idle"
+    } else {
+        "with `claude-relay report <<'EOF'` … `EOF` (the report on standard input; it waits for the home session when that one is busy). \
+         If it says NOT_SENT, end your turn with the report instead"
+    }
+}
+
+/// What makes a report.
+const REPORT_PARTS: &str = "what was asked, what was done, the state (done, blocked, or needs a decision), any open questions, \
+                            and the suggested next step, in a few plain lines";
+
+/// `text`, a request from the home session (`home_id`, shown as `home_label`) for a session to
+/// work on: in a subagent, then a report. `remote`: the session runs on another computer.
+pub fn work_request(text: &str, home_id: &str, home_label: &str, remote: bool) -> String {
+    let label = quotable(home_label);
+    format!("[Request from the home session \"{label}\" ({home_id}), passed on from the user:]\n{}\n{REQUEST_END}\n\
+             [Run this request in a subagent (the Agent tool; in the background when it will take a while), so that this session's own \
+             context stays small: give the subagent the request and what it needs to know from this session, and let it do the work. \
+             Questions for the user still go through AskUserQuestion. When the subagent is done, send the home session a short report {}: \
+             {REPORT_PARTS}.]",
+            text.trim(), how_to_report(remote))
+}
+
+/// The home session asks a session where it stands, for the user (`text`: what they want to
+/// know; empty: in general). Answered at once from what the session knows, without a subagent.
+pub fn report_request(text: &str, home_id: &str, home_label: &str, remote: bool) -> String {
+    let label = quotable(home_label);
+    let text = if text.trim().is_empty() { "Where does your work stand?" } else { text.trim() };
+    format!("[The home session \"{label}\" ({home_id}) asks this session for a report, for the user:]\n{text}\n{REQUEST_END}\n\
+             [Answer it yourself from what you know of this session's work, without a subagent and without starting new work. \
+             Send the report {}: what this session is working on, what was done, the state (done, working, blocked, or needs a decision), \
+             any open questions, and the suggested next step, in a few plain lines. Then go on as before.]",
+            how_to_report(remote))
+}
+
+/// A report for the home session from the session `id` (shown as `name`, on `computer`;
+/// empty: this Mac).
+pub fn report_message(text: &str, id: &str, name: &str, computer: &str) -> String {
+    let name = quotable(name);
+    let name = if name.is_empty() { id.to_string() } else { name };
+    let computer = if computer.trim().is_empty() { "this Mac" } else { computer.trim() };
+    format!("{REPORT_BEGINS}{name}\" ({id} on {computer}):]\n{}\n{REPORT_END}\n\
+             [Tell the user in a few sentences which session this is, what it did and where it stands, so that they need not open it; \
+             then ask with AskUserQuestion whether to go on, and what next.]",
+            text.trim())
+}
+
+/// A report read back: the session's name and id, and what it said. None: `message` is no report.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Report { pub name: String, pub id: String, pub text: String }
+
+pub fn read_report(message: &str) -> Option<Report> {
+    let rest = message.trim_start().strip_prefix(REPORT_BEGINS)?;
+    let (name, rest) = rest.split_once("\" (")?;
+    let (place, rest) = rest.split_once("):]")?;
+    let id = place.split(" on ").next().unwrap_or(place).trim();
+    let text = rest.split(REPORT_END).next().unwrap_or(rest).trim();
+    (!id.is_empty()).then(|| Report { name: name.to_string(), id: id.to_string(), text: text.to_string() })
+}
+
+/// The phones that asked the home session for something that went to a session as a
+/// request: its report is owed to them, as the home session tells of it. Kept a day.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Asked { session: String, phones: Vec<String>, at: f64 }
+
+/// A request stays known this long for its report to go to the phones that asked.
+pub const ASKED_KEPT: f64 = 86_400.0;
+
+fn asked_file(data: &Path) -> PathBuf { data.join("home-asked.json") }
+fn asked(data: &Path, now: f64) -> Vec<Asked> {
+    std::fs::read(asked_file(data)).ok().and_then(|b| serde_json::from_slice::<Vec<Asked>>(&b).ok()).unwrap_or_default()
+        .into_iter().filter(|a| now - a.at <= ASKED_KEPT).collect()
+}
+
+/// The home session (`home_id`) sent `session` a request: the phones waiting for the home
+/// session's answer now are the ones it was for.
+pub fn note_asked(data: &Path, session: &str, home_id: &str, now: f64) {
+    let mut kept: Vec<Asked> = asked(data, now).into_iter().filter(|a| a.session != session).collect();
+    kept.push(Asked { session: session.to_string(), phones: crate::owed::waiting_for(data, home_id), at: now });
+    if let Ok(bytes) = serde_json::to_vec(&kept) { let _ = std::fs::write(asked_file(data), bytes); }
+}
+
+/// The phones whose request went to `session` (and that do not wait for another answer now).
+pub fn asked_by(data: &Path, session: &str, now: f64) -> Vec<String> {
+    asked(data, now).into_iter().find(|a| a.session == session).map(|a| a.phones).unwrap_or_default()
+}
+
+/// Send `message` to the session `id` of this Mac, or keep it until that session is idle
+/// (Droid Ears types it in then, as it does for the home session). Err: it can never go there.
+pub fn send_or_keep(data: &Path, sessions: &[Session], id: &str, message: &str) -> Result<Handed, String> {
+    if message.trim().is_empty() { return Err("There is nothing to send.".into()) }
+    let Some(session) = sessions.iter().find(|s| s.id == id) else { return Err("That session is no longer running.".into()) };
+    if let Some(why) = crate::sessions::view_only(session) { return Err(why) }
+    let asks_dir = data.join("asks");
+    let mut kept = waiting(data);
+    let queued = kept.iter().any(|w| w.session == id);
+    if !queued && crate::sessions::why_not(session, &crate::asks::pending(&asks_dir)).is_none() {
+        crate::sessions::send(sessions, &asks_dir, id, message)?;
+        return Ok(Handed::Sent);
+    }
+    kept.push(Waiting { message: message.to_string(), at: now(), session: id.to_string(), pid: session.pid });
+    keep_waiting(data, &kept);
+    Ok(Handed::Waits)
+}
+
+/// A report from the session `from` (the one `claude-relay report` ran in) for the home
+/// session: handed to it at once, or once it is idle; then owed to the phones whose request
+/// it answers. Err: there is no home session here, or this is it.
+pub fn report(data: &Path, sessions: &[Session], from: Option<&Session>, text: &str) -> Result<Handed, String> {
+    if text.trim().is_empty() { return Err("There is nothing to report.".into()) }
+    let settings = Settings::new(data.join("config"));
+    let home = Home::read(&settings, data);
+    if !home.on { return Err("No home session runs on this computer.".into()) }
+    let home_id = find(sessions, &home.folder).map(|s| s.id.clone());
+    if let (Some(from), Some(home_id)) = (from, &home_id) { if &from.id == home_id { return Err("This is the home session itself.".into()) } }
+    let (id, name, computer) = match from {
+        Some(s) => (s.id.clone(), shown_name(s), s.info.computer.clone()),
+        None => ("unknown".to_string(), "a session".to_string(), String::new()),
+    };
+    let message = report_message(text, &id, &name, &computer);
+    let handed = hand(data, sessions, &message)?;
+    if let Some(home_id) = home_id {
+        for phone in asked_by(data, &id, now()) {
+            // A phone that waits for another answer now keeps waiting for that one.
+            if crate::owed::awaited(data, &phone).map_or(true, |a| now() - a.at > WAITS_AT_MOST) { crate::owed::expect_answer(data, &phone, &home_id, &message) }
+        }
+    }
+    Ok(handed)
 }
 
 // ---- keeping it running ----
@@ -355,6 +634,8 @@ pub fn keep(data: &Path, user: &Path, stop: &dyn Fn() -> bool) {
     let asks_dir = data.join("asks");
     let mut keeper = Keeper::default();
     let mut idle_before = false;
+    // The sessions that could take a message at the look before.
+    let mut idle_ids: Vec<String> = vec![];
     while !stop() {
         let settings = Settings::new(data.join("config"));
         let home = Home::read(&settings, data);
@@ -399,6 +680,14 @@ pub fn keep(data: &Path, user: &Path, stop: &dyn Fn() -> bool) {
                 }
                 None => idle_before = false,
             }
+            // Requests the home session sent to sessions that were busy.
+            let pending = crate::asks::pending(&asks_dir);
+            let able: Vec<String> = sessions.iter().filter(|s| crate::sessions::why_not(s, &pending).is_none()).map(|s| s.id.clone()).collect();
+            for id in hand_requests(data, &sessions, now(), |s| idle_ids.contains(&s.id),
+                                    |s, message| crate::sessions::send(&sessions, &asks_dir, &s.id, message)) {
+                eprintln!("HOME: a request that waited went to session {id}");
+            }
+            idle_ids = able;
         }
         for _ in 0..15 { if stop() { return } std::thread::sleep(std::time::Duration::from_millis(200)) }
     }
@@ -411,8 +700,18 @@ fn now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EP
 /// A message waits no longer than this for the home session; then it is dropped.
 pub const WAITS_AT_MOST: f64 = 1800.0;
 
+/// A message kept until its session can take it: the home session's (`session` empty), or a
+/// request the home session sent to another session of this Mac (`claude-relay request`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct Waiting { message: String, at: f64 }
+struct Waiting {
+    message: String,
+    at: f64,
+    #[serde(default)]
+    session: String,
+    /// Its Claude Code process: Claude Code may give the session another id meanwhile.
+    #[serde(default)]
+    pid: u32,
+}
 
 fn waiting_file(data: &Path) -> PathBuf { data.join("home-waiting.json") }
 fn waiting(data: &Path) -> Vec<Waiting> { std::fs::read(waiting_file(data)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
@@ -421,17 +720,51 @@ fn keep_waiting(data: &Path, kept: &[Waiting]) {
     if let Ok(bytes) = serde_json::to_vec(kept) { let _ = std::fs::write(waiting_file(data), bytes); }
 }
 
-/// The oldest message that waited, typed in now; those that waited too long are dropped.
+/// The oldest message that waited for the home session, typed in now; those that waited too
+/// long are dropped.
 fn hand_waiting(data: &Path, sessions: &[Session], session: &Session) {
-    let mut kept: Vec<Waiting> = waiting(data).into_iter().filter(|w| now() - w.at <= WAITS_AT_MOST).collect();
-    if kept.is_empty() { keep_waiting(data, &kept); return }
-    let first = kept.remove(0);
+    let mut kept: Vec<Waiting> = waiting(data).into_iter().filter(|w| !w.session.is_empty() || now() - w.at <= WAITS_AT_MOST).collect();
+    let Some(first) = kept.iter().position(|w| w.session.is_empty()) else { keep_waiting(data, &kept); return };
+    let first = kept.remove(first);
     match crate::sessions::send(sessions, &data.join("asks"), &session.id, &first.message) {
         Ok(()) => eprintln!("HOME: a message that waited went to the home session"),
         Err(why) => eprintln!("HOME: a message that waited did not go: {why}"),
     }
     keep_waiting(data, &kept);
 }
+
+/// The requests that wait for other sessions: the oldest of each typed in once `settled` says
+/// the session could take one at the look before too. One that can never go (its session
+/// ended, or stayed busy too long) is dropped, and the home session told. Answers what went.
+fn hand_requests(data: &Path, sessions: &[Session], now: f64, settled: impl Fn(&Session) -> bool,
+                 send: impl Fn(&Session, &str) -> Result<(), String>) -> Vec<String> {
+    let asks = crate::asks::pending(&data.join("asks"));
+    let mut kept = vec![];
+    let mut went = vec![];
+    let mut dropped = vec![];
+    let mut served: Vec<u32> = vec![];
+    for one in waiting(data) {
+        if one.session.is_empty() { kept.push(one); continue }
+        let session = sessions.iter().find(|s| s.id == one.session)
+            .or_else(|| sessions.iter().find(|s| one.pid != 0 && s.pid == one.pid && s.info.computer.is_empty()));
+        let Some(session) = session else { dropped.push((one, "it ended before it could take it".to_string())); continue };
+        if now - one.at > WAITS_AT_MOST { dropped.push((one, "it was still busy after half an hour".to_string())); continue }
+        if served.contains(&session.pid) || crate::sessions::why_not(session, &asks).is_some() || !settled(session) { kept.push(one); continue }
+        served.push(session.pid);
+        match send(session, &one.message) {
+            Ok(()) => went.push(session.id.clone()),
+            Err(why) => dropped.push((one, why)),
+        }
+    }
+    for (one, why) in dropped {
+        let first: String = typed_line(&one.message).chars().take(160).collect();
+        kept.push(Waiting { message: format!("[Not delivered to session {}: {why}. It began: {first}]", one.session), at: now, session: String::new(), pid: 0 });
+    }
+    keep_waiting(data, &kept);
+    went
+}
+
+fn typed_line(text: &str) -> String { crate::sessions::typed_text(text) }
 
 /// What was said at the Mac after the wake word, as the message for the home session.
 pub fn said_at_the_mac(text: &str) -> String {
@@ -457,11 +790,12 @@ pub fn hand(data: &Path, sessions: &[Session], message: &str) -> Result<Handed, 
     if !home.on { return Err("The home session is switched off (Droid Ears › Settings › Claude).".into()) }
     let asks_dir = data.join("asks");
     let mut kept = waiting(data);
-    let free = find(sessions, &home.folder).filter(|s| kept.is_empty() && crate::sessions::why_not(s, &crate::asks::pending(&asks_dir)).is_none());
+    let queued = kept.iter().any(|w| w.session.is_empty());
+    let free = find(sessions, &home.folder).filter(|s| !queued && crate::sessions::why_not(s, &crate::asks::pending(&asks_dir)).is_none());
     if let Some(session) = free {
         if crate::sessions::send(sessions, &asks_dir, &session.id, message).is_ok() { return Ok(Handed::Sent) }
     }
-    kept.push(Waiting { message: message.to_string(), at: now() });
+    kept.push(Waiting { message: message.to_string(), at: now(), session: String::new(), pid: 0 });
     keep_waiting(data, &kept);
     Ok(Handed::Waits)
 }
@@ -513,15 +847,42 @@ mod tests {
     }
 
     #[test]
-    fn its_folder_gets_a_guide_only_when_it_has_none() {
+    fn its_folder_gets_the_guide_of_now_and_keeps_the_users_own_text() {
         let data = scratch("guide");
         let folder = data.join("home");
         assert!(prepare(&folder, "Jarvis").unwrap(), "made, with its CLAUDE.md");
-        let text = std::fs::read_to_string(folder.join("CLAUDE.md")).unwrap();
-        for part in ["\"Jarvis\"", "claude-relay sessions", "claude-relay say SESSION_ID TEXT", "AskUserQuestion", "ListAgents"] { assert!(text.contains(part), "{part}") }
-        std::fs::write(folder.join("CLAUDE.md"), "my own").unwrap();
-        assert!(!prepare(&folder, "Jarvis").unwrap());
-        assert_eq!(std::fs::read_to_string(folder.join("CLAUDE.md")).unwrap(), "my own", "the user's own is never written over");
+        let file = folder.join("CLAUDE.md");
+        let text = std::fs::read_to_string(&file).unwrap();
+        for part in ["\"Jarvis\"", "claude-relay sessions", "claude-relay request SESSION_ID TEXT", "claude-relay request-report SESSION_ID",
+                     "claude-relay say SESSION_ID TEXT", "AskUserQuestion", "ListAgents", "[Report for Home from session", REPORT_END, GUIDE_BEGIN, GUIDE_END] {
+            assert!(text.contains(part), "{part}")
+        }
+        assert!(!prepare(&folder, "Jarvis").unwrap(), "the guide of now already: not written again");
+        // The user's own notes around the guide stay; the guide between its lines is written anew.
+        let older = text.replace("Your job is to orchestrate", "Your old job");
+        std::fs::write(&file, format!("My notes first.\n\n{older}\nMy notes after.\n")).unwrap();
+        assert!(prepare(&folder, "Jarvis").unwrap());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), format!("My notes first.\n\n{}\nMy notes after.\n", guide("Jarvis")));
+        // A guide of 0.17 or before that nobody changed is replaced whole.
+        for old in earlier_guides("Jarvis") {
+            assert!(old.starts_with("# Jarvis: the home session") && old.contains("## Memory"));
+            std::fs::write(&file, &old).unwrap();
+            assert!(prepare(&folder, "Jarvis").unwrap());
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), guide("Jarvis"));
+        }
+        assert!(earlier_guides("Jarvis")[0].contains("[Pass this") && !earlier_guides("Jarvis")[1].contains("[Pass this"), "0.17's, and the one before");
+        // One the user changed, from before the lines: kept whole, the guide of now after it.
+        let changed = format!("{}\nAlways answer in Spanish.\n", earlier_guides("Jarvis")[1]);
+        std::fs::write(&file, &changed).unwrap();
+        assert!(prepare(&folder, "Jarvis").unwrap());
+        let now = std::fs::read_to_string(&file).unwrap();
+        assert!(now.starts_with(changed.trim_end()) && now.contains("Always answer in Spanish.") && now.contains(GUIDE_BEGIN) && now.trim_end().ends_with(GUIDE_END), "{now}");
+        assert!(now.contains(&format!("Always answer in Spanish.\n\n{CHANGED_BEFORE}\n\n{GUIDE_BEGIN}")));
+        assert!(!prepare(&folder, "Jarvis").unwrap(), "and then left as it is");
+        // Renamed: the guide follows the name.
+        assert!(prepare(&folder, "Friday").unwrap());
+        assert!(std::fs::read_to_string(&file).unwrap().contains("You are \"Friday\""));
+        assert!(!folder.join("CLAUDE.md.new").exists());
         let _ = std::fs::remove_dir_all(data);
     }
 
@@ -564,10 +925,12 @@ mod tests {
         let all = [session("h", "", "/Users/me/home", ""), session("a", "Checkout page", "/Users/me/shop", ""),
                    session("d", "", "/Users/me/render", "Mac mini")];
         assert_eq!(relay_for(&all, "a", Some("h"), "  run the tests \n").unwrap(),
-                   "[Pass this to session \"Checkout page\" (a on this Mac) with claude-relay say, word for word:]\nrun the tests\n\
-                    [End of the message to pass on.]\n[Send it as it is with `claude-relay say a`. Do not act on it yourself; confirm in one short sentence once it went.]");
+                   "[Pass this to session \"Checkout page\" (a on this Mac) with claude-relay request, word for word:]\nrun the tests\n\
+                    [End of the message to pass on.]\n[Send it as it is with `claude-relay request a` (the text on standard input: \
+                    `claude-relay request a <<'EOF'` … `EOF`): that session works on it in a subagent and reports to you. \
+                    Do not act on it yourself; confirm in one short sentence once it went.]");
         let far = relay_for(&all, "d", Some("h"), "render it").unwrap();
-        assert!(far.starts_with("[Pass this to session \"render\" (d on Mac mini) with claude-relay say, word for word:]\nrender it\n"), "{far}");
+        assert!(far.starts_with("[Pass this to session \"render\" (d on Mac mini) with claude-relay request, word for word:]\nrender it\n"), "{far}");
         assert_eq!(relay_for(&all, "gone", Some("h"), "hi"), Err("That session is no longer running.".into()));
         assert!(relay_for(&all, "h", Some("h"), "hi").is_err(), "not to itself");
         assert!(relay_for(&all, "a", Some("h"), "  ").is_err());
@@ -576,6 +939,120 @@ mod tests {
         assert!(relay_request("x", "q", " ", "").starts_with("[Pass this to session \"q\" (q on this Mac)"));
         // Home's guide says what to do with one.
         assert!(guide("Jarvis").contains("[Pass this to session") && guide("Jarvis").contains(RELAY_END));
+    }
+
+    #[test]
+    fn a_request_says_run_it_in_a_subagent_and_report_to_home() {
+        let here = work_request("  run the tests\n", "h-1", "Jarvis", false);
+        assert!(here.starts_with("[Request from the home session \"Jarvis\" (h-1), passed on from the user:]\nrun the tests\n[End of the request.]\n"), "{here}");
+        for part in ["in a subagent (the Agent tool; in the background when it will take a while)", "context stays small", "AskUserQuestion",
+                     "claude-relay report <<'EOF'", "NOT_SENT", "what was asked, what was done, the state (done, blocked, or needs a decision)",
+                     "open questions", "suggested next step"] {
+            assert!(here.contains(part), "{part}: {here}")
+        }
+        // On another computer it cannot reach the home session: the report ends its turn.
+        let far = work_request("render it", "h-1", "Say \"J\"", true);
+        assert!(far.starts_with("[Request from the home session \"Say 'J'\" (h-1)"), "{far}");
+        assert!(far.contains("in a subagent") && far.contains("as the last message of your turn") && !far.contains("claude-relay report"), "{far}");
+        // Asked where it stands: at once, by itself, no new work.
+        let asked = report_request("", "h-1", "Jarvis", false);
+        assert!(asked.starts_with("[The home session \"Jarvis\" (h-1) asks this session for a report, for the user:]\nWhere does your work stand?\n[End of the request.]"), "{asked}");
+        for part in ["without a subagent and without starting new work", "claude-relay report <<'EOF'", "(done, working, blocked, or needs a decision)", "Then go on as before."] {
+            assert!(asked.contains(part), "{part}")
+        }
+        assert!(report_request("did the deploy finish?", "h-1", "Jarvis", true).contains("\ndid the deploy finish?\n") );
+        // Typed into a terminal it is one line, and still says all of it.
+        let typed = crate::sessions::typed_text(&here);
+        assert!(!typed.contains('\n') && typed.contains("[End of the request.] [Run this request in a subagent"));
+    }
+
+    #[test]
+    fn a_report_for_home_says_where_it_is_from_and_is_read_back() {
+        let message = report_message(" Tests pass (42). Pushed nothing.\nNext: deploy? ", "a-1", "Checkout \"page\"", "");
+        assert_eq!(message.lines().next(), Some("[Report for Home from session \"Checkout 'page'\" (a-1 on this Mac):]"));
+        assert!(message.contains("Tests pass (42). Pushed nothing.\nNext: deploy?\n[End of the report.]\n[Tell the user in a few sentences"));
+        assert!(message.contains("ask with AskUserQuestion whether to go on"));
+        assert_eq!(read_report(&message), Some(Report { name: "Checkout 'page'".into(), id: "a-1".into(), text: "Tests pass (42). Pushed nothing.\nNext: deploy?".into() }));
+        // Typed in, one line: still read.
+        let typed = crate::sessions::typed_text(&report_message("done", "d-2", "render", "Mac mini"));
+        assert_eq!(read_report(&typed), Some(Report { name: "render".into(), id: "d-2".into(), text: "done".into() }));
+        assert_eq!(read_report("run the tests"), None);
+        assert_eq!(read_report(&relay_request("x", "a", "b", "")), None);
+        assert!(guide("Jarvis").contains(REPORT_BEGINS) && guide("Jarvis").contains(REPORT_END));
+    }
+
+    fn live(id: &str, cwd: &str, status: &str, pid: u32) -> Session {
+        let mut s = Session { id: id.into(), status: status.into(), place: "iterm".into(), tty: "/dev/ttys999".into(), pid, ..Default::default() };
+        s.info.cwd = cwd.into();
+        s
+    }
+
+    #[test]
+    fn a_request_for_a_busy_session_waits_and_goes_once_it_is_idle() {
+        let data = scratch("requests");
+        let busy = live("a", "/Users/me/shop", "busy", 11);
+        assert_eq!(send_or_keep(&data, &[busy.clone()], "a", "first"), Ok(Handed::Waits));
+        assert_eq!(send_or_keep(&data, &[busy.clone()], "a", "second"), Ok(Handed::Waits));
+        assert_eq!(send_or_keep(&data, &[busy.clone()], "gone", "x"), Err("That session is no longer running.".into()));
+        let mut app = busy.clone(); app.id = "v".into(); app.place = "app".into();
+        assert!(send_or_keep(&data, &[app], "v", "x").unwrap_err().contains("View only"));
+        let sent = std::cell::RefCell::new(vec![]);
+        let send = |s: &Session, m: &str| { sent.borrow_mut().push((s.id.clone(), m.to_string())); Ok(()) };
+        // Busy: nothing goes. Idle, but not at the look before: still nothing.
+        assert!(hand_requests(&data, &[busy.clone()], now(), |_| true, send).is_empty());
+        let idle = live("a", "/Users/me/shop", "idle", 11);
+        assert!(hand_requests(&data, &[idle.clone()], now(), |_| false, send).is_empty());
+        // Idle at two looks: the oldest goes, one per look.
+        assert_eq!(hand_requests(&data, &[idle.clone()], now(), |_| true, send), ["a"]);
+        // Claude Code gave the session another id meanwhile: found by its process.
+        let renamed = live("a2", "/Users/me/shop", "idle", 11);
+        assert_eq!(hand_requests(&data, &[renamed], now(), |_| true, send), ["a2"]);
+        assert_eq!(*sent.borrow(), [("a".to_string(), "first".to_string()), ("a2".to_string(), "second".to_string())]);
+        assert!(waiting(&data).is_empty());
+        // One whose session ended is dropped, and the home session told.
+        assert_eq!(send_or_keep(&data, &[busy], "a", "run the tests"), Ok(Handed::Waits));
+        assert!(hand_requests(&data, &[], now(), |_| true, send).is_empty());
+        let kept = waiting(&data);
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].session.is_empty() && kept[0].message.contains("Not delivered to session a: it ended before it could take it. It began: run the tests"), "{:?}", kept[0]);
+        let _ = std::fs::remove_dir_all(data);
+    }
+
+    #[test]
+    fn a_report_goes_to_home_and_is_owed_to_the_phone_that_asked() {
+        let data = scratch("report");
+        let settings = Settings::new(data.join("config"));
+        let shop = live("a", "/Users/me/shop", "idle", 11);
+        assert!(report(&data, &[shop.clone()], Some(&shop), "done").unwrap_err().contains("No home session"));
+        settings.set(SWITCH, "on").unwrap();
+        let folder = default_folder(&data).to_string_lossy().into_owned();
+        let home = live("h", &folder, "busy", 12);
+        let sessions = [home.clone(), shop.clone()];
+        assert!(report(&data, &sessions, Some(&home), "x").unwrap_err().contains("home session itself"));
+        assert!(report(&data, &sessions, Some(&shop), " ").is_err());
+        // The phone "kitchen" waits for the home session's answer as it hands the request on.
+        std::fs::create_dir_all(data.join("devices/kitchen")).unwrap();
+        std::fs::create_dir_all(data.join("devices/desk")).unwrap();
+        crate::owed::expect_answer(&data, "kitchen", "h", "run the tests in the shop");
+        crate::owed::expect_answer(&data, "desk", "other", "something else");
+        note_asked(&data, "a", "h", now());
+        assert_eq!(asked_by(&data, "a", now()), ["kitchen"]);
+        assert!(asked_by(&data, "a", now() + ASKED_KEPT + 1.0).is_empty(), "known a day");
+        crate::owed::answer_done(&data, "kitchen");
+        // The home session is busy: the report waits for it, and is owed to the phone.
+        assert_eq!(report(&data, &sessions, Some(&shop), "Tests pass."), Ok(Handed::Waits));
+        let kept = waiting(&data);
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].session.is_empty() && kept[0].message.starts_with("[Report for Home from session \"shop\" (a on this Mac):]\nTests pass.\n"), "{:?}", kept[0]);
+        let owed = crate::owed::awaited(&data, "kitchen").unwrap();
+        assert_eq!(owed.session, "h");
+        assert!(kept[0].message.starts_with(&owed.text));
+        assert_eq!(crate::owed::awaited(&data, "desk").unwrap().session, "other", "another phone's own question stays its");
+        // A phone that waits for another answer meanwhile keeps waiting for that one.
+        crate::owed::expect_answer(&data, "kitchen", "h", "what time is it");
+        report(&data, &sessions, Some(&shop), "Deployed.").unwrap();
+        assert_eq!(crate::owed::awaited(&data, "kitchen").unwrap().text, "what time is it");
+        let _ = std::fs::remove_dir_all(data);
     }
 
     #[test]

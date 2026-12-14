@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=142
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=145
 T="$(mktemp -d -t eyes-e2e)"
 HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
@@ -62,6 +62,8 @@ until_line "^NAMES Jarvis,claudito,clato" "$T/phone.out" 30 || { echo "FAIL: the
 # which gets a CLAUDE.md that says what it is for.
 until_line "^$HOME_SESSION_DIR	" "$T/opened" 60 || { echo "FAIL: the home session was not started"; failed=1; }
 check "its folder tells it what it is for" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay say SESSION_ID TEXT"
+check "and how work goes to a session and comes back as a report" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay request SESSION_ID TEXT"
+check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v2:"
 check "the phone is listed as there" "$(mac device list)" "Kitchen phone"
 # Both sides say what they speak: alike here, so neither the phone nor the Mac warns.
 check "the Mac says nothing of the phone's version when alike" "$(mac device list | grep -c 'older\|newer')" "0"
@@ -224,7 +226,7 @@ PY
   echo "talk $RECORDING" >&3
   check "with Talk, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
   sed -i '' '/^ears_translate=/d' "$T/mac/config"
-  steps=163
+  steps=166
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -462,11 +464,12 @@ echo "send" >&3
 until_line "^TOLD ok: Sent to Jarvis, to pass on to shop" "$T/phone.out" 60 || { echo "FAIL: what was written for another session did not go to the home session to pass on"; failed=1; }
 stop "$SAYPID"; SAYPID=0
 RELAYED="$(cat "$T/home-got" 2>&1)"
-check "the home session gets it wrapped to pass on" "$RELAYED" '[Pass this to session "shop" (sess-2 on this Mac) with claude-relay say, word for word:]
+check "the home session gets it wrapped to pass on" "$RELAYED" '[Pass this to session "shop" (sess-2 on this Mac) with claude-relay request, word for word:]
 '
 check "with the words, then where they end" "$RELAYED" 'run the tests in the shop
 [End of the message to pass on.]'
-check "word for word, to that session, and not to act on it" "$RELAYED" 'claude-relay say sess-2`. Do not act on it yourself'
+check "word for word, as a request to that session, and not to act on it" "$RELAYED" 'claude-relay request sess-2`'
+check "which runs it in a subagent and reports" "$RELAYED" 'works on it in a subagent and reports to you. Do not act on it yourself'
 check "and where it was written, for the answer" "$RELAYED" '[Written on the phone "Kitchen phone"'
 stop "$OPID"; OPID=0
 until_line "^TOLD failed: shop is no longer running: what you write goes to Jarvis again." "$T/phone.out" 60 || { echo "FAIL: the picked session ended, and the pick did not fall back to the home session in words"; failed=1; }
@@ -553,5 +556,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session that passes messages on$([ "$steps" = 163 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session that passes messages on$([ "$steps" = 166 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"
