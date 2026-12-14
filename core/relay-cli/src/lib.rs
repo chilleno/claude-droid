@@ -164,6 +164,11 @@ pub fn run(args: &[String], droid: Option<&Droid>) -> bool {
         "request-report" => ask_session(argument(1), &text_of(&args[2.min(args.len())..]), true),
         // claude-relay report TEXT   (TEXT also on standard input) a session's report for the home session
         "report" => report(&text_of(&args[1.min(args.len())..])),
+        // claude-relay projects [WORDS]   the trusted project folders a session may be started in
+        "projects" => projects(&args[1..]),
+        // claude-relay start PROJECT [--name TITLE] [TEXT]   (TEXT also on standard input) a new session there,
+        // opened by Droid Ears; TEXT goes to it as a request from the home session
+        "start" => start(&args[1..]),
         "config" => config(&args[1..]),
         _ => return false,
     }
@@ -414,6 +419,113 @@ fn report(text: &str) {
         Ok(house::Handed::Sent) => println!("SENT: the report went to the home session."),
         Ok(house::Handed::Waits) => println!("WAITS: the home session is busy or starting; it gets the report once it is idle."),
         Err(why) => { println!("NOT_SENT: {why} End your turn with the report instead: the home session reads it there."); std::process::exit(1) }
+    }
+}
+
+/// When a folder was last worked in, in a few words (`at` as `starting::recent_used` says it).
+pub fn used_words(at: f64, now: f64) -> String {
+    if at == f64::MAX { return "running now".into() }
+    if at <= 0.0 { return "never".into() }
+    let ago = (now - at).max(0.0);
+    if ago < 3600.0 { format!("{} min ago", (ago / 60.0) as u64) }
+    else if ago < 48.0 * 3600.0 { format!("{} h ago", (ago / 3600.0) as u64) }
+    else { format!("{} days ago", (ago / 86400.0) as u64) }
+}
+
+/// One folder, as `projects` lists it: name, path, profile, last used, between tabs.
+pub fn project_line(project: &relay_core::starting::Project, at: f64, now: f64) -> String {
+    let profile = project.profile();
+    format!("{}\t{}\t{}\t{}", project.name, project.path, if profile.is_empty() { "default" } else { &profile }, used_words(at, now))
+}
+
+/// The folders a session may be started in, from this computer's records.
+fn home_projects() -> Vec<(relay_core::starting::Project, f64)> {
+    relay_core::starting::home_projects(&PathBuf::from(std::env::var("HOME").unwrap_or_default()), &home())
+}
+
+/// `claude-relay projects [WORDS]`: the trusted project folders a session may be started in,
+/// the most recently used first; with words, those whose names have them all.
+fn projects(words: &[String]) {
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let all = home_projects();
+    let found: Vec<_> = all.iter().filter(|(p, _)| relay_core::starting::named_by(p, &words)).collect();
+    if found.is_empty() {
+        if all.is_empty() { println!("NONE: no project folder that Claude Code trusts was found here.") }
+        else { println!("NONE: no trusted project folder's name has \"{}\" in it (claude-relay projects lists them all).", words.join(" ")) }
+        std::process::exit(1)
+    }
+    for (project, at) in found { println!("{}", project_line(project, *at, now())) }
+}
+
+/// What `start` was given: the project, a title, a computer, and the words after them.
+#[derive(Debug, Default, PartialEq)]
+pub struct StartArgs { pub project: String, pub title: String, pub on: String, pub text: Vec<String> }
+
+/// Read `start`'s arguments: `--name TITLE` and `--on COMPUTER` before the text, the first
+/// other word the project, the rest the text (`--` ends the options). None: one is missing.
+pub fn start_args(args: &[String]) -> Option<StartArgs> {
+    let mut found = StartArgs::default();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--name" | "-n" => { found.title = args.get(i + 1)?.clone(); i += 2 }
+            "--on" => { found.on = args.get(i + 1)?.clone(); i += 2 }
+            "--" => { i += 1; if found.project.is_empty() { found.project = args.get(i)?.clone(); i += 1 } found.text = args[i..].to_vec(); break }
+            _ if found.project.is_empty() => { found.project = args[i].clone(); i += 1 }
+            _ => { found.text = args[i..].to_vec(); break }
+        }
+    }
+    (!found.project.trim().is_empty()).then_some(found)
+}
+
+/// `claude-relay start PROJECT [--name TITLE] [TEXT]`: a new Claude Code session in one of the
+/// trusted project folders (`projects`), in a new iTerm2 tab that Droid Ears opens. With
+/// TEXT, it gets it as a request from the home session, once it is ready: it works on it in
+/// a subagent and reports to the home session. Only a folder of the list, never another.
+fn start(args: &[String]) {
+    use relay_core::{home as house, sessions, starting};
+    let Some(asked) = start_args(args) else {
+        println!("usage: claude-relay start PROJECT [--name TITLE] [TEXT]   (PROJECT: a name or path from claude-relay projects; TEXT also on standard input)");
+        std::process::exit(64)
+    };
+    let not_started = |why: &str| -> ! { println!("NOT_STARTED: {why}"); std::process::exit(1) };
+    if !asked.on.trim().is_empty() {
+        not_started("A session can only be started on this Mac for now: Droid Link on the other computers cannot open one. Ask on that computer, or start it here.")
+    }
+    let user_home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let running = sessions::local(&user_home, &home().join("asks"), sessions::ps_procs);
+    let offered: Vec<(starting::Project, f64)> = home_projects();
+    let projects: Vec<starting::Project> = offered.iter().map(|(p, _)| p.clone()).collect();
+    let project = match starting::named(&projects, &asked.project) {
+        starting::Named::One(project) => project.clone(),
+        starting::Named::Several(several) => {
+            println!("AMBIGUOUS: \"{}\" names several project folders; nothing was started. Start one by its path:", asked.project);
+            for project in several {
+                let at = offered.iter().find(|(p, _)| p.path == project.path).map_or(0.0, |(_, at)| *at);
+                println!("{}", project_line(project, at, now()));
+            }
+            std::process::exit(1)
+        }
+        starting::Named::None => not_started(&format!("No trusted project folder is named \"{}\" (claude-relay projects lists them). \
+                                                       A session is only started in a folder of that list.", asked.project)),
+    };
+    let text = text_of(&asked.text);
+    let mut home_id = String::new();
+    let message = if text.trim().is_empty() { String::new() } else {
+        let Some(id) = house::running_id(&settings(), &home(), &running) else {
+            not_started("No home session runs here, and the request's report goes to it. Start it without TEXT, then send it a message with `claude-relay say`.")
+        };
+        home_id = id;
+        house::work_request(&text, &home_id, &house::Home::read(&settings(), &home()).label(), false)
+    };
+    let ask = starting::StartAsk { path: project.path.clone(), title: asked.title.clone(), message };
+    match starting::ask_to_start(&home(), &ask) {
+        Err(why) => not_started(&why),
+        Ok(answer) if !answer.problem.is_empty() => not_started(&answer.problem),
+        Ok(answer) => {
+            if !home_id.is_empty() && !answer.session.is_empty() { house::note_asked(&home(), &answer.session, &home_id, now()) }
+            println!("STARTED {} {}", if answer.session.is_empty() { "-" } else { &answer.session }, answer.title);
+        }
     }
 }
 
@@ -698,7 +810,7 @@ fn config(args: &[String]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{route, status_after, Route};
+    use super::{project_line, route, start_args, status_after, used_words, Route, StartArgs};
     use relay_core::sessions::{Report, Session};
 
     #[test]
@@ -717,5 +829,35 @@ mod tests {
     fn a_session_is_idle_at_its_start_and_after_each_turn() {
         assert_eq!(["session-start", "prompt", "tool-start", "done", "session-end"].map(status_after),
                    [Some("idle"), Some("busy"), None, Some("idle"), Some("")]);
+    }
+
+    #[test]
+    fn start_reads_the_project_its_options_and_then_the_text() {
+        let args = |line: &str| line.split(' ').map(String::from).collect::<Vec<_>>();
+        let found = |project: &str, title: &str, on: &str, text: &str| Some(StartArgs {
+            project: project.into(), title: title.into(), on: on.into(),
+            text: if text.is_empty() { vec![] } else { text.split(' ').map(String::from).collect() } });
+        assert_eq!(start_args(&args("shop run the tests")), found("shop", "", "", "run the tests"));
+        assert_eq!(start_args(&args("shop")), found("shop", "", "", ""));
+        assert_eq!(start_args(&args("--name Tests shop run them")), found("shop", "Tests", "", "run them"));
+        assert_eq!(start_args(&args("shop --name Tests run them")), found("shop", "Tests", "", "run them"));
+        assert_eq!(start_args(&args("shop -n Tests --on Studio")), found("shop", "Tests", "Studio", ""));
+        assert_eq!(start_args(&args("shop run --name in the text")), found("shop", "", "", "run --name in the text"), "after the text begins, words are the text");
+        assert_eq!(start_args(&args("shop -- --name is text")), found("shop", "", "", "--name is text"));
+        assert_eq!(start_args(&args("-- /w/shop")), found("/w/shop", "", "", ""));
+        assert_eq!(start_args(&[]), None);
+        assert_eq!(start_args(&args("--name")), None, "an option without its value");
+        assert_eq!(start_args(&args("--name Tests")), None, "no project");
+    }
+
+    #[test]
+    fn a_project_is_listed_in_one_line_with_when_it_was_used() {
+        let now = 1_000_000.0;
+        assert_eq!([f64::MAX, 0.0, now - 120.0, now - 3.0 * 3600.0, now - 5.0 * 86400.0].map(|at| used_words(at, now)),
+                   ["running now", "never", "2 min ago", "3 h ago", "5 days ago"]);
+        let shop = relay_core::starting::Project { path: "/w/shop".into(), name: "shop".into(), config: String::new() };
+        assert_eq!(project_line(&shop, f64::MAX, now), "shop\t/w/shop\tdefault\trunning now");
+        let lab = relay_core::starting::Project { path: "/w/lab".into(), name: "lab".into(), config: "/w/.claude-work".into() };
+        assert_eq!(project_line(&lab, 0.0, now), "lab\t/w/lab\twork\tnever");
     }
 }

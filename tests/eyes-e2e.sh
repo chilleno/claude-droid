@@ -102,7 +102,7 @@ until_line "/assistant$" "$T/started-once" 60 || { echo "FAIL: the home session 
 check "and no iTerm2 tab was opened for it" "$(cat "$T/opened" 2>/dev/null | grep -c "^$HOME_SESSION_DIR	")" "0"
 check "its folder tells it what it is for" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay say SESSION_ID TEXT"
 check "and how work goes to a session and comes back as a report" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay request SESSION_ID TEXT"
-check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v4:"
+check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v5:"
 check "the phone is listed as there" "$(mac device list)" "Kitchen phone"
 # Both sides say what they speak: alike here, so neither the phone nor the Mac warns.
 check "the Mac says nothing of the phone's version when alike" "$(mac device list | grep -c 'older\|newer')" "0"
@@ -298,6 +298,36 @@ until_line "^TERM_LINE got: hello there (30 48)" "$T/phone.out" 40 || { echo "FA
 echo "terminal-type register" >&3
 until_line "^TERM_LINE registered" "$T/phone.out" 40 || { echo "FAIL: the pretend Claude did not say who it is"; failed=1; }
 until_line "^HOME sess-pty Jarvis" "$T/phone.out" 60 || { echo "FAIL: the Claude in the terminal is not the home session"; failed=1; }
+# The home session starts a session in a project itself (`claude-relay start`): the receiver,
+# as Droid Ears, is asked through its socket and opens the tab (here written down). Only a
+# trusted folder of the list; the request goes to the new session wrapped, for a report to
+# the home session. (With the claude-relay built beside claude-phones.)
+RELAY="$(dirname "$R")/claude-relay"
+if [ -x "$RELAY" ]; then
+  relay() { HOME="$T/home" DROID_HOME="$T/mac" "$RELAY" "$@" </dev/null; }
+  check "the home session lists the folders it may start in" "$(relay projects)" "shop	$T/home/shop	default	"
+  check "found by words of their names" "$(relay projects SHO)" "shop	$T/home/shop	default	"
+  check "a profile's folder with its profile" "$(relay projects lab)" "lab	$T/home/lab	work	"
+  check "an untrusted folder is never listed" "$(relay projects untrusted)" "NONE: no trusted project folder's name has \"untrusted\" in it"
+  check "a folder outside the list is refused" "$(relay start /etc run it)" "NOT_STARTED: No trusted project folder is named \"/etc\""
+  check "an untrusted one too" "$(relay start "$T/home/untrusted" run it)" "NOT_STARTED: No trusted project folder is named"
+  check "a name that fits several is not guessed" "$(relay start o run it)" "AMBIGUOUS: \"o\" names several project folders; nothing was started."
+  check "and the candidates are listed" "$(relay start o run it)" "gone	$T/home/gone	default	"
+  check "nothing was opened for any of them" "$(cat "$T/opened" 2>/dev/null | grep -c .)" "0"
+  check "a session is started in a project by its name, with a title and a request" "$(relay start shop --name 'Login fix' 'fix the "login" bug')" "STARTED - Login fix"
+  check "in a new tab in that folder, named" "$(tail -1 "$T/opened" 2>&1)" "cd '$T/home/shop' && claude --name 'Login fix'"
+  check "the request goes to it from the home session, for a report" "$(tail -1 "$T/opened" 2>&1)" "$T/home/shop	[Request from the home session \"Jarvis\" (sess-pty), passed on from the user:] fix the \"login\" bug [End of the request.] [Run this request in a subagent"
+  check "the receiver's log says so" "$(grep -c "NEW SESSION: asked for $T/home/shop by another program" "$T/receiver.out")" "1"
+  check "a start that fails says why" "$(echo 'iTerm2 did not answer.' > "$T/opened.fail"; relay start lab check it; rm -f "$T/opened.fail")" "NOT_STARTED: iTerm2 did not answer."
+  check "the request's words also come on standard input" "$(printf 'line one\nline "two"\n' | HOME="$T/home" DROID_HOME="$T/mac" "$RELAY" start lab)" "STARTED - lab"
+  check "whole" "$(tail -1 "$T/opened" 2>&1)" "passed on from the user:] line one line \"two\" [End of the request.]"
+  check "with the profile that trusts it" "$(tail -1 "$T/opened" 2>&1)" "env CLAUDE_CONFIG_DIR='$PROFILE' claude"
+  check "on another computer it says it cannot, yet" "$(relay start shop --on Studio run it)" "NOT_STARTED: A session can only be started on this Mac for now"
+  # The phone's starts below count their own tabs.
+  rm -f "$T/opened"
+else
+  echo "SKIP: claude-relay start (no claude-relay beside $R)"
+fi
 check "what is said after the wake word goes into the terminal" "$(HOME="$T/home" mac device heard - run the tests)" "HANDED: to Jarvis"
 until_line "^TERM_LINE got: run the tests \[Said aloud to the phone" "$T/phone.out" 40 || { echo "FAIL: the words for the home session were not typed into its terminal"; failed=1; }
 echo "terminal-type unregister" >&3

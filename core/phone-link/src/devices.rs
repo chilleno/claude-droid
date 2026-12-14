@@ -1231,99 +1231,17 @@ impl NewSessions {
     }
 }
 
-/// How long a new session must sit idle at its prompt before it counts as ready: it is said
-/// to be idle as it starts (by the hook of its start, or by Claude Code), a moment before
-/// its prompt takes keys; typed earlier, the first message would land in its start-up.
-const SETTLED: Duration = Duration::from_millis(2500);
-
-/// Waiting for the session in a new tab to be ready: Claude Code runs on the tab's terminal
-/// device, in iTerm2, and has been idle there, the same session all along, for `SETTLED`.
-/// A brand-new session is found by the hooks' mark until Claude Code keeps a record of it
-/// (`relay_core::sessions`).
-#[derive(Default)]
-struct Readiness { idle_since: Option<(String, Instant)> }
-
-impl Readiness {
-    /// Look at the sessions running now. Answers the session's id once it is ready.
-    fn look(&mut self, sessions: &[relay_core::sessions::Session], tty: &str, now: Instant) -> Option<String> {
-        let found = sessions.iter().find(|s| s.tty == tty && s.place == "iterm");
-        match (found, &self.idle_since) {
-            (Some(s), Some((id, since))) if s.status == "idle" && s.id == *id => {
-                if now.duration_since(*since) >= SETTLED { return Some(id.clone()) }
-            }
-            (Some(s), _) if s.status == "idle" => self.idle_since = Some((s.id.clone(), now)),
-            _ => self.idle_since = None,
-        }
-        None
-    }
-}
-
-/// How long a new tab may show no sign of a session before what it shows is read: Claude
-/// asking whether to trust the folder there is then said at once, not after a minute.
-const LOOK_AT_THE_TAB_AFTER: Duration = Duration::from_secs(8);
-/// How long Claude has to be ready in a new tab.
-const READY_WITHIN: Duration = Duration::from_secs(60);
-
-/// What is said when Claude, in a new tab, asks whether to trust the folder.
-fn trust_problem(project: &relay_core::starting::Project) -> String {
-    format!("Claude is asking whether to trust {} in the new iTerm2 tab on the Mac. Answer it there once; next time it starts directly.", project.name)
-}
-
 /// Start Claude in a new iTerm2 tab in the folder, wait until it is ready (a minute at
-/// most), and give it the first message. Answers the new session's id, or why it failed.
-/// Takes its time: for a thread of its own. Each step goes to the log (ears.log).
+/// most), and give it the first message, as written on the device. Answers the new
+/// session's id, or why it failed (`relay_core::starting::start_session`). Takes its time:
+/// for a thread of its own. Each step goes to the log (ears.log).
 fn start_session(home: &Path, key: &str, project: &relay_core::starting::Project, first: &str, name: &str, place: &str) -> Result<String, String> {
-    if let Ok(file) = std::env::var(PRETEND_OPEN) {
-        // In the checks, a start that fails as it would on a Mac: the words in this file.
-        if let Ok(why) = std::fs::read_to_string(format!("{file}.fail")) { return Err(why.trim().to_string()) }
-        let line = format!("{}\t{}\t{}\n", project.path, relay_core::sessions::typed_text(first), relay_core::starting::shell_line(project));
-        let mut kept = std::fs::read_to_string(&file).unwrap_or_default();
-        kept.push_str(&line);
-        std::fs::write(&file, kept).map_err(|e| format!("The pretend opening could not be written ({e})."))?;
-        eprintln!("NEW SESSION: pretended to open a tab in {}", project.path);
-        return Ok(String::new());
-    }
-    let tty = relay_core::starting::open_in_iterm(project)?;
-    let profile = project.profile();
-    eprintln!("NEW SESSION: opened tab {tty} in {}{}", project.path, if profile.is_empty() { String::new() } else { format!(" (profile {profile})") });
     let asks_dir = home.join("asks");
-    let user = PathBuf::from(std::env::var("HOME").unwrap_or_default());
-    let began = Instant::now();
-    let mut ready = Readiness::default();
-    let mut looked: Option<Instant> = None;
-    loop {
-        let sessions = relay_core::sessions::local(&user, &asks_dir, relay_core::sessions::ps_procs);
-        if let Some(id) = ready.look(&sessions, &tty, Instant::now()) {
-            eprintln!("NEW SESSION: ready: session {id} on {tty}");
-            if first.trim().is_empty() { return Ok(id) }
-            relay_core::sessions::send(&sessions, &asks_dir, &id, &written_message(first, name, place))
-                .map_err(|why| format!("Claude started in {}, but the first message did not go: {why}", project.name))?;
-            expect_answer(home, key, &id, first);
-            eprintln!("NEW SESSION: first message sent to {id}");
-            return Ok(id);
-        }
-        // No session seen on the tab yet, while Claude runs there: it may be asking whether
-        // to trust the folder, which nobody at the Mac answers. Its screen is read (only
-        // read), every few seconds.
-        let seen = sessions.iter().any(|s| s.tty == tty && s.status == "idle");
-        if !seen && began.elapsed() >= LOOK_AT_THE_TAB_AFTER && looked.is_none_or(|at| at.elapsed() >= Duration::from_secs(4)) {
-            looked = Some(Instant::now());
-            if relay_core::starting::claude_on_tty(&tty) && relay_core::starting::tab_text(&tty).is_some_and(|text| relay_core::starting::asks_for_trust(&text)) {
-                eprintln!("NEW SESSION: Claude asks to trust {} on {tty}", project.path);
-                return Err(trust_problem(project));
-            }
-        }
-        if began.elapsed() > READY_WITHIN {
-            let plugin = relay_core::starting::relay_plugin_on(&user, &project.config) == Some(false);
-            let profile_note = if !plugin { String::new() } else if profile.is_empty() {
-                " The claude-relay plugin is not on in Claude Code, so the Mac may not see Claude there: connect it in Droid Ears' Settings.".to_string()
-            } else {
-                format!(" Claude runs there with the {profile} profile, which does not have the claude-relay plugin on, so the Mac may not see it: connect it in Droid Ears' Settings.")
-            };
-            return Err(format!("iTerm2 opened a tab in {}, but Claude was not ready there within a minute. Look at that tab on the Mac: Claude may be asking something there.{profile_note}", project.name));
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    relay_core::starting::start_session(home, project, "", first, |sessions, id| {
+        relay_core::sessions::send(sessions, &asks_dir, id, &written_message(first, name, place))?;
+        expect_answer(home, key, id, first);
+        Ok(())
+    })
 }
 
 impl Part for NewSessions {
@@ -1690,7 +1608,7 @@ mod tests {
         let asks = home.join("asks");
         let procs = |_: &[u32]| HashMap::from([(31, Proc { tty: "/dev/ttys001".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
                                                            term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()), child: false })]);
-        let mut ready = Readiness::default();
+        let mut ready = relay_core::starting::Readiness::default();
         let t0 = Instant::now();
         let at = |ms: u64| t0 + Duration::from_millis(ms);
         // Claude runs on the tab, but has not started yet as far as anyone knows.
@@ -1703,7 +1621,7 @@ mod tests {
         assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(3600)), None, "seen anew after it was not seen");
         assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(6100)), Some(id.to_string()));
         // Busy in between starts the wait again.
-        let mut ready = Readiness::default();
+        let mut ready = relay_core::starting::Readiness::default();
         assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(0)), None);
         mark("busy");
         assert_eq!(ready.look(&local(&home, &asks, procs), "/dev/ttys001", at(3000)), None);
@@ -1872,7 +1790,7 @@ mod tests {
         let mut begin = || { n += 1; let id = format!("n-{n}"); assert_eq!(decide_start(&home, "k", &id, &shop.path, None), StartDecision::Begin(shop.clone())); id };
         // It failed: said, and the next one may begin.
         let id = begin();
-        run_start(&home, "k", id.clone(), "shop".into(), "phone", || Err(trust_problem(&shop)));
+        run_start(&home, "k", id.clone(), "shop".into(), "phone", || Err(relay_core::starting::trust_problem(&shop)));
         assert!(outcome_of(&id).unwrap().contains("Claude is asking whether to trust shop in the new iTerm2 tab on the Mac. Answer it there once"));
         assert_eq!(with_starts(&home, "k", |s| s.under_way.clone()), None);
         // It went wrong in a way nobody thought of (a panic): said too, and not under way.

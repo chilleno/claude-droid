@@ -116,6 +116,12 @@ pub fn typable(path: &str) -> bool {
 /// first, then the others by when they were last worked in. Only folders Claude Code
 /// trusts, that exist and can be typed safely; at most `MOST`.
 pub fn recent(home: &Path, running: &[Session]) -> Vec<Project> {
+    recent_used(home, running, MOST).into_iter().map(|(project, _)| project).collect()
+}
+
+/// The same list, at most `most` long, each folder with when it was last worked in
+/// (`f64::MAX`: a session runs there now; 0: never, as far as the records go).
+pub fn recent_used(home: &Path, running: &[Session], most: usize) -> Vec<(Project, f64)> {
     let configs = configs(home);
     let trusted = trusted(home);
     let mut found: Vec<(String, f64)> = vec![];
@@ -133,10 +139,10 @@ pub fn recent(home: &Path, running: &[Session]) -> Vec<Project> {
     found.retain(|(path, _)| Path::new(path).is_dir());
     // The newest first; the same time, by name, so the list does not jump about.
     found.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    found.into_iter().take(MOST).map(|(path, _)| {
+    found.into_iter().take(most).map(|(path, at)| {
         let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
         let config = trusted.iter().find(|(t, _)| *t == path).map(|(_, c)| c.clone()).unwrap_or_default();
-        Project { path, name, config }
+        (Project { path, name, config }, at)
     }).collect()
 }
 
@@ -176,10 +182,29 @@ pub const INHERITED: [&str; 14] = [
 /// started with that profile (`env CLAUDE_CONFIG_DIR=...`), or Claude would ask whether to
 /// trust it.
 pub fn shell_line_with(project: &Project, program: &str, inherited: &[String]) -> String {
+    shell_line_titled(project, program, inherited, "")
+}
+
+/// The line, with the session named `title` (Claude Code's `--name`) when there is one. The
+/// title is typed inside single quotes too: what could not be is left out of it first
+/// (`typable_title`).
+pub fn shell_line_titled(project: &Project, program: &str, inherited: &[String], title: &str) -> String {
     let program = if program == "claude" || !typable(program) { "claude".to_string() } else { format!("'{program}'") };
     let unset: String = inherited.iter().filter(|name| INHERITED.contains(&name.as_str())).map(|name| format!("-u {name} ")).collect();
     let config = if project.config.is_empty() || !typable(&project.config) { String::new() } else { format!("CLAUDE_CONFIG_DIR='{}' ", project.config) };
-    if unset.is_empty() && config.is_empty() { format!("cd '{}' && {program}", project.path) } else { format!("cd '{}' && env {unset}{config}{program}", project.path) }
+    let title = typable_title(title);
+    let named = if title.is_empty() { String::new() } else { format!(" --name '{title}'") };
+    if unset.is_empty() && config.is_empty() { format!("cd '{}' && {program}{named}", project.path) } else { format!("cd '{}' && env {unset}{config}{program}{named}", project.path) }
+}
+
+/// The most characters of a title given to a new session.
+pub const MOST_TITLE: usize = 80;
+
+/// A title as it can be typed inside single quotes: without quotes, backslashes and control
+/// characters, its spaces squeezed, at most `MOST_TITLE` characters.
+pub fn typable_title(title: &str) -> String {
+    let kept: String = title.chars().map(|c| if c.is_control() { ' ' } else { c }).filter(|c| *c != '\'' && *c != '\\').collect();
+    kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MOST_TITLE).collect::<String>().trim().to_string()
 }
 
 /// Which of `INHERITED` a new tab's shell would have: those iTerm2 itself runs with (its
@@ -362,10 +387,13 @@ pub fn iterm_installed() -> bool {
 
 /// Open a new iTerm2 tab with Claude Code in the folder. Answers the tab's terminal device.
 /// Not for the main thread.
-pub fn open_in_iterm(project: &Project) -> Result<String, String> {
+pub fn open_in_iterm(project: &Project) -> Result<String, String> { open_in_iterm_titled(project, "") }
+
+/// The same, with the session named `title` (none when empty).
+pub fn open_in_iterm_titled(project: &Project, title: &str) -> Result<String, String> {
     if !iterm_installed() { return Err("iTerm2 is not installed on the Mac. A new session can only be started in iTerm2.".into()) }
     if !typable(&project.path) { return Err("That folder's name cannot be typed safely into a terminal.".into()) }
-    let line = shell_line_with(project, &claude_program(), &inherited_by_tabs());
+    let line = shell_line_titled(project, &claude_program(), &inherited_by_tabs(), title);
     ask_iterm("/usr/bin/osascript", &iterm_script(&line), ITERM_WAIT)
 }
 
@@ -388,6 +416,326 @@ pub fn ask_iterm(osascript: &str, script: &str, limit: Duration) -> Result<Strin
         return Err("iTerm2 did not open a tab: it refused, or Droid Ears may not control it (System Settings › Privacy & Security › Automation).".into());
     }
     Ok(tty)
+}
+
+// ---- waiting for the new session, and its first message ----
+
+/// How long a new session must sit idle at its prompt before it counts as ready: it is said
+/// to be idle as it starts (by the hook of its start, or by Claude Code), a moment before
+/// its prompt takes keys; typed earlier, the first message would land in its start-up.
+pub const SETTLED: Duration = Duration::from_millis(2500);
+/// How long a new tab may show no sign of a session before what it shows is read: Claude
+/// asking whether to trust the folder there is then said at once, not after a minute.
+pub const LOOK_AT_THE_TAB_AFTER: Duration = Duration::from_secs(8);
+/// How long Claude has to be ready in a new tab.
+pub const READY_WITHIN: Duration = Duration::from_secs(60);
+
+/// Waiting for the session in a new tab to be ready: Claude Code runs on the tab's terminal
+/// device, in iTerm2, and has been idle there, the same session all along, for `SETTLED`.
+/// A brand-new session is found by the hooks' mark until Claude Code keeps a record of it
+/// (`crate::sessions`).
+#[derive(Default)]
+pub struct Readiness { idle_since: Option<(String, Instant)> }
+
+impl Readiness {
+    /// Look at the sessions running now. Answers the session's id once it is ready.
+    pub fn look(&mut self, sessions: &[Session], tty: &str, now: Instant) -> Option<String> {
+        let found = sessions.iter().find(|s| s.tty == tty && s.place == "iterm");
+        match (found, &self.idle_since) {
+            (Some(s), Some((id, since))) if s.status == "idle" && s.id == *id => {
+                if now.duration_since(*since) >= SETTLED { return Some(id.clone()) }
+            }
+            (Some(s), _) if s.status == "idle" => self.idle_since = Some((s.id.clone(), now)),
+            _ => self.idle_since = None,
+        }
+        None
+    }
+}
+
+/// What is said when Claude, in a new tab, asks whether to trust the folder.
+pub fn trust_problem(project: &Project) -> String {
+    format!("Claude is asking whether to trust {} in the new iTerm2 tab on the Mac. Answer it there once; next time it starts directly.", project.name)
+}
+
+/// A new tab, as the wait for its session sees it: the sessions running now, whether the
+/// tab shows Claude's trust question, the time, a pause. The real one is `ItermTab`; the
+/// checks hand in one of their own.
+pub trait Tab {
+    fn sessions(&mut self) -> Vec<Session>;
+    fn asks_for_trust(&mut self) -> bool;
+    fn now(&self) -> Instant;
+    fn pause(&mut self, length: Duration);
+    /// Said after "Claude was not ready there within a minute": what may be the cause.
+    fn not_ready_note(&self) -> String { String::new() }
+}
+
+/// Wait until the session in the tab on `tty` is ready (a minute at most), then hand it the
+/// first message, when there is one, with `deliver` (the sessions of now, its id). Answers
+/// the new session's id, or why it failed. Each step goes to the log.
+pub fn wait_and_hand(project: &Project, tty: &str, tab: &mut dyn Tab, first: &str,
+                     deliver: &mut dyn FnMut(&[Session], &str) -> Result<(), String>) -> Result<String, String> {
+    let began = tab.now();
+    let mut ready = Readiness::default();
+    let mut looked: Option<Instant> = None;
+    loop {
+        let sessions = tab.sessions();
+        let now = tab.now();
+        if let Some(id) = ready.look(&sessions, tty, now) {
+            eprintln!("NEW SESSION: ready: session {id} on {tty}");
+            if first.trim().is_empty() { return Ok(id) }
+            deliver(&sessions, &id).map_err(|why| format!("Claude started in {}, but the first message did not go: {why}", project.name))?;
+            eprintln!("NEW SESSION: first message sent to {id}");
+            return Ok(id);
+        }
+        // No session seen on the tab yet, while Claude runs there: it may be asking whether
+        // to trust the folder, which nobody at the Mac answers. Its screen is read (only
+        // read), every few seconds.
+        let seen = sessions.iter().any(|s| s.tty == tty && s.status == "idle");
+        if !seen && now.duration_since(began) >= LOOK_AT_THE_TAB_AFTER && looked.is_none_or(|at| now.duration_since(at) >= Duration::from_secs(4)) {
+            looked = Some(now);
+            if tab.asks_for_trust() {
+                eprintln!("NEW SESSION: Claude asks to trust {} on {tty}", project.path);
+                return Err(trust_problem(project));
+            }
+        }
+        if now.duration_since(began) > READY_WITHIN {
+            return Err(format!("iTerm2 opened a tab in {}, but Claude was not ready there within a minute. Look at that tab on the Mac: Claude may be asking something there.{}",
+                               project.name, tab.not_ready_note()));
+        }
+        tab.pause(Duration::from_millis(500));
+    }
+}
+
+/// A real iTerm2 tab on this Mac.
+struct ItermTab<'a> { tty: String, user: PathBuf, asks_dir: PathBuf, project: &'a Project }
+
+impl Tab for ItermTab<'_> {
+    fn sessions(&mut self) -> Vec<Session> { crate::sessions::local(&self.user, &self.asks_dir, crate::sessions::ps_procs) }
+    fn asks_for_trust(&mut self) -> bool { claude_on_tty(&self.tty) && tab_text(&self.tty).is_some_and(|text| asks_for_trust(&text)) }
+    fn now(&self) -> Instant { Instant::now() }
+    fn pause(&mut self, length: Duration) { std::thread::sleep(length) }
+    fn not_ready_note(&self) -> String {
+        if relay_plugin_on(&self.user, &self.project.config) != Some(false) { return String::new() }
+        let profile = self.project.profile();
+        if profile.is_empty() {
+            " The claude-relay plugin is not on in Claude Code, so the Mac may not see Claude there: connect it in Droid Ears' Settings.".to_string()
+        } else {
+            format!(" Claude runs there with the {profile} profile, which does not have the claude-relay plugin on, so the Mac may not see it: connect it in Droid Ears' Settings.")
+        }
+    }
+}
+
+/// Start Claude in a new iTerm2 tab in the folder (named `title`, when there is one), wait
+/// until it is ready (a minute at most), and give it the first message with `deliver`.
+/// Answers the new session's id, or why it failed. `data`: the app's data folder. Takes its
+/// time: for a thread of its own. Each step goes to the log (ears.log).
+///
+/// In the checks (`PRETEND_OPEN`) no tab is opened: the folder, the first message and the
+/// line that would have been typed, after tabs, are written to that file, and the start
+/// counts as done (with no session id); with FILE.fail there, it fails with the words in it.
+pub fn start_session(data: &Path, project: &Project, title: &str, first: &str,
+                     mut deliver: impl FnMut(&[Session], &str) -> Result<(), String>) -> Result<String, String> {
+    if let Ok(file) = std::env::var(PRETEND_OPEN) {
+        if let Ok(why) = std::fs::read_to_string(format!("{file}.fail")) { return Err(why.trim().to_string()) }
+        let line = format!("{}\t{}\t{}\n", project.path, crate::sessions::typed_text(first), shell_line_titled(project, "claude", &[], title));
+        let mut kept = std::fs::read_to_string(&file).unwrap_or_default();
+        kept.push_str(&line);
+        std::fs::write(&file, kept).map_err(|e| format!("The pretend opening could not be written ({e})."))?;
+        eprintln!("NEW SESSION: pretended to open a tab in {}", project.path);
+        return Ok(String::new());
+    }
+    let tty = open_in_iterm_titled(project, title)?;
+    let profile = project.profile();
+    eprintln!("NEW SESSION: opened tab {tty} in {}{}", project.path, if profile.is_empty() { String::new() } else { format!(" (profile {profile})") });
+    let mut tab = ItermTab { tty: tty.clone(), user: PathBuf::from(std::env::var("HOME").unwrap_or_default()), asks_dir: data.join("asks"), project };
+    wait_and_hand(project, &tty, &mut tab, first, &mut deliver)
+}
+
+// ---- starts asked for by other programs: the home session's `claude-relay start` ----
+//
+// Only Droid Ears may open an iTerm2 tab (macOS lets the app that was allowed control iTerm2,
+// not every program), so `claude-relay start` asks the app through a socket in the data
+// folder, readable by its owner only (`serve_starts`, `ask_to_start`). The app decides the
+// folder again from its own list (`home_projects`): a folder that is not in it is refused,
+// whatever the asking program sent. One start at a time.
+
+/// The socket starts are asked for through, in the data folder.
+pub fn start_socket(data: &Path) -> PathBuf { data.join("home-start.sock") }
+
+/// The most folders the home session may start in: the same trusted folders a phone is
+/// offered, in the same order, further down the list (it finds them by name, not by
+/// scrolling).
+pub const HOME_MOST: usize = 40;
+
+/// How long `ask_to_start` waits for the app: iTerm2 opening the tab, then Claude getting ready.
+pub const START_WAIT: Duration = Duration::from_secs(ITERM_WAIT.as_secs() + READY_WITHIN.as_secs() + 30);
+
+/// What another program asks the app to start: the folder in full, a title for the session
+/// (empty: none), and the first message for it (empty: none).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StartAsk {
+    pub path: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub message: String,
+}
+
+/// What came of it: the new session's id (empty when it is not known, as in the checks) and
+/// title, or why it did not start.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StartAnswer {
+    #[serde(default)]
+    pub session: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub problem: String,
+}
+
+/// The folders the home session may start in, with when each was last worked in: not its
+/// own folder, where it runs itself.
+pub fn home_projects(user: &Path, data: &Path) -> Vec<(Project, f64)> {
+    let running = crate::sessions::local(user, &data.join("asks"), crate::sessions::ps_procs);
+    let own = crate::home::Home::read(&crate::settings::Settings::new(data.join("config")), data).folder;
+    without_folder(recent_used(user, &running, HOME_MOST + 1), &own).into_iter().take(HOME_MOST).collect()
+}
+
+/// The list without the folder `own` (the home session's).
+pub fn without_folder(list: Vec<(Project, f64)>, own: &Path) -> Vec<(Project, f64)> {
+    list.into_iter().filter(|(p, _)| !crate::home::same_folder(Path::new(&p.path), own)).collect()
+}
+
+/// A name as it is compared: lower case, letters and digits only ("My_Shop" is "myshop").
+fn squeezed(text: &str) -> String { text.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() }
+
+/// Whether the folder's name has every one of the words in it (as `squeezed`). No words:
+/// every folder.
+pub fn named_by(project: &Project, words: &[&str]) -> bool {
+    let name = squeezed(&project.name);
+    words.iter().map(|w| squeezed(w)).filter(|w| !w.is_empty()).all(|w| name.contains(&w))
+}
+
+/// Which folder of the list `wanted` names.
+#[derive(Debug, PartialEq)]
+pub enum Named<'a> { One(&'a Project), Several(Vec<&'a Project>), None }
+
+/// The folder `wanted` names, from the list: a path, exactly (only one in the list); else a
+/// folder of exactly that name (case and punctuation aside); else the folders whose names
+/// have all its words in them. Several of the same exact name, or several that have the
+/// words: `Several`, for the user to choose from.
+pub fn named<'a>(offered: &'a [Project], wanted: &str) -> Named<'a> {
+    let wanted = wanted.trim();
+    let of = |found: Vec<&'a Project>| match found.len() { 0 => Named::None, 1 => Named::One(found[0]), _ => Named::Several(found) };
+    if wanted.starts_with('/') {
+        let path = wanted.trim_end_matches('/');
+        return of(offered.iter().filter(|p| p.path == path).collect());
+    }
+    if squeezed(wanted).is_empty() { return Named::None }
+    let exact: Vec<&Project> = offered.iter().filter(|p| squeezed(&p.name) == squeezed(wanted)).collect();
+    if !exact.is_empty() { return of(exact) }
+    let words: Vec<&str> = wanted.split_whitespace().collect();
+    of(offered.iter().filter(|p| named_by(p, &words)).collect())
+}
+
+/// Said of a folder that is not in the list.
+pub const NOT_OFFERED: &str = "That folder is not one of the trusted project folders a session may be started in here (claude-relay projects lists them).";
+
+/// Decide and run one start asked for: only a folder of `offered`, still there; only while
+/// no other is `under_way`. `start` opens it (the folder, the title, the first message) and
+/// answers the new session's id. Whatever happens, a panic included, the start is no longer
+/// under way afterwards.
+pub fn answer_ask(ask: &StartAsk, offered: &[Project], under_way: &std::sync::atomic::AtomicBool,
+                  start: impl FnOnce(&Project, &str, &str) -> Result<String, String>) -> StartAnswer {
+    use std::sync::atomic::Ordering;
+    let not = |problem: String| StartAnswer { problem, ..Default::default() };
+    let Some(project) = offered.iter().find(|p| p.path == ask.path.trim_end_matches('/')) else { return not(NOT_OFFERED.into()) };
+    if let Err(problem) = pick(offered, &project.path) { return not(problem) }
+    if under_way.swap(true, Ordering::SeqCst) { return not("A session is being started already. Wait for it to be ready, then ask again.".into()) }
+    let title = typable_title(&ask.title);
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| start(project, &title, &ask.message)))
+        .unwrap_or_else(|_| Err("Something went wrong on the Mac while Claude was starting. Look at iTerm2 on the Mac, then try again.".into()));
+    under_way.store(false, Ordering::SeqCst);
+    let shown = if title.is_empty() { project.name.clone() } else { title };
+    match outcome {
+        Ok(session) => StartAnswer { session, title: shown, problem: String::new() },
+        Err(problem) => StartAnswer { title: shown, problem, ..Default::default() },
+    }
+}
+
+/// Listen on the socket in `data` for starts other programs ask for (once per data folder;
+/// asking again changes nothing). For the app that may open iTerm2 tabs; `user`: the home
+/// folder, whose trusted folders are the ones offered. Only this user can reach it.
+pub fn serve_starts(data: &Path, user: &Path) {
+    static UNDER_WAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let (folder, user) = (data.to_path_buf(), user.to_path_buf());
+    serve_starts_with(data, move |ask| {
+        eprintln!("NEW SESSION: asked for {} by another program", ask.path);
+        let offered: Vec<Project> = home_projects(&user, &folder).into_iter().map(|(p, _)| p).collect();
+        let asks_dir = folder.join("asks");
+        let answer = answer_ask(&ask, &offered, &UNDER_WAY, |project, title, message| {
+            start_session(&folder, project, title, message, |sessions, id| crate::sessions::send(sessions, &asks_dir, id, message))
+        });
+        if answer.problem.is_empty() { eprintln!("NEW SESSION: done ({})", answer.session) } else { eprintln!("NEW SESSION: failed: {}", answer.problem) }
+        answer
+    });
+}
+
+/// The socket's side of `serve_starts`: each ask, read from a connection of its own, is
+/// answered with what `answer` says.
+pub fn serve_starts_with(data: &Path, answer: impl Fn(StartAsk) -> StartAnswer + Send + Sync + 'static) {
+    static SERVING: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+    {
+        let mut serving = SERVING.lock().unwrap_or_else(|e| e.into_inner());
+        if serving.iter().any(|d| d == data) { return }
+        serving.push(data.to_path_buf());
+    }
+    let path = start_socket(data);
+    let _ = std::fs::remove_file(&path);
+    let listener = match std::os::unix::net::UnixListener::bind(&path) {
+        Ok(l) => l,
+        Err(e) => { eprintln!("NEW SESSION: other programs cannot ask for starts: {} ({e})", path.display()); return }
+    };
+    { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)); }
+    let answer = std::sync::Arc::new(answer);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let answer = answer.clone();
+            let _ = std::thread::Builder::new().name("home-start".into()).spawn(move || {
+                use std::io::{BufRead, Write};
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut line = String::new();
+                if std::io::BufReader::new(&stream).read_line(&mut line).is_err() { return }
+                let said = match serde_json::from_str::<StartAsk>(&line) {
+                    Ok(ask) => answer(ask),
+                    Err(_) => StartAnswer { problem: "The start was not asked for properly. Update claude-relay.".into(), ..Default::default() },
+                };
+                let mut out = serde_json::to_string(&said).unwrap_or_default();
+                out.push('\n');
+                let _ = (&stream).write_all(out.as_bytes());
+            });
+        }
+    });
+}
+
+/// Ask the app whose data folder is `data` to start a session (`serve_starts`), and wait
+/// for what came of it (`START_WAIT` at most). Err: the app could not be asked, or did not say.
+pub fn ask_to_start(data: &Path, ask: &StartAsk) -> Result<StartAnswer, String> {
+    ask_to_start_within(data, ask, START_WAIT)
+}
+
+pub fn ask_to_start_within(data: &Path, ask: &StartAsk, limit: Duration) -> Result<StartAnswer, String> {
+    use std::io::{BufRead, Write};
+    let Ok(mut stream) = std::os::unix::net::UnixStream::connect(start_socket(data)) else {
+        return Err("Droid Ears is not running on this Mac (or is older than this command), and it is the one that opens the new iTerm2 tab.".into());
+    };
+    let _ = stream.set_read_timeout(Some(limit));
+    let mut line = serde_json::to_string(ask).map_err(|e| e.to_string())?;
+    line.push('\n');
+    stream.write_all(line.as_bytes()).map_err(|e| format!("Droid Ears could not be asked ({e})."))?;
+    let mut answer = String::new();
+    let _ = std::io::BufReader::new(stream).read_line(&mut answer);
+    serde_json::from_str(&answer).map_err(|_| format!("Droid Ears did not say how the start went within {} s. Look at iTerm2 and `claude-relay sessions`.", limit.as_secs()))
 }
 
 #[cfg(test)]
@@ -599,5 +947,197 @@ mod tests {
         assert_eq!(relay_plugin_on(&home, &home.join(".claude-even").to_string_lossy()), Some(false));
         assert_eq!(relay_plugin_on(&home, &home.join(".claude-none").to_string_lossy()), None);
         let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn the_home_session_lists_the_folders_with_when_each_was_used_and_finds_one_by_name() {
+        let home = home("home-list");
+        for name in ["shop", "shop-admin", "my_blog", "untrusted"] { std::fs::create_dir_all(home.join(name)).unwrap() }
+        let path = |name: &str| home.join(name).to_string_lossy().into_owned();
+        let trusted = serde_json::json!({ "projects": {
+            path("shop"): { "hasTrustDialogAccepted": true }, path("shop-admin"): { "hasTrustDialogAccepted": true },
+            path("my_blog"): { "hasTrustDialogAccepted": true }, path("untrusted"): {} } });
+        std::fs::write(home.join(".claude.json"), trusted.to_string()).unwrap();
+        worked_in(&home.join(".claude"), &home.join("shop-admin"), 60);
+        worked_in(&home.join(".claude"), &home.join("shop"), 7200);
+        let running = vec![Session { id: "s1".into(), info: crate::session::SessionInfo { cwd: path("my_blog"), ..Default::default() }, ..Default::default() }];
+        let list = recent_used(&home, &running, HOME_MOST);
+        let names: Vec<&str> = list.iter().map(|(p, _)| p.name.as_str()).collect();
+        assert_eq!(names, ["my_blog", "shop-admin", "shop"], "running first, then the newest; never an untrusted folder");
+        assert_eq!(list[0].1, f64::MAX, "running now");
+        assert!(list[1].1 > list[2].1 && list[2].1 > 0.0);
+        assert_eq!(recent_used(&home, &running, 2).len(), 2, "at most so many");
+        let without = without_folder(recent_used(&home, &running, HOME_MOST), &home.join("my_blog"));
+        assert_eq!(without.iter().map(|(p, _)| p.name.as_str()).collect::<Vec<_>>(), ["shop-admin", "shop"], "never the home session's own folder");
+        assert_eq!(recent(&home, &running).iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), names, "the phone's list is the same");
+        // Found by words of the name, case and punctuation aside.
+        let projects: Vec<Project> = list.into_iter().map(|(p, _)| p).collect();
+        let by = |words: &[&str]| projects.iter().filter(|p| named_by(p, words)).map(|p| p.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(by(&[]), ["my_blog", "shop-admin", "shop"]);
+        assert_eq!(by(&["SHOP"]), ["shop-admin", "shop"]);
+        assert_eq!(by(&["shop", "admin"]), ["shop-admin"]);
+        assert_eq!(by(&["myblog"]), ["my_blog"]);
+        assert!(by(&["nothing"]).is_empty());
+        // Named: an exact name wins over one that only has the word in it; a path only exactly.
+        assert_eq!(named(&projects, "shop"), Named::One(&projects[2]));
+        assert_eq!(named(&projects, "Shop Admin"), Named::One(&projects[1]));
+        assert_eq!(named(&projects, "admin"), Named::One(&projects[1]));
+        assert_eq!(named(&projects, "blog"), Named::One(&projects[0]));
+        assert_eq!(named(&projects, &format!("{}/", path("shop"))), Named::One(&projects[2]));
+        assert_eq!(named(&projects, "sho"), Named::Several(vec![&projects[1], &projects[2]]), "several fit: the user chooses");
+        for nothing in ["untrusted", "", "  ", "/etc", &path("untrusted"), "/w/../shop", "zzz"] {
+            assert_eq!(named(&projects, nothing), Named::None, "{nothing:?}")
+        }
+        // Two folders of the same name in different places: both, for the user to choose.
+        let twins = vec![Project { path: "/a/shop".into(), name: "shop".into(), ..Default::default() }, Project { path: "/b/shop".into(), name: "shop".into(), ..Default::default() }];
+        assert_eq!(named(&twins, "shop"), Named::Several(vec![&twins[0], &twins[1]]));
+        assert_eq!(named(&twins, "/b/shop"), Named::One(&twins[1]));
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn a_title_is_typed_safely_with_the_session() {
+        let project = Project { path: "/Users/me/shop".into(), name: "shop".into(), ..Default::default() };
+        assert_eq!(shell_line_titled(&project, "claude", &[], "Fix the login"), "cd '/Users/me/shop' && claude --name 'Fix the login'");
+        assert_eq!(shell_line_titled(&project, "claude", &[], ""), shell_line(&project), "no title: as before");
+        assert_eq!(typable_title("it's a \\ test\n\u{1b}[0m  now"), "its a test [0m now");
+        assert_eq!(typable_title("'\\'"), "");
+        assert_eq!(typable_title(&"x".repeat(200)).len(), MOST_TITLE);
+        let profiled = Project { config: "/Users/me/.claude-work".into(), ..project };
+        assert_eq!(shell_line_titled(&profiled, "claude", &["CLAUDECODE".into()], "a'b"),
+                   "cd '/Users/me/shop' && env -u CLAUDECODE CLAUDE_CONFIG_DIR='/Users/me/.claude-work' claude --name 'ab'");
+    }
+
+    #[test]
+    fn only_a_listed_folder_is_started_and_one_at_a_time() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let home = home("answer");
+        std::fs::create_dir_all(home.join("shop")).unwrap();
+        let shop = Project { path: home.join("shop").to_string_lossy().into_owned(), name: "shop".into(), ..Default::default() };
+        let offered = vec![shop.clone(), Project { path: home.join("gone").to_string_lossy().into_owned(), name: "gone".into(), ..Default::default() }];
+        let under_way = AtomicBool::new(false);
+        let never = |_: &Project, _: &str, _: &str| -> Result<String, String> { panic!("must not start") };
+        for path in ["/etc", "", "shop", &format!("{}/../shop", shop.path), &home.join("untrusted").to_string_lossy()] {
+            let ask = StartAsk { path: path.to_string(), ..Default::default() };
+            assert_eq!(answer_ask(&ask, &offered, &under_way, never).problem, NOT_OFFERED, "{path}");
+        }
+        let ask = |path: &str, title: &str| StartAsk { path: path.into(), title: title.into(), message: "the request".into() };
+        assert_eq!(answer_ask(&ask(&offered[1].path, ""), &offered, &under_way, never).problem, "The folder gone no longer exists on the Mac.");
+        // A listed folder: started, with the title made typable and the message as it came.
+        let answer = answer_ask(&ask(&format!("{}/", shop.path), "Fix 'it'"), &offered, &under_way, |project, title, message| {
+            assert_eq!((project, title, message), (&shop, "Fix it", "the request"));
+            Ok("sess-new".into())
+        });
+        assert_eq!(answer, StartAnswer { session: "sess-new".into(), title: "Fix it".into(), problem: String::new() });
+        assert_eq!(answer_ask(&ask(&shop.path, ""), &offered, &under_way, |_, _, _| Ok("s".into())).title, "shop", "no title: the folder's name");
+        // While one is under way, another is refused; after one failed or panicked, the next may go.
+        under_way.store(true, Ordering::SeqCst);
+        assert!(answer_ask(&ask(&shop.path, ""), &offered, &under_way, never).problem.contains("being started already"));
+        under_way.store(false, Ordering::SeqCst);
+        assert_eq!(answer_ask(&ask(&shop.path, ""), &offered, &under_way, |_, _, _| Err("iTerm2 did not answer".into())).problem, "iTerm2 did not answer");
+        assert!(answer_ask(&ask(&shop.path, ""), &offered, &under_way, |_, _, _| panic!("boom")).problem.contains("Something went wrong"));
+        assert!(!under_way.load(Ordering::SeqCst));
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    /// A pretend tab: the sessions it shows at each moment (by the time passed), a clock
+    /// that moves only when it pauses, and whether it shows the trust question.
+    struct FakeTab { at: Instant, began: Instant, shown: Box<dyn Fn(Duration) -> Vec<Session>>, trust: bool, looked: u32 }
+
+    impl Tab for FakeTab {
+        fn sessions(&mut self) -> Vec<Session> { (self.shown)(self.at - self.began) }
+        fn asks_for_trust(&mut self) -> bool { self.looked += 1; self.trust }
+        fn now(&self) -> Instant { self.at }
+        fn pause(&mut self, length: Duration) { self.at += length }
+        fn not_ready_note(&self) -> String { " (note)".into() }
+    }
+
+    fn fake_tab(trust: bool, shown: impl Fn(Duration) -> Vec<Session> + 'static) -> FakeTab {
+        let now = Instant::now();
+        FakeTab { at: now, began: now, shown: Box::new(shown), trust, looked: 0 }
+    }
+
+    fn on_tab(id: &str, status: &str) -> Session {
+        Session { id: id.into(), status: status.into(), place: "iterm".into(), tty: "/dev/ttys004".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn the_request_goes_once_the_new_session_is_ready_and_only_then() {
+        let project = Project { path: "/w/shop".into(), name: "shop".into(), ..Default::default() };
+        // Nothing for 3 s, busy starting up until 5 s, then idle at its prompt.
+        let shown = |t: Duration| if t < Duration::from_secs(3) { vec![] } else if t < Duration::from_secs(5) { vec![on_tab("new-1", "busy")] } else { vec![on_tab("new-1", "idle")] };
+        let mut tab = fake_tab(false, shown);
+        let mut handed: Vec<(String, Duration)> = vec![];
+        let began = tab.began;
+        let clock = std::rc::Rc::new(std::cell::Cell::new(began));
+        let seen = clock.clone();
+        let mut deliver = |sessions: &[Session], id: &str| -> Result<(), String> {
+            assert!(sessions.iter().any(|s| s.id == id && s.status == "idle"), "handed only to an idle session");
+            handed.push((id.to_string(), seen.get() - began));
+            Ok(())
+        };
+        // The clock the deliverer reads follows the tab's.
+        struct Following<'a> { tab: &'a mut FakeTab, clock: std::rc::Rc<std::cell::Cell<Instant>> }
+        impl Tab for Following<'_> {
+            fn sessions(&mut self) -> Vec<Session> { self.clock.set(self.tab.at); self.tab.sessions() }
+            fn asks_for_trust(&mut self) -> bool { self.tab.asks_for_trust() }
+            fn now(&self) -> Instant { self.tab.now() }
+            fn pause(&mut self, length: Duration) { self.tab.pause(length) }
+        }
+        let id = wait_and_hand(&project, "/dev/ttys004", &mut Following { tab: &mut tab, clock }, "do X", &mut deliver).unwrap();
+        assert_eq!(id, "new-1");
+        assert_eq!(handed.len(), 1, "once");
+        assert!(handed[0].1 >= Duration::from_secs(5) + SETTLED, "after it stayed idle: {:?}", handed[0].1);
+        assert!(handed[0].1 < Duration::from_secs(9), "and not much later: {:?}", handed[0].1);
+        assert_eq!(tab.looked, 0, "a tab with a session on it is not read for the trust question");
+        // No first message: ready is all.
+        let mut tab = fake_tab(false, |_| vec![on_tab("new-2", "idle")]);
+        assert_eq!(wait_and_hand(&project, "/dev/ttys004", &mut tab, " ", &mut |_, _| panic!("nothing to hand")).unwrap(), "new-2");
+        // The message could not go: said, with the folder.
+        let mut tab = fake_tab(false, |_| vec![on_tab("new-3", "idle")]);
+        assert_eq!(wait_and_hand(&project, "/dev/ttys004", &mut tab, "do X", &mut |_, _| Err("It is busy.".into())).unwrap_err(),
+                   "Claude started in shop, but the first message did not go: It is busy.");
+        // Another tab's session is not this one's.
+        let mut tab = fake_tab(false, |_| vec![Session { tty: "/dev/ttys009".into(), ..on_tab("other", "idle") }]);
+        let err = wait_and_hand(&project, "/dev/ttys004", &mut tab, "do X", &mut |_, _| panic!("not to another tab")).unwrap_err();
+        assert!(err.starts_with("iTerm2 opened a tab in shop, but Claude was not ready there within a minute") && err.ends_with(" (note)"), "{err}");
+        assert!(tab.at - tab.began > READY_WITHIN && tab.at - tab.began < READY_WITHIN + Duration::from_secs(2));
+        // Claude asking whether to trust the folder: said soon, not after a minute.
+        let mut tab = fake_tab(true, |_| vec![]);
+        assert_eq!(wait_and_hand(&project, "/dev/ttys004", &mut tab, "do X", &mut |_, _| panic!("no session")).unwrap_err(), trust_problem(&project));
+        assert!(tab.at - tab.began >= LOOK_AT_THE_TAB_AFTER && tab.at - tab.began < LOOK_AT_THE_TAB_AFTER + Duration::from_secs(1));
+    }
+
+    #[test]
+    fn another_program_asks_the_app_to_start_through_its_socket() {
+        let data = home("socket");
+        let asks = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+        let kept = asks.clone();
+        serve_starts_with(&data, move |ask: StartAsk| {
+            kept.lock().unwrap().push(ask.clone());
+            if ask.path == "/w/shop" { StartAnswer { session: "sess-9".into(), title: ask.title, problem: String::new() } }
+            else { StartAnswer { problem: NOT_OFFERED.into(), ..Default::default() } }
+        });
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(start_socket(&data)).unwrap().permissions().mode() & 0o777, 0o600, "only its owner reaches it");
+        let ask = StartAsk { path: "/w/shop".into(), title: "Tests".into(), message: "[Request from the home session]\nrun \"the\" tests\nnow".into() };
+        assert_eq!(ask_to_start(&data, &ask).unwrap(), StartAnswer { session: "sess-9".into(), title: "Tests".into(), problem: String::new() });
+        assert_eq!(asks.lock().unwrap()[0], ask, "the message arrives whole, its lines and quotes too");
+        assert_eq!(ask_to_start(&data, &StartAsk { path: "/etc".into(), ..Default::default() }).unwrap().problem, NOT_OFFERED);
+        // Something else on the socket is answered in words, not taken for a start.
+        {
+            use std::io::{BufRead, Write};
+            let mut stream = std::os::unix::net::UnixStream::connect(start_socket(&data)).unwrap();
+            stream.write_all(b"rm -rf /\n").unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(stream).read_line(&mut line).unwrap();
+            assert!(line.contains("not asked for properly"), "{line}");
+        }
+        assert_eq!(asks.lock().unwrap().len(), 2);
+        // No app listening: said, not waited for.
+        let elsewhere = home("socket-none");
+        assert!(ask_to_start(&elsewhere, &ask).unwrap_err().contains("Droid Ears is not running"));
+        let _ = std::fs::remove_dir_all(data);
+        let _ = std::fs::remove_dir_all(elsewhere);
     }
 }

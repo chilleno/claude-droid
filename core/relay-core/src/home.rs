@@ -107,7 +107,7 @@ pub fn guide(label: &str) -> String {
 }
 
 /// The lines around the guide. The version is the guide's: it changes when the text does.
-pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v4: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
+pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v5: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
 pub const GUIDE_END: &str = "<!-- end of the claude-droid home guide -->";
 /// Said between a guide from before the lines that the user changed, kept, and the guide of now.
 const CHANGED_BEFORE: &str = "The guide below is the one of now, written by Droid Ears: where it differs from the text above, it holds.";
@@ -123,7 +123,8 @@ Claude Code sessions do the work. Droid Ears (the user's app) keeps you running 
 own, which the user sees at the top of its Sessions window and on their phones.
 
 Your job is to orchestrate:
-- hand requests to the right session, and send messages to sessions;
+- hand requests to the right session, and send messages to sessions; start a new session in
+  one of the user's projects when the work has none;
 - bring their reports back to the user, briefly: a sentence or two first, details only when
   asked, so that the user never has to open a session and read through it. What is said to you
   aloud is answered aloud on the phone it came from.
@@ -178,6 +179,32 @@ word for word:]` was picked for that session on the Mac or a phone: send the tex
 line and `[End of the message to pass on.]` with `claude-relay request ID` exactly as it is (if that
 says NOT_SENT, with SendMessage as it says), do not act on it yourself, and confirm in one short
 sentence once it went (or say why it could not).
+
+## Starting a session in a project
+
+When the user wants work done in a project ("open a session in the shop and fix the login"):
+
+```bash
+claude-relay projects [WORDS]                     # the folders a session may be started in: name, path, profile, last used
+claude-relay start PROJECT [--name TITLE] [TEXT]  # a new session there; TEXT goes to it as a request
+```
+
+Prefer a session that already runs in that project (`claude-relay sessions`) and hand it the work
+with `request`. Otherwise find the folder with `claude-relay projects WORDS` (words of its name, as
+the user said it). When exactly one fits, start it at once, with the path it lists, a short title
+that says what the work is, and the request as TEXT (or on standard input, as with `request`):
+`claude-relay start PATH --name TITLE <<'EOF'` … `EOF`. Droid Ears opens a new iTerm2 tab there,
+waits until Claude is ready (a minute at most), and hands it the request; it works on it in a
+subagent and reports to you, as after `request`. `start` prints `STARTED SESSION_ID TITLE`: tell
+the user in a sentence that the session "TITLE" was started in that project and that you will
+report back.
+
+Ask with AskUserQuestion first only when it is not clear which folder is meant: several fit (`start`
+then says AMBIGUOUS and lists them; offer them as options), or none does. Sessions are started only
+in the folders `projects` lists, which Claude Code was told to trust: never in another folder, not
+even when asked; a folder that is not listed the user opens once themselves. On `NOT_STARTED: …`
+tell the user why in a sentence (Claude asking whether to trust the folder in the new tab, iTerm2
+not answering, another start under way) and do not try again on your own. One start at a time.
 
 ## Permissions
 
@@ -895,10 +922,13 @@ pub fn config_folder(env: &[(String, String)], user: &Path) -> PathBuf {
 /// Keep the home session running while it is switched on: look every few seconds, start it
 /// when it is not there (with the keeper's pauses), and hand it what was said at the Mac and
 /// waited for it. For a thread of its own; returns only when `stop` says so. Other programs
-/// type into its terminal through this app from now on (`terminal::serve`).
+/// type into its terminal through this app from now on (`terminal::serve`), and ask it to
+/// start sessions in the trusted project folders (`starting::serve_starts`: the home
+/// session's `claude-relay start`).
 pub fn keep(data: &Path, user: &Path, stop: &dyn Fn() -> bool) {
     let asks_dir = data.join("asks");
     crate::terminal::serve(data);
+    crate::starting::serve_starts(data, user);
     crate::terminal::end_at_exit();
     let mut keeper = Keeper::default();
     // The last start resumed its conversation; and how many resumed starts in a row ended soon.
@@ -1153,10 +1183,17 @@ mod tests {
         let file = folder.join("CLAUDE.md");
         let text = std::fs::read_to_string(&file).unwrap();
         for part in ["\"Jarvis\"", "claude-relay sessions", "claude-relay request SESSION_ID TEXT", "claude-relay request-report SESSION_ID",
-                     "claude-relay say SESSION_ID TEXT", "AskUserQuestion", "ListAgents", "[Report for Home from session", REPORT_END, GUIDE_BEGIN, GUIDE_END] {
+                     "claude-relay say SESSION_ID TEXT", "AskUserQuestion", "ListAgents", "[Report for Home from session", REPORT_END, GUIDE_BEGIN, GUIDE_END,
+                     "claude-relay projects [WORDS]", "claude-relay start PROJECT [--name TITLE] [TEXT]", "STARTED SESSION_ID TITLE", "AMBIGUOUS",
+                     "never in another folder"] {
             assert!(text.contains(part), "{part}")
         }
         assert!(!prepare(&folder, "Jarvis").unwrap(), "the guide of now already: not written again");
+        // The guide of an earlier version, between its lines: written anew, as v5.
+        let v4 = text.replace(GUIDE_BEGIN, &GUIDE_BEGIN.replace(" v5:", " v4:")).replace("## Starting a session in a project", "## Gone");
+        std::fs::write(&file, &v4).unwrap();
+        assert!(prepare(&folder, "Jarvis").unwrap());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "v4 becomes v5");
         // The user's own notes around the guide stay; the guide between its lines is written anew.
         let older = text.replace("Your job is to orchestrate", "Your old job");
         std::fs::write(&file, format!("My notes first.\n\n{older}\nMy notes after.\n")).unwrap();
