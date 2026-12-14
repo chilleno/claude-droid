@@ -1506,7 +1506,7 @@ mod tests {
         std::fs::create_dir_all(home.join(".claude/sessions")).unwrap();
         let asks = home.join("asks");
         let procs = |_: &[u32]| HashMap::from([(31, Proc { tty: "/dev/ttys001".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
-                                                           term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()) })]);
+                                                           term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()), child: false })]);
         let mut ready = Readiness::default();
         let t0 = Instant::now();
         let at = |ms: u64| t0 + Duration::from_millis(ms);
@@ -1530,6 +1530,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// A session whose Claude Code keeps no record (started with another session's
+    /// environment) shows the phone why, not an empty chat, and takes no message.
+    #[test]
+    fn the_phone_is_told_why_a_session_without_a_record_stays_empty() {
+        use relay_core::sessions::{local, mark_started, Proc, Started, UNRECORDED};
+        let home = std::env::temp_dir().join(format!("phone-link-unrecorded-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".claude/sessions")).unwrap();
+        let asks = home.join("asks");
+        let procs = |_: &[u32]| HashMap::from([(31, Proc { tty: "/dev/ttys002".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
+                                                           term_program: Some("iTerm.app".into()), lc_terminal: None, child: true })]);
+        mark_started(&asks, 31, &Started { id: "f1a17213-7452".into(), cwd: "/work".into(), status: "idle".into(),
+                                           transcript: home.join(".claude/projects/-work/f1a17213-7452.jsonl").to_string_lossy().into_owned(), at: 1.0 }).unwrap();
+        let sessions = local(&home, &asks, procs);
+        let brief = &briefs(&sessions, &[], None, None)[0];
+        assert_eq!(brief.why_not, UNRECORDED);
+        assert_eq!(hand_or_keep(&home, "k", &sessions, &asks, "f1a17213-7452", "hello", "hello"), Err(UNRECORDED.to_string()));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     /// What was seen from a phone: a session started from it went busy with the first
     /// message, and the phone could neither write nor talk to it until it was idle again.
     /// Now the phone may write all along; the message waits on the Mac, follows the session
@@ -1544,7 +1564,7 @@ mod tests {
         let asks = home.join("asks");
         let key = "abc";
         let procs = |_: &[u32]| HashMap::from([(31, Proc { tty: "/dev/ttys001".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
-                                                           term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()) })]);
+                                                           term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()), child: false })]);
         let (first, second) = ("7706b3b0-3f16-4f6b-963c-12c364d903f9", "8817c4c1-4a27-4c7d-a74d-23d475e014a0");
         let mark = |status: &str| mark_started(&asks, 31, &Started { id: first.into(), cwd: "/work/shop".into(), status: status.into(),
             transcript: config.join(format!("projects/-work-shop/{first}.jsonl")).to_string_lossy().into_owned(), ..Default::default() }).unwrap();

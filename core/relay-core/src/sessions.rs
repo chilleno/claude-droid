@@ -58,6 +58,10 @@ pub struct Session {
     /// is busy, even when its own turn is over.
     #[serde(default)]
     pub agents: u32,
+    /// Its Claude Code keeps no record of the conversation (it was started with another
+    /// session's environment): nothing said in it can ever be read here.
+    #[serde(default)]
+    pub unrecorded: bool,
 }
 
 /// One thing said in a session.
@@ -79,6 +83,15 @@ pub struct Proc {
     pub args: String,
     pub term_program: Option<String>,
     pub lc_terminal: Option<String>,
+    /// Its environment says it is part of another Claude Code session
+    /// (`CLAUDE_CODE_CHILD_SESSION`): such a Claude Code keeps no record of its conversation.
+    pub child: bool,
+}
+
+/// Whether a Claude Code run with this value of `CLAUDE_CODE_CHILD_SESSION` takes itself for
+/// a part of another session (and so keeps no record of its own).
+pub fn child_session(value: Option<&str>) -> bool {
+    value.is_some_and(|v| !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"))
 }
 
 fn variable(environment: &str, name: &str) -> Option<String> {
@@ -111,6 +124,7 @@ pub fn ps_procs(pids: &[u32]) -> HashMap<u32, Proc> {
         if let Some(process) = found.get_mut(&pid) {
             process.term_program = variable(&rest, "TERM_PROGRAM");
             process.lc_terminal = variable(&rest, "LC_TERMINAL");
+            process.child = child_session(variable(&rest, "CLAUDE_CODE_CHILD_SESSION").as_deref());
         }
     }
     found
@@ -351,6 +365,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
         let cwd = record["cwd"].as_str().unwrap_or("").to_string();
         let place = place_of(process, record["entrypoint"].as_str());
         let transcript = transcript_of(&config, &cwd, id);
+        let unrecorded = process.child && transcript.is_empty();
         // A record Claude Code has not yet given a status to: the hooks may know it.
         let status = record["status"].as_str().filter(|s| !s.is_empty()).map(String::from)
             .or_else(|| marks.iter().find(|(p, m)| *p == pid && m.id == id).map(|(_, m)| m.status.clone()))
@@ -365,6 +380,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
             updated: record["updatedAt"].as_f64().or(record["startedAt"].as_f64()).unwrap_or(0.0) / 1000.0,
             channel: crate::relay::channel_wanted(&process.args) && crate::relay::channel_of(asks_dir, pid).is_some(),
             agents: 0,
+            unrecorded,
         });
     }
     // Sessions Claude Code keeps no record of (yet), found by the hooks' marks. A mark whose
@@ -377,6 +393,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
         };
         if !safe(&mark.id) || sessions.iter().any(|s| s.pid == pid || s.id == mark.id) { continue }
         let transcript = if Path::new(&mark.transcript).is_file() { mark.transcript.clone() } else { String::new() };
+        let unrecorded = process.child && transcript.is_empty();
         // The record lies in CONFIG/projects/FOLDER/ID.jsonl: the profile is CONFIG's.
         let config = Path::new(&mark.transcript).ancestors().nth(3).map(|c| c.to_string_lossy().into_owned()).filter(|c| !c.is_empty());
         let (model, branch) = if transcript.is_empty() { Default::default() } else { model_and_branch(&tail(&transcript, 64 * 1024)) };
@@ -389,6 +406,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
             updated: mark.at,
             channel: crate::relay::channel_wanted(&process.args) && crate::relay::channel_of(asks_dir, pid).is_some(),
             agents: 0,
+            unrecorded,
         });
     }
     tidy_agents(asks_dir);
@@ -452,9 +470,19 @@ pub fn recent(transcript: &str, count: usize) -> Vec<Line> {
     lines
 }
 
+/// Why a session that keeps no record of its conversation shows none.
+pub const UNRECORDED: &str = "This session keeps no record of its conversation, so nothing of it can be shown here: \
+it was started with the environment of another Claude Code session (CLAUDE_CODE_CHILD_SESSION, \
+which iTerm2 passes on when it was itself opened from inside one). End it and start a new session; \
+if new ones do the same, quit iTerm2 and open it again from the Dock.";
+
 /// Why no message can ever be given to this session from here (it can only be looked at);
 /// None when one can, now or once the session is idle.
 pub fn view_only(session: &Session) -> Option<String> {
+    // Nothing it says can be read, so nothing it answers would reach whoever wrote to it.
+    if session.unrecorded {
+        return Some(UNRECORDED.into());
+    }
     if !session.info.computer.is_empty() {
         // On another computer nothing is ever typed: only its channel can take a message.
         if session.channel { return None }
@@ -825,11 +853,11 @@ mod tests {
         write(14, "dddd-4", "cli", "idle", 1000);
         std::fs::write(config.join("sessions/11.abc.key"), "secret").unwrap();
         let procs = |_: &[u32]| HashMap::from([
-            (11, Proc { tty: "/dev/ttys004".into(), args: "claude --resume".into(), term_program: Some("iTerm.app".into()), lc_terminal: None }),
-            (12, Proc { tty: String::new(), args: "/x/claude --output-format stream-json".into(), term_program: None, lc_terminal: None }),
+            (11, Proc { tty: "/dev/ttys004".into(), args: "claude --resume".into(), term_program: Some("iTerm.app".into()), lc_terminal: None, child: false }),
+            (12, Proc { tty: String::new(), args: "/x/claude --output-format stream-json".into(), term_program: None, lc_terminal: None, child: false }),
             // 13 is gone; 14's pid now belongs to another program.
-            (14, Proc { tty: "/dev/ttys009".into(), args: "/bin/zsh".into(), term_program: None, lc_terminal: None }),
-            (15, Proc { tty: "/dev/ttys010".into(), args: "claude".into(), term_program: Some("Apple_Terminal".into()), lc_terminal: None }),
+            (14, Proc { tty: "/dev/ttys009".into(), args: "/bin/zsh".into(), term_program: None, lc_terminal: None, child: false }),
+            (15, Proc { tty: "/dev/ttys010".into(), args: "claude".into(), term_program: Some("Apple_Terminal".into()), lc_terminal: None, child: false }),
         ]);
         (home, procs)
     }
@@ -862,9 +890,9 @@ mod tests {
         let asks = home.join("asks");
         let procs = |_: &[u32]| HashMap::from([
             (31, Proc { tty: "/dev/ttys001".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
-                        term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()) }),
+                        term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()), child: false }),
             (32, Proc { tty: "/dev/ttys001".into(), args: "/Applications/Droid Ears.app/Contents/Resources/plugin-relay/bin/claude-relay channel".into(),
-                        term_program: Some("iTerm.app".into()), lc_terminal: None }),
+                        term_program: Some("iTerm.app".into()), lc_terminal: None, child: false }),
         ]);
         assert!(local(&home, &asks, procs).is_empty(), "no record, no mark: nothing to find it by");
 
@@ -904,6 +932,44 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// What was seen on a real Mac: a session started from a phone in an iTerm2 that had been
+    /// opened from inside a Claude Code session. Its tab passed on CLAUDE_CODE_CHILD_SESSION,
+    /// so Claude Code wrote no record at all (the hooks named one that never came), and the
+    /// phone showed "Nothing said yet, or still loading…" for good. It must say why instead,
+    /// and a message is not typed into a session whose answer could never be read.
+    #[test]
+    fn a_session_that_keeps_no_record_says_so_instead_of_staying_empty() {
+        assert!(child_session(Some("1")) && child_session(Some("true")));
+        assert!(!child_session(None) && !child_session(Some("")) && !child_session(Some("0")) && !child_session(Some("false")));
+
+        let home = folder("unrecorded");
+        let config = home.join(".claude");
+        std::fs::create_dir_all(config.join("sessions")).unwrap();
+        let asks = home.join("asks");
+        let id = "f1a17213-7452-45c2-ba08-f2a1bddbddf9";
+        let transcript = config.join(format!("projects/-work/{id}.jsonl")).to_string_lossy().into_owned();
+        mark_started(&asks, 31, &Started { id: id.into(), cwd: "/work/shop".into(), transcript: transcript.clone(), status: "idle".into(), at: 1000.0 }).unwrap();
+        let iterm = |child: bool| move |_: &[u32]| HashMap::from([(31, Proc { tty: "/dev/ttys002".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
+                                                                       term_program: Some("iTerm.app".into()), lc_terminal: None, child })]);
+        let session = &local(&home, &asks, iterm(true))[0];
+        assert!(session.unrecorded, "a part of another session, with no record: unrecorded");
+        assert_eq!(view_only(session).as_deref(), Some(UNRECORDED));
+        assert_eq!(why_not(session, &[]).as_deref(), Some(UNRECORDED));
+
+        // The same session in a clean environment is only new: no record yet, and it takes a message.
+        let session = &local(&home, &asks, iterm(false))[0];
+        assert!(!session.unrecorded);
+        assert_eq!(view_only(session), None);
+
+        // A record that is there after all is read, whatever the environment says.
+        std::fs::create_dir_all(config.join("projects/-work")).unwrap();
+        std::fs::write(&transcript, record()).unwrap();
+        let session = &local(&home, &asks, iterm(true))[0];
+        assert!(!session.unrecorded);
+        assert_eq!(recent(&session.transcript, 1)[0].text, "Good. Ship it.");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     /// A session started from a phone: found by the hooks' mark, then (its first prompt in)
     /// by Claude Code's record, which may name it by another id. What is said in it can be
     /// read all along, busy or not, and it is never view only.
@@ -915,7 +981,7 @@ mod tests {
         std::fs::create_dir_all(config.join("projects/-work-shop")).unwrap();
         let asks = home.join("asks");
         let procs = |_: &[u32]| HashMap::from([(31, Proc { tty: "/dev/ttys001".into(), args: "/Users/me/.nvm/versions/node/v24/bin/claude".into(),
-                                                           term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()) })]);
+                                                           term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()), child: false })]);
         let (first, second) = ("7706b3b0-3f16-4f6b-963c-12c364d903f9", "8817c4c1-4a27-4c7d-a74d-23d475e014a0");
         let record_of = |id: &str| config.join(format!("projects/-work-shop/{id}.jsonl"));
         mark_started(&asks, 31, &Started { id: first.into(), cwd: "/work/shop".into(), transcript: record_of(first).to_string_lossy().into_owned(),
@@ -1130,7 +1196,7 @@ mod tests {
         let asks = home.join("asks");
         let me = std::process::id();
         let procs = move |_: &[u32]| HashMap::from([(me, Proc { tty: "/dev/ttys001".into(), args: "claude".into(),
-                                                               term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()) })]);
+                                                               term_program: Some("iTerm.app".into()), lc_terminal: Some("iTerm2".into()), child: false })]);
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
         // Its turn is over (the Stop hook said idle), but a subagent still runs.
         mark_started(&asks, me, &Started { id: "s-1".into(), cwd: "/work/shop".into(), status: "idle".into(), at: now - 60.0, ..Default::default() }).unwrap();
