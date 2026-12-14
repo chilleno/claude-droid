@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=145
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=156
 T="$(mktemp -d -t eyes-e2e)"
 HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
@@ -46,8 +46,29 @@ check "the phone's own sums are right" "$("$E" --selftest 2>&1 | tail -1)" "PASS
 mkdir -p "$T/home/shop" "$T/home/gone" "$T/home/untrusted"
 T1='{"hasTrustDialogAccepted":true}'
 printf '{"projects":{"%s":%s,"%s":%s,"%s":%s,"%s":{}}}' "$T/home/shop" "$T1" "$T/home/gone" "$T1" "$T/home/never-made" "$T1" "$T/home/untrusted" > "$T/home/.claude.json"
+# The home session runs in the receiver's own terminal, as in Droid Ears: here a pretend
+# Claude (DROID_HOME_PROGRAM) that says where it runs, answers each line with the line and
+# the terminal's size, and on "register" leaves the mark the hooks leave for a Claude that
+# starts (its id, folder, idle), so that it counts as the home session; "unregister" takes
+# it away again.
+mkdir -p "$T/fake"
+cat > "$T/fake/claude" <<'FAKE'
+#!/bin/bash
+echo "$PWD" >> "$E2E_STARTED"
+printf '\033[1;38;5;208m*\033[0m Pretend Claude, in %s (%s)\n' "${PWD##*/}" "$TERM_PROGRAM"
+while IFS= read -r line; do
+  case "$line" in
+    register) printf '{"id":"sess-pty","cwd":"%s","status":"idle","at":%s}' "$PWD" "$(date +%s)" > "$E2E_MARKS/$$.json"; echo "registered" ;;
+    unregister) rm -f "$E2E_MARKS/$$.json"; echo "unregistered" ;;
+    *) printf 'got: %s (%s)\n' "$line" "$(stty size)" ;;
+  esac
+done
+FAKE
+chmod +x "$T/fake/claude"
+mkdir -p "$T/mac/asks/started"
 # The Mac's voice is a pretend one, named in a file (see below): no model, no network.
-HOME="$T/home" DROID_HOME="$T/mac" DROID_PRETEND_OPEN="$T/opened" DROID_FAKE_VOICE="$T/voice" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
+HOME="$T/home" DROID_HOME="$T/mac" DROID_PRETEND_OPEN="$T/opened" DROID_FAKE_VOICE="$T/voice" DROID_HOME_PROGRAM="$T/fake/claude" \
+  E2E_STARTED="$T/started-once" E2E_MARKS="$T/mac/asks/started" "$R" remote receive 0 > "$T/receiver.out" 2>&1 &
 RPID=$!
 until_line "^CODE" "$T/receiver.out" || { echo "FAIL: the receiver did not start"; exit 1; }
 PORT="$(awk '/^PORT/{print $2}' "$T/receiver.out")"; CODE="$(awk '/^CODE/{print $2}' "$T/receiver.out")"
@@ -58,12 +79,13 @@ EPID=$!
 until_line "^THERE" "$T/phone.out" || { echo "FAIL: the phone did not connect"; cat "$T/phone.out"; exit 1; }
 
 until_line "^NAMES Jarvis,claudito,clato" "$T/phone.out" 30 || { echo "FAIL: the phone was not told the names it answers to"; failed=1; }
-# The home session: started by the Mac as it starts (here on paper), in its own folder,
-# which gets a CLAUDE.md that says what it is for.
-until_line "^$HOME_SESSION_DIR	" "$T/opened" 60 || { echo "FAIL: the home session was not started"; failed=1; }
+# The home session: started by the Mac as it starts, in a terminal of its own (no iTerm2
+# tab), in its own folder, which gets a CLAUDE.md that says what it is for.
+until_line "/assistant$" "$T/started-once" 60 || { echo "FAIL: the home session was not started in its terminal"; failed=1; }
+check "and no iTerm2 tab was opened for it" "$(cat "$T/opened" 2>/dev/null | grep -c "^$HOME_SESSION_DIR	")" "0"
 check "its folder tells it what it is for" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay say SESSION_ID TEXT"
 check "and how work goes to a session and comes back as a report" "$(cat "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "claude-relay request SESSION_ID TEXT"
-check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v2:"
+check "between the lines Droid Ears writes anew" "$(head -1 "$HOME_SESSION_DIR/CLAUDE.md" 2>&1)" "<!-- claude-droid home guide v3:"
 check "the phone is listed as there" "$(mac device list)" "Kitchen phone"
 # Both sides say what they speak: alike here, so neither the phone nor the Mac warns.
 check "the Mac says nothing of the phone's version when alike" "$(mac device list | grep -c 'older\|newer')" "0"
@@ -226,7 +248,7 @@ PY
   echo "talk $RECORDING" >&3
   check "with Talk, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
   sed -i '' '/^ears_translate=/d' "$T/mac/config"
-  steps=166
+  steps=177
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -245,6 +267,26 @@ until_line "^TOLD failed: That session is no longer running." "$T/phone.out" 60 
 # The conversation of a session: asked for, answered (empty for one that is not there).
 echo "open nosuch" >&3
 until_line "^LINES 0" "$T/phone.out" 40 || { echo "FAIL: the phone was not sent the session's conversation"; failed=1; }
+
+# The home session's terminal on the phone: offered, opened at the phone's size, its screen
+# so far first, then what comes; keys typed there reach it, and so do words handed to the
+# home session from another program (here what was said after the wake word), through the
+# receiver's socket.
+until_line "^TERMINAL_OFFERED" "$T/phone.out" 40 || { echo "FAIL: the phone was not offered the home session's terminal"; failed=1; }
+echo "terminal-open 48 30" >&3
+until_line "^TERM_RESET 48x30" "$T/phone.out" 40 || { echo "FAIL: the terminal did not start over at the phone's size"; failed=1; }
+until_line "^TERM_LINE \* Pretend Claude, in assistant (DroidEars)" "$T/phone.out" 40 || { echo "FAIL: the phone did not get the screen kept so far"; failed=1; }
+echo "terminal-type hello there" >&3
+until_line "^TERM_LINE got: hello there (30 48)" "$T/phone.out" 40 || { echo "FAIL: what was typed on the phone did not reach the terminal, at the phone's size"; failed=1; }
+echo "terminal-type register" >&3
+until_line "^TERM_LINE registered" "$T/phone.out" 40 || { echo "FAIL: the pretend Claude did not say who it is"; failed=1; }
+until_line "^HOME sess-pty Jarvis" "$T/phone.out" 60 || { echo "FAIL: the Claude in the terminal is not the home session"; failed=1; }
+check "what is said after the wake word goes into the terminal" "$(HOME="$T/home" mac device heard - run the tests)" "HANDED: to Jarvis"
+until_line "^TERM_LINE got: run the tests \[Said aloud to the phone" "$T/phone.out" 40 || { echo "FAIL: the words for the home session were not typed into its terminal"; failed=1; }
+echo "terminal-type unregister" >&3
+until_line "^TERM_LINE unregistered" "$T/phone.out" 40 || { echo "FAIL: the pretend Claude did not take its mark away"; failed=1; }
+echo "terminal-close" >&3
+until_line "^TERMINAL_CLOSED" "$T/phone.out" 20 || { echo "FAIL: the terminal did not close"; failed=1; }
 
 # A new session from the phone: it is offered the folders this home worked in (that
 # exist), and only those are opened; one that went meanwhile is refused in words.
@@ -422,6 +464,10 @@ rm -f "$T/mac/asks/agents/$CPID/agent-1"
 until_last "^DOING" "sess-1: Done" "$T/phone.out" 80 || { echo "FAIL: the session did not finish when its last subagent stopped"; failed=1; }
 stop "$CPID"; CPID=0
 
+# (The pretend Claude in the home session's terminal no longer says who it is: once it ran
+# half a minute, the Mac takes the one below, in another terminal, for the home session.)
+started_at="$(stat -f %m "$T/started-once")"; wait_more=$(( started_at + 32 - $(date +%s) ))
+[ "$wait_more" -gt 0 ] && sleep "$wait_more"
 # The home session runs (a pretend Claude in its folder) beside another session that was
 # heard from later: the phone shows it on its own card, under its name and apart from the
 # other sessions (never in their list); the Talk button goes to it
@@ -440,7 +486,7 @@ echo "dictated what is running now" >&3
 until_line "^DICTATED to sess-h" "$T/phone.out" 30 || { echo "FAIL: the words of the Talk button did not go to the home session"; failed=1; }
 echo "home" >&3
 check "what is said after the wake word goes to the home session" "$(HOME="$PHONE_HOME" mac device heard - run the tests)" "Jarvis: Runs in a terminal other than iTerm2"
-check "the home session was started once" "$(grep -c "^$HOME_SESSION_DIR	" "$T/opened")" "1"
+check "the home session was started once" "$(grep -c . "$T/started-once")" "1"
 # In the home session's conversation another session is picked at the top: what is written
 # (here said with Talk) still goes to the home session, wrapped so that it passes it on word
 # for word. The home session runs with this plugin's channel now (a pretend one, read here):
@@ -556,5 +602,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session that passes messages on$([ "$steps" = 166 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session in a terminal of its own that it shows and types into, and that passes messages on$([ "$steps" = 177 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

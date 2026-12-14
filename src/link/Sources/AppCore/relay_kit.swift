@@ -1376,12 +1376,13 @@ public struct SessionItem: Equatable, Hashable {
      */
     public var agents: UInt32
     /**
-     * "iterm", "terminal", "app".
+     * "iterm", "droid" (the home session's own terminal in Droid Ears), "terminal", "app".
      */
     public var place: String
     /**
      * How a message reaches it: "channel" (handed to the plugin's channel, nothing typed),
-     * "iterm" (typed into its tab), or empty (view only).
+     * "iterm" (typed into its tab), "droid" (typed into Droid Ears' own terminal), or empty
+     * (view only).
      */
     public var via: String
     /**
@@ -1435,11 +1436,12 @@ public struct SessionItem: Equatable, Hashable {
          * Its subagents that still run: it is busy while any does.
          */agents: UInt32, 
         /**
-         * "iterm", "terminal", "app".
+         * "iterm", "droid" (the home session's own terminal in Droid Ears), "terminal", "app".
          */place: String, 
         /**
          * How a message reaches it: "channel" (handed to the plugin's channel, nothing typed),
-         * "iterm" (typed into its tab), or empty (view only).
+         * "iterm" (typed into its tab), "droid" (typed into Droid Ears' own terminal), or empty
+         * (view only).
          */via: String, 
         /**
          * A message can be sent to it right now.

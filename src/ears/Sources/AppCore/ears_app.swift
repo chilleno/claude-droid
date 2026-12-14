@@ -1463,6 +1463,109 @@ public func FfiConverterTypeHomeSettings_lift(_ buf: RustBuffer) throws -> HomeS
 
 
 /**
+ * What the home session's terminal wrote since the view last read (see `home_terminal_read`).
+ */
+public struct HomeTerminalChunk: Equatable, Hashable {
+    public var data: Data
+    /**
+     * Where to read from next time, with `generation`.
+     */
+    public var next: UInt64
+    public var generation: UInt32
+    /**
+     * The view starts over: its screen is cleared before `data` is shown.
+     */
+    public var reset: Bool
+    /**
+     * Its Claude runs now.
+     */
+    public var running: Bool
+    /**
+     * The terminal's size now: the fewest columns and rows of the views open (this one and
+     * the phones'). The view shows the terminal at this size, whatever room it has.
+     */
+    public var cols: UInt16
+    public var rows: UInt16
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(data: Data, 
+        /**
+         * Where to read from next time, with `generation`.
+         */next: UInt64, generation: UInt32, 
+        /**
+         * The view starts over: its screen is cleared before `data` is shown.
+         */reset: Bool, 
+        /**
+         * Its Claude runs now.
+         */running: Bool, 
+        /**
+         * The terminal's size now: the fewest columns and rows of the views open (this one and
+         * the phones'). The view shows the terminal at this size, whatever room it has.
+         */cols: UInt16, rows: UInt16) {
+        self.data = data
+        self.next = next
+        self.generation = generation
+        self.reset = reset
+        self.running = running
+        self.cols = cols
+        self.rows = rows
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HomeTerminalChunk: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHomeTerminalChunk: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HomeTerminalChunk {
+        return
+            try HomeTerminalChunk(
+                data: FfiConverterData.read(from: &buf), 
+                next: FfiConverterUInt64.read(from: &buf), 
+                generation: FfiConverterUInt32.read(from: &buf), 
+                reset: FfiConverterBool.read(from: &buf), 
+                running: FfiConverterBool.read(from: &buf), 
+                cols: FfiConverterUInt16.read(from: &buf), 
+                rows: FfiConverterUInt16.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HomeTerminalChunk, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.data, into: &buf)
+        FfiConverterUInt64.write(value.next, into: &buf)
+        FfiConverterUInt32.write(value.generation, into: &buf)
+        FfiConverterBool.write(value.reset, into: &buf)
+        FfiConverterBool.write(value.running, into: &buf)
+        FfiConverterUInt16.write(value.cols, into: &buf)
+        FfiConverterUInt16.write(value.rows, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHomeTerminalChunk_lift(_ buf: RustBuffer) throws -> HomeTerminalChunk {
+    return try FfiConverterTypeHomeTerminalChunk.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeHomeTerminalChunk_lower(_ value: HomeTerminalChunk) -> RustBuffer {
+    return FfiConverterTypeHomeTerminalChunk.lower(value)
+}
+
+
+/**
  * A sentence made into sound, or why not: 16-bit mono, little-endian, at `rate`.
  */
 public struct MadeVoice: Equatable, Hashable {
@@ -1951,6 +2054,51 @@ public func homeSettings() -> HomeSettings  {
 })
 }
 /**
+ * What the home session's terminal wrote from `next` of the start `generation` on (a
+ * generation of another start: all that is kept, with `reset`), at most `most` bytes.
+ */
+public func homeTerminalRead(generation: UInt32, next: UInt64, most: UInt32) -> HomeTerminalChunk  {
+    return try!  FfiConverterTypeHomeTerminalChunk_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_home_terminal_read(
+        FfiConverterUInt32.lower(generation),
+        FfiConverterUInt64.lower(next),
+        FfiConverterUInt32.lower(most),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Mac's view closed: the terminal takes the phones' size, when one looks.
+ */
+public func homeTerminalUnview()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_home_terminal_unview(uniffiCallStatus
+    )
+}
+}
+/**
+ * The Mac's view is open, with room for this size (again whenever it changes).
+ */
+public func homeTerminalView(cols: UInt16, rows: UInt16)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_home_terminal_view(
+        FfiConverterUInt16.lower(cols),
+        FfiConverterUInt16.lower(rows),uniffiCallStatus
+    )
+}
+}
+/**
+ * Keys typed in the Mac's view, as the terminal sends them. False: it does not run.
+ */
+public func homeTerminalWrite(data: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ears_app_fn_func_home_terminal_write(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
  * The words of a whole recording of a phone, by the Mac's own rules: the name off when it
  * was said after the name (`after_name`), the word fixes, and the translation the Mac's own
  * dictation makes (`ears_translate`), for both, as on the Mac.
@@ -2150,6 +2298,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_app_checksum_func_home_settings() != 42065) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_home_terminal_read() != 34084) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_home_terminal_unview() != 57926) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_home_terminal_view() != 16656) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ears_app_checksum_func_home_terminal_write() != 32816) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ears_app_checksum_func_device_final_words() != 12105) {

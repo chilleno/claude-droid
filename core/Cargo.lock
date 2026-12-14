@@ -1262,6 +1262,7 @@ dependencies = [
 name = "relay-core"
 version = "0.17.0"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
 ]

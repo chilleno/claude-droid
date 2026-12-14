@@ -256,7 +256,8 @@ pub fn deliver(dir: &Path, id: &str, reply: &Reply) -> std::io::Result<()> {
     // Settled in the terminal meanwhile: typing now would land in the prompt line.
     if over_in_record(&ask) { return Ok(()) }
     if let Some(keys) = crate::typing::keys(&ask, reply) {
-        std::thread::spawn(move || { crate::typing::send(&ask.terminal, &ask.tty, &keys); });
+        let data = dir.parent().map(Path::to_path_buf).unwrap_or_default();
+        std::thread::spawn(move || { crate::typing::send(&data, &ask.terminal, &ask.tty, &keys); });
     }
     Ok(())
 }

@@ -135,6 +135,13 @@ struct PromptDraft: Identifiable, Equatable {
     var homeStatus = ""
     /// The home session while it runs (this Mac's only).
     var homeSession: SessionItem? { local.first { $0.home } }
+    /// The home session's terminal in Droid Ears, shown when it is picked (one for the app).
+    @ObservationIgnored let terminal = HomeTerminalFeed()
+    /// Its Claude runs in that terminal.
+    var terminalRunning = false
+    /// Picked in the list while the home session is switched on but not (yet) known as a
+    /// session: its terminal is shown, where Claude may ask something before it starts.
+    static let homeTerminalKey = "~home"
     /// This Mac's other sessions: the home session runs them and is never listed among them.
     var others: [SessionItem] { local.filter { !$0.home } }
 
@@ -186,6 +193,7 @@ struct PromptDraft: Identifiable, Equatable {
             relayTo = nil
             status = "\(relayName.isEmpty ? "That session" : relayName) is no longer running: messages go to \(homeSession?.title ?? homeLabel) again."
         }
+        if selected == Self.homeTerminalKey, homeSession == nil, homeOn { return }
         if selected == nil || picked == nil { selected = all.first?.key; onPick() }
     }
 
@@ -219,7 +227,7 @@ struct PromptDraft: Identifiable, Equatable {
 
     func pick(_ key: String?) {
         // A click on a line that is no session (a computer's name) picks nothing new.
-        guard let key, key != selected, all.contains(where: { $0.key == key }) else { return }
+        guard let key, key != selected, all.contains(where: { $0.key == key }) || (key == Self.homeTerminalKey && homeOn) else { return }
         selected = key
         lines = []
         expanded = []
@@ -258,7 +266,7 @@ struct SessionsView: View {
             if let home = model.homeSession {
                 Section("Home") { homeRow(home).tag(home.key) }
             } else if model.homeOn {
-                Section("Home") { homeOff.selectionDisabled() }
+                Section("Home") { homeOff.tag(SessionsModel.homeTerminalKey) }
             }
             Section("On this Mac") {
                 if model.others.isEmpty {
@@ -311,7 +319,7 @@ struct SessionsView: View {
                 .frame(width: 30, height: 30).background(Color.secondary.opacity(0.15), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.homeLabel).font(Theme.rowTitle).foregroundStyle(.secondary).lineLimit(1)
-                Text("Not running").font(Theme.tiny).foregroundStyle(.secondary)
+                Text(model.terminalRunning ? "Starting in its terminal" : "Not running").font(Theme.tiny).foregroundStyle(.secondary)
                 if !model.homeStatus.isEmpty { Text(model.homeStatus).font(Theme.tiny).foregroundStyle(.tertiary).lineLimit(2) }
             }
         }
@@ -342,7 +350,20 @@ struct SessionsView: View {
     // MARK: the picked session
 
     @ViewBuilder private var detail: some View {
-        if let session = model.picked {
+        if model.selected == SessionsModel.homeTerminalKey, model.picked == nil {
+            // Switched on, its Claude not known as a session yet: its terminal, where it may
+            // be asking something before it starts (the folder's trust question, a sign-in).
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Label(model.homeLabel, systemImage: "house.fill").font(Theme.rowTitle)
+                    Text(model.homeStatus.isEmpty ? "Not running" : model.homeStatus).font(Theme.tiny).foregroundStyle(.secondary).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                Divider()
+                homeTerminal
+            }
+        } else if let session = model.picked {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 3) {
                     if session.home { Label(session.title, systemImage: "house.fill").font(Theme.rowTitle) }
@@ -360,7 +381,9 @@ struct SessionsView: View {
                     relayPicker(session)
                     Divider()
                 }
-                said(session)
+                // The home session: its terminal, as Claude Code shows itself; the others,
+                // what was last said in them.
+                if session.home && session.via == "droid" { homeTerminal } else { said(session) }
                 Divider()
                 composer(session)
             }
@@ -368,6 +391,14 @@ struct SessionsView: View {
             ContentUnavailableView("No session picked", systemImage: "bubble.left.and.bubble.right",
                                    description: Text("Pick a session to see what was last said in it."))
         }
+    }
+
+    /// The home session's terminal: typed into like any terminal (click into it first).
+    private var homeTerminal: some View {
+        HomeTerminalPane(feed: model.terminal)
+            .padding(.leading, 8).padding(.vertical, 4)
+            .background(Color(nsColor: NSColor(calibratedRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Who what is written in the home session's conversation is for: the home session
@@ -477,8 +508,9 @@ struct SessionsView: View {
                         Image(systemName: model.speaking ? "stop.circle.fill" : "mic")
                     }
                     .help(model.speaking ? "Stop: the words go into the message" : "Dictate the message")
+                    // Not for the home session's terminal: Return there is Claude's.
                     Button("Send") { send(session) }
-                        .keyboardShortcut(.defaultAction)
+                        .keyboardShortcut(session.via == "droid" ? nil : .defaultAction)
                         .disabled(!session.canSend || model.sending || model.speaking
                                   || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -487,6 +519,7 @@ struct SessionsView: View {
                      : via != nil ? "Send hands the message to \(session.title), which passes it on to \(via?.title ?? "") as a request: it works on it in a subagent and reports back to \(session.title)."
                      : session.via == "remote" ? "Send hands the message to \(session.computer), which gives it to this session through the plugin's channel. Nothing is typed."
                      : session.via == "channel" ? "Send hands the message to this session through the plugin's channel. Nothing is typed."
+                     : session.via == "droid" ? "Send types the message into the terminal above and presses Return; or click into the terminal and type there."
                      : "Send types the message into this session's iTerm2 tab and presses Return.")
                     .font(Theme.tiny).foregroundStyle(.secondary)
             } else {
@@ -618,6 +651,7 @@ final class SessionsWindow: NSObject, NSWindowDelegate {
         window.center()
         window.delegate = self
         model.onPick = { [unowned self] in look() }
+        model.terminal.onRunning = { [weak model] running in model?.terminalRunning = running }
         model.onSpeak = { [unowned self] in speak() }
         model.onSend = { [unowned self] session, text in send(session, text) }
         model.onSavePrompt = { [unowned self] was, name, text in

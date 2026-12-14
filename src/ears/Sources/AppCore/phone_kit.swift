@@ -742,6 +742,21 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
      */
     func tellViaHome(id: String, home: String, target: String, text: String) 
     
+    /**
+     * It is no longer shown here.
+     */
+    func terminalClose() 
+    
+    /**
+     * Keys typed into it here, as a terminal sends them.
+     */
+    func terminalInput(data: Data) 
+    
+    /**
+     * Show the home session's terminal here, at this size (again whenever it changes).
+     */
+    func terminalOpen(cols: UInt16, rows: UInt16) 
+    
     func there()  -> Bool
     
     /**
@@ -1103,6 +1118,42 @@ open func tellViaHome(id: String, home: String, target: String, text: String)  {
         FfiConverterString.lower(home),
         FfiConverterString.lower(target),
         FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * It is no longer shown here.
+     */
+open func terminalClose()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_terminal_close(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Keys typed into it here, as a terminal sends them.
+     */
+open func terminalInput(data: Data)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_terminal_input(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Show the home session's terminal here, at this size (again whenever it changes).
+     */
+open func terminalOpen(cols: UInt16, rows: UInt16)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_phone_kit_fn_method_devicelink_terminal_open(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt16.lower(cols),
+        FfiConverterUInt16.lower(rows),uniffiCallStatus
     )
 }
 }
@@ -1972,8 +2023,17 @@ public enum DeviceEvent: Equatable, Hashable {
      * not running (then none of `sessions` is `home`); empty: off, or an older Mac.
      * `relays`: the Mac passes on what is written through the home session (`tell_via_home`);
      * false: an older Mac, and the pick of another session is not offered.
+     * `terminal`: the Mac runs the home session in a terminal of its own, which can be shown
+     * here (`terminal_open`); false: an older Mac, and only its conversation is shown.
      */
-    case sessions(sessions: [DeviceSession], home: String, relays: Bool
+    case sessions(sessions: [DeviceSession], home: String, relays: Bool, terminal: Bool
+    )
+    /**
+     * What the home session's terminal wrote, while it is open here: bytes for the terminal
+     * to show as they are. `reset`: clear the screen first. `running`: its Claude runs.
+     * `cols`, `rows`: the terminal's size on the Mac now.
+     */
+    case terminal(reset: Bool, data: Data, running: Bool, cols: UInt16, rows: UInt16
     )
     case told(id: String, session: String, problem: String, waits: Bool
     )
@@ -2060,28 +2120,31 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case 12: return .watch(on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 13: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf), home: try FfiConverterString.read(from: &buf), relays: try FfiConverterBool.read(from: &buf)
+        case 13: return .sessions(sessions: try FfiConverterSequenceTypeDeviceSession.read(from: &buf), home: try FfiConverterString.read(from: &buf), relays: try FfiConverterBool.read(from: &buf), terminal: try FfiConverterBool.read(from: &buf)
         )
         
-        case 14: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf), waits: try FfiConverterBool.read(from: &buf)
+        case 14: return .terminal(reset: try FfiConverterBool.read(from: &buf), data: try FfiConverterData.read(from: &buf), running: try FfiConverterBool.read(from: &buf), cols: try FfiConverterUInt16.read(from: &buf), rows: try FfiConverterUInt16.read(from: &buf)
         )
         
-        case 15: return .dictated(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        case 15: return .told(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf), waits: try FfiConverterBool.read(from: &buf)
         )
         
-        case 16: return .lines(session: try FfiConverterString.read(from: &buf), lines: try FfiConverterSequenceTypeDeviceLine.read(from: &buf)
+        case 16: return .dictated(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
-        case 17: return .folders(folders: try FfiConverterSequenceTypeDeviceFolder.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        case 17: return .lines(session: try FfiConverterString.read(from: &buf), lines: try FfiConverterSequenceTypeDeviceLine.read(from: &buf)
         )
         
-        case 18: return .started(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
+        case 18: return .folders(folders: try FfiConverterSequenceTypeDeviceFolder.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
-        case 19: return .lost(id: try FfiConverterString.read(from: &buf), why: try FfiConverterString.read(from: &buf)
+        case 19: return .started(id: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), problem: try FfiConverterString.read(from: &buf)
         )
         
-        case 20: return .mac(protocol: try FfiConverterUInt32.read(from: &buf), app: try FfiConverterString.read(from: &buf), banner: try FfiConverterString.read(from: &buf)
+        case 20: return .lost(id: try FfiConverterString.read(from: &buf), why: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 21: return .mac(protocol: try FfiConverterUInt32.read(from: &buf), app: try FfiConverterString.read(from: &buf), banner: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -2165,15 +2228,25 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             FfiConverterBool.write(on, into: &buf)
             
         
-        case let .sessions(sessions,home,relays):
+        case let .sessions(sessions,home,relays,terminal):
             writeInt(&buf, Int32(13))
             FfiConverterSequenceTypeDeviceSession.write(sessions, into: &buf)
             FfiConverterString.write(home, into: &buf)
             FfiConverterBool.write(relays, into: &buf)
+            FfiConverterBool.write(terminal, into: &buf)
+            
+        
+        case let .terminal(reset,data,running,cols,rows):
+            writeInt(&buf, Int32(14))
+            FfiConverterBool.write(reset, into: &buf)
+            FfiConverterData.write(data, into: &buf)
+            FfiConverterBool.write(running, into: &buf)
+            FfiConverterUInt16.write(cols, into: &buf)
+            FfiConverterUInt16.write(rows, into: &buf)
             
         
         case let .told(id,session,problem,waits):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(15))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(session, into: &buf)
             FfiConverterString.write(problem, into: &buf)
@@ -2181,26 +2254,26 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             
         
         case let .dictated(id,text,problem):
-            writeInt(&buf, Int32(15))
+            writeInt(&buf, Int32(16))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(text, into: &buf)
             FfiConverterString.write(problem, into: &buf)
             
         
         case let .lines(session,lines):
-            writeInt(&buf, Int32(16))
+            writeInt(&buf, Int32(17))
             FfiConverterString.write(session, into: &buf)
             FfiConverterSequenceTypeDeviceLine.write(lines, into: &buf)
             
         
         case let .folders(folders,problem):
-            writeInt(&buf, Int32(17))
+            writeInt(&buf, Int32(18))
             FfiConverterSequenceTypeDeviceFolder.write(folders, into: &buf)
             FfiConverterString.write(problem, into: &buf)
             
         
         case let .started(id,session,title,problem):
-            writeInt(&buf, Int32(18))
+            writeInt(&buf, Int32(19))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(session, into: &buf)
             FfiConverterString.write(title, into: &buf)
@@ -2208,13 +2281,13 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             
         
         case let .lost(id,why):
-            writeInt(&buf, Int32(19))
+            writeInt(&buf, Int32(20))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(why, into: &buf)
             
         
         case let .mac(`protocol`,app,banner):
-            writeInt(&buf, Int32(20))
+            writeInt(&buf, Int32(21))
             FfiConverterUInt32.write(`protocol`, into: &buf)
             FfiConverterString.write(app, into: &buf)
             FfiConverterString.write(banner, into: &buf)
@@ -2827,6 +2900,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_tell_via_home() != 25155) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_terminal_close() != 62127) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_terminal_input() != 6463) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_phone_kit_checksum_method_devicelink_terminal_open() != 61034) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_method_devicelink_there() != 54021) {

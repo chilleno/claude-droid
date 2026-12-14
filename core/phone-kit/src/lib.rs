@@ -188,7 +188,13 @@ pub enum DeviceEvent {
     /// not running (then none of `sessions` is `home`); empty: off, or an older Mac.
     /// `relays`: the Mac passes on what is written through the home session (`tell_via_home`);
     /// false: an older Mac, and the pick of another session is not offered.
-    Sessions { sessions: Vec<DeviceSession>, home: String, relays: bool },
+    /// `terminal`: the Mac runs the home session in a terminal of its own, which can be shown
+    /// here (`terminal_open`); false: an older Mac, and only its conversation is shown.
+    Sessions { sessions: Vec<DeviceSession>, home: String, relays: bool, terminal: bool },
+    /// What the home session's terminal wrote, while it is open here: bytes for the terminal
+    /// to show as they are. `reset`: clear the screen first. `running`: its Claude runs.
+    /// `cols`, `rows`: the terminal's size on the Mac now.
+    Terminal { reset: bool, data: Vec<u8>, running: bool, cols: u16, rows: u16 },
     Told { id: String, session: String, problem: String, waits: bool },
     Dictated { id: String, text: String, problem: String },
     Lines { session: String, lines: Vec<DeviceLine> },
@@ -346,7 +352,8 @@ impl DeviceLink {
             Event::Names { names, pause } => DeviceEvent::Names { names, pause },
             Event::Lost { id, why } => DeviceEvent::Lost { id, why },
             Event::Watch { on } => DeviceEvent::Watch { on },
-            Event::Sessions { sessions, home, relays } => DeviceEvent::Sessions { home, relays, sessions: sessions.into_iter().map(|s| DeviceSession {
+            Event::Terminal { reset, data, running, cols, rows } => DeviceEvent::Terminal { reset, data, running, cols, rows },
+            Event::Sessions { sessions, home, relays, terminal } => DeviceEvent::Sessions { home, relays, terminal, sessions: sessions.into_iter().map(|s| DeviceSession {
                 id: s.id, title: s.title, line: s.line, status: s.status, why_not: s.why_not, chosen: s.chosen, waiting: s.waiting, since: s.since, agents: s.agents, home: s.home, asks: s.asks }).collect() },
             Event::Told { id, session, problem, waits } => DeviceEvent::Told { id, session, problem, waits },
             Event::Dictated { id, text, problem } => DeviceEvent::Dictated { id, text, problem },
@@ -392,6 +399,12 @@ impl DeviceLink {
     pub fn start_session(&self, id: String, folder: String, text: String) { self.link.start_session(&id, &folder, &text) }
     /// The session whose conversation the device shows now ("": none any more).
     pub fn open(&self, session: String) { self.link.open(&session) }
+    /// Show the home session's terminal here, at this size (again whenever it changes).
+    pub fn terminal_open(&self, cols: u16, rows: u16) { self.link.terminal_open(cols, rows) }
+    /// It is no longer shown here.
+    pub fn terminal_close(&self) { self.link.terminal_close() }
+    /// Keys typed into it here, as a terminal sends them.
+    pub fn terminal_input(&self, data: Vec<u8>) { self.link.terminal_input(&data) }
     /// The session that what is said aloud at the device goes to ("": the Mac chooses).
     pub fn choose(&self, session: String) { self.link.choose(&session) }
     /// Someone at the device stopped the watching.

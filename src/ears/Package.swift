@@ -18,7 +18,11 @@ let package = Package(
         // What this app shares with Droid Link: finding Claude Code, opening at login.
         .package(path: "../common"),
         // Pinned to a known-good commit; FluidAudio has no version tags we can rely on.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", revision: "16780f04d2ece24f67d0fc00efccd0296491c1a8")
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", revision: "16780f04d2ece24f67d0fc00efccd0296491c1a8"),
+        // The home session's terminal in the Sessions window (MIT). Pinned to a release: the
+        // last one before its Metal renderer, whose shaders need Xcode's separately installed
+        // Metal toolchain to build.
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.11.2")
     ],
     targets: [
         // The Rust core as this app sees it: the C headers, then the Swift bindings made
@@ -33,7 +37,7 @@ let package = Package(
         .executableTarget(name: "ears-translate", path: "Sources/translate"),
         .executableTarget(
             name: "ears",
-            dependencies: [.product(name: "FluidAudio", package: "FluidAudio"), "AppCore",
+            dependencies: [.product(name: "FluidAudio", package: "FluidAudio"), .product(name: "SwiftTerm", package: "SwiftTerm"), "AppCore",
                            .product(name: "ClaudeSetup", package: "common"), .product(name: "OpenAtLogin", package: "common")],
             path: "Sources/ears",
             linkerSettings: [

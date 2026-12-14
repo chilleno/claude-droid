@@ -945,7 +945,18 @@ public struct SessionsSheet: View {
         // The home session's conversation: what is written may be for another session,
         // which the home session passes on.
         if session.home, model.offersRelay { RelayPicker(model: model, home: session, now: now) }
-        chat
+        // The home session, on a Mac that runs it in a terminal of its own: that terminal,
+        // as Claude Code shows itself there; or what was last said, as before.
+        if session.home, model.homeTerminal {
+            Picker("Show", selection: Binding(get: { model.showTerminal }, set: { model.showTerminal = $0 })) {
+                Text("Terminal").tag(true)
+                Text("Chat").tag(false)
+            }
+            .pickerStyle(.segmented)
+            if model.showTerminal { HomeTerminalBox(model: model).frame(minHeight: 260) } else { chat }
+        } else {
+            chat
+        }
         // The question waits on the home screen, which this sheet covers.
         if session.waiting { answerIt("Claude asks you something here. Answer it") }
         if session.whyNot.isEmpty {

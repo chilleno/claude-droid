@@ -411,8 +411,9 @@ makes the decisions is separate from the app that shows them.
 ## Licence
 
 MIT — see [LICENSE](LICENSE). What it builds on keeps its own licence: the speech library
-FluidAudio (Apache-2.0), the Parakeet speech models it downloads, and the Rust crates listed
-in `core/Cargo.lock` (MIT, Apache-2.0 and MPL-2.0).
+FluidAudio (Apache-2.0), the Parakeet speech models it downloads, the terminal view SwiftTerm
+(MIT; its notice is in `src/eyes/Sources/EyesKit/Licences/SwiftTerm.txt` and ships inside both
+apps), and the Rust crates listed in `core/Cargo.lock` (MIT, Apache-2.0 and MPL-2.0).
 
 This is a fan project, not affiliated with or endorsed by Anthropic, Disney or Lucasfilm:
 "Claude" and "Claude Code" are Anthropic's names, used here only to say what the toolkit

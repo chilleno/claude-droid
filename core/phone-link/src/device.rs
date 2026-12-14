@@ -43,7 +43,9 @@ pub enum Event {
     /// The Claude sessions on the Mac that this device may talk to, and the home session's
     /// name while it is switched on there (empty: off, or not told).
     /// `relays`: the Mac passes on what is written through the home session (`tell_via_home`).
-    Sessions { sessions: Vec<crate::wire::SessionBrief>, home: String, relays: bool },
+    Sessions { sessions: Vec<crate::wire::SessionBrief>, home: String, relays: bool, terminal: bool },
+    /// What the home session's terminal wrote, while it is open here (`Link::terminal_open`).
+    Terminal { reset: bool, data: Vec<u8>, running: bool, cols: u16, rows: u16 },
     /// What the Mac understood of what was said with the Talk button, or why nothing.
     Dictated { id: String, text: String, problem: String },
     /// What was last said in the session that is open here.
@@ -238,6 +240,11 @@ impl Link {
     pub fn start_session(&self, id: &str, folder: &str, text: &str) { self.send(Message::Start { id: id.into(), folder: folder.into(), text: text.into() }) }
     /// The session whose conversation is shown here now ("": none any more).
     pub fn open(&self, session: &str) { self.send(Message::Open { session: session.into() }) }
+    /// Show the home session's terminal here, at this size (again when it changes).
+    pub fn terminal_open(&self, cols: u16, rows: u16) { self.send(Message::TermOpen { cols, rows }) }
+    pub fn terminal_close(&self) { self.send(Message::TermClose) }
+    /// Keys typed into it here, as a terminal sends them.
+    pub fn terminal_input(&self, data: &[u8]) { if !data.is_empty() { self.send(Message::TermInput { data: hex(data) }) } }
     /// The session that what is said aloud here goes to ("": the Mac chooses).
     pub fn choose(&self, session: &str) { self.send(Message::Choose { session: session.into() }) }
 
@@ -436,7 +443,10 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             Message::Follow { on } => tell(shared, Event::Follow { on }),
             Message::Names { names, pause } => tell(shared, Event::Names { names, pause }),
             Message::Watch { on } => tell(shared, Event::Watch { on }),
-            Message::Sessions { sessions, home, relays } => tell(shared, Event::Sessions { sessions, home, relays }),
+            Message::Sessions { sessions, home, relays, terminal } => tell(shared, Event::Sessions { sessions, home, relays, terminal }),
+            Message::TermOutput { reset, data, running, cols, rows } => {
+                if let Some(data) = pair_net::keys::unhex(&data) { tell(shared, Event::Terminal { reset, data, running, cols, rows }) }
+            }
             Message::Told { id, session, problem, waits } => tell(shared, Event::Told { id, session, problem, waits }),
             Message::Lines { session, lines } => tell(shared, Event::Lines { session, lines }),
             Message::Dictated { id, text, problem } => tell(shared, Event::Dictated { id, text, problem }),

@@ -368,6 +368,21 @@ void uniffi_phone_kit_fn_method_devicelink_tell(uint64_t ptr, RustBuffer id, Rus
 void uniffi_phone_kit_fn_method_devicelink_tell_via_home(uint64_t ptr, RustBuffer id, RustBuffer home, RustBuffer target, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TERMINAL_CLOSE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TERMINAL_CLOSE
+void uniffi_phone_kit_fn_method_devicelink_terminal_close(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TERMINAL_INPUT
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TERMINAL_INPUT
+void uniffi_phone_kit_fn_method_devicelink_terminal_input(uint64_t ptr, RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TERMINAL_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_TERMINAL_OPEN
+void uniffi_phone_kit_fn_method_devicelink_terminal_open(uint64_t ptr, uint16_t cols, uint16_t rows, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_THERE
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_METHOD_DEVICELINK_THERE
 int8_t uniffi_phone_kit_fn_method_devicelink_there(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -971,6 +986,24 @@ uint16_t uniffi_phone_kit_checksum_method_devicelink_tell(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL_VIA_HOME
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TELL_VIA_HOME
 uint16_t uniffi_phone_kit_checksum_method_devicelink_tell_via_home(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TERMINAL_CLOSE
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TERMINAL_CLOSE
+uint16_t uniffi_phone_kit_checksum_method_devicelink_terminal_close(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TERMINAL_INPUT
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TERMINAL_INPUT
+uint16_t uniffi_phone_kit_checksum_method_devicelink_terminal_input(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TERMINAL_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_CHECKSUM_METHOD_DEVICELINK_TERMINAL_OPEN
+uint16_t uniffi_phone_kit_checksum_method_devicelink_terminal_open(void
     
 );
 #endif

@@ -471,7 +471,8 @@ pub fn hand_waiting(home: &Path, key: &str, sessions: &[relay_core::sessions::Se
 pub fn answer_to(lines: &[relay_core::sessions::Line], sent: &str) -> Option<String> {
     // Typed into a terminal the message is one line; through the channel it keeps its own.
     let flat = |text: &str| relay_core::sessions::typed_text(text);
-    let begins = flat(sent);
+    // The conversation shows the user's own words, without the wrapping: so is it looked for.
+    let begins = flat(&relay_core::home::shown_words(sent));
     if begins.is_empty() { return None }
     let asked = lines.iter().rposition(|line| line.user && flat(&line.text).starts_with(&begins))?;
     lines[asked + 1..].iter().rev().find(|line| !line.user).map(|line| line.text.clone())
@@ -940,7 +941,7 @@ impl Part for Talk {
              home_name(with.home))
         } else { (vec![], String::new()) };
         if self.told.as_ref() != Some(&told) {
-            with.channel.send(&Message::Sessions { sessions: told.0.clone(), home: told.1.clone(), relays: true })?;
+            with.channel.send(&Message::Sessions { sessions: told.0.clone(), home: told.1.clone(), relays: true, terminal: true })?;
             self.told = Some(told);
         }
         Ok(())
@@ -991,6 +992,70 @@ impl Part for Talk {
                 with.channel.send(&Message::Told { id: id.clone(), session, problem, waits })?;
                 self.looked = None;
                 self.handed = None;
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+}
+
+/// The home session's terminal (`relay_core::terminal`), on a device that has it open: all
+/// that is kept of the screen first, then what comes, gathered between two turns (a
+/// twentieth of a second) and sent in pieces of `PIECE` at most. Keys typed there go into
+/// it; its size counts while it is open (`relay_core::terminal::size_for`). Only while
+/// listening is allowed for the device and messages are on there, as for its conversation.
+#[derive(Default)]
+struct HomeScreen {
+    /// The device's view, while it is open: the start it read and where it is.
+    open: Option<(u32, u64)>,
+    key: String,
+}
+
+impl HomeScreen {
+    fn close(&mut self) {
+        if self.open.take().is_some() { relay_core::terminal::unview(&self.key) }
+    }
+}
+
+impl Drop for HomeScreen { fn drop(&mut self) { self.close() } }
+
+/// The most pieces of a terminal's output sent at one turn: catching up goes quickly, and
+/// the rest of the conversation still has its turn.
+const TERMINAL_PIECES: usize = 8;
+
+impl Part for HomeScreen {
+    fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        let Some((mut generation, mut next)) = self.open else { return Ok(()) };
+        if !(with.peer.listen && with.state.messages) { self.close(); return Ok(()) }
+        for _ in 0..TERMINAL_PIECES {
+            let chunk = relay_core::terminal::read(generation, next, crate::wire::PIECE);
+            let fresh = chunk.generation != generation || chunk.next != next || chunk.reset;
+            if !fresh { break }
+            with.channel.send(&Message::TermOutput { reset: chunk.reset, data: hex(&chunk.data), running: chunk.running, cols: chunk.cols, rows: chunk.rows })?;
+            (generation, next) = (chunk.generation, chunk.next);
+            if chunk.data.is_empty() { break }
+        }
+        self.open = Some((generation, next));
+        Ok(())
+    }
+    fn take(&mut self, with: &mut With, message: &Message) -> io::Result<bool> {
+        match message {
+            Message::TermOpen { cols, rows } => {
+                if !(with.peer.listen && with.state.messages) {
+                    with.channel.send(&Message::Show { id: new_id(), title: "Not shown".into(),
+                        text: "Talking to Claude from this phone is switched off on the Mac (My devices › Listening).".into(), seconds: 8, notice: String::new(), session: String::new() })?;
+                    return Ok(true)
+                }
+                self.key = with.key.to_string();
+                relay_core::terminal::view(with.key, *cols, *rows);
+                // Opened anew: all of it again. Only a new size: it goes on where it was.
+                if self.open.is_none() { self.open = Some((u32::MAX, u64::MAX)) }
+            }
+            Message::TermClose => self.close(),
+            Message::TermInput { data } => {
+                if self.open.is_some() && with.peer.listen {
+                    if let Some(bytes) = unhex(data).filter(|b| b.len() <= 4096) { relay_core::terminal::write(&bytes); }
+                }
             }
             _ => return Ok(false),
         }
@@ -1462,7 +1527,7 @@ impl Part for Position {
 fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut DeviceState, stop: &AtomicBool) -> io::Result<()> {
     let mine = folder(home, key);
     let mut parts: Vec<Box<dyn Part>> = vec![
-        Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Talk::default()), Box::new(NewSessions::default()), Box::new(Answers::default()), Box::new(Outbox),
+        Box::new(Names::default()), Box::new(LiveView::default()), Box::new(Questions::default()), Box::new(Talk::default()), Box::new(HomeScreen::default()), Box::new(NewSessions::default()), Box::new(Answers::default()), Box::new(Outbox),
         Box::new(Results::default()), Box::new(Heard::default()), Box::new(Position), Box::new(Push),
     ];
     let mut touched = Instant::now();

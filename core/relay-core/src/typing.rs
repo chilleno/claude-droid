@@ -8,12 +8,14 @@
 use crate::asks::{Ask, Kind, Reply};
 
 /// One key, or a run of text, for the terminal.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Key { Text(String), Escape, Enter }
 
 /// The terminal the hook runs in, from what the terminal puts into the environment. Only
-/// the ones that can be reached by device: iTerm2.
+/// the ones that can be reached by device: iTerm2, and the home session's own terminal in
+/// Droid Ears ("droid", `crate::terminal`).
 pub fn terminal(term_program: Option<&str>, lc_terminal: Option<&str>) -> Option<&'static str> {
+    if term_program == Some(crate::terminal::TERM_PROGRAM_NAME) { return Some(crate::terminal::PLACE) }
     (term_program == Some("iTerm.app") || lc_terminal == Some("iTerm2")).then_some("iterm")
 }
 
@@ -85,7 +87,9 @@ pub fn iterm_script(tty: &str, key: &Key) -> String {
 
 /// Type the keys, one write each (Claude Code drops what comes after the first key of one
 /// write), a moment apart. False when the session was not found or the terminal refused.
-pub fn send(terminal: &str, tty: &str, keys: &[Key]) -> bool {
+/// `data`: the data folder, where the app that runs the home session's terminal listens.
+pub fn send(data: &std::path::Path, terminal: &str, tty: &str, keys: &[Key]) -> bool {
+    if terminal == crate::terminal::PLACE { return crate::terminal::send_keys(data, tty, keys) }
     if terminal != "iterm" { return false }
     for (n, key) in keys.iter().enumerate() {
         if n > 0 { std::thread::sleep(std::time::Duration::from_millis(250)) }
@@ -119,6 +123,7 @@ mod tests {
         assert_eq!(terminal(None, Some("iTerm2")), Some("iterm"));
         assert_eq!(terminal(Some("Apple_Terminal"), None), None);
         assert_eq!(terminal(None, None), None);
+        assert_eq!(terminal(Some("DroidEars"), Some("iTerm2")), Some("droid"), "the home session's own terminal");
     }
 
     #[test]

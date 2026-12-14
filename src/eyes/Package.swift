@@ -21,6 +21,10 @@ let package = Package(
     name: "eyes",
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [.library(name: "EyesKit", targets: ["EyesKit"])],
+    dependencies: [
+        // The home session's terminal (MIT), as on the Mac: pinned to the same release.
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.11.2")
+    ],
     targets: [
         // The Rust core as this app sees it: the C headers, then the Swift bindings made
         // from them. Both are build output (see `core_for` in bin/droidctl).
@@ -30,7 +34,9 @@ let package = Package(
                 path: "Sources/AppCore",
                 linkerSettings: [.unsafeFlags(["-L", coreLibrary], .when(platforms: [.macOS])),
                                  .linkedLibrary("eyes_app", .when(platforms: [.macOS]))]),
-        .target(name: "EyesKit", dependencies: ["AppCore"], path: "Sources/EyesKit"),
+        // Licences: the notices of what it is built with (SwiftTerm), shipped inside the app.
+        .target(name: "EyesKit", dependencies: ["AppCore", .product(name: "SwiftTerm", package: "SwiftTerm")], path: "Sources/EyesKit",
+                resources: [.copy("Licences")]),
         .executableTarget(name: "eyes-mac", dependencies: ["EyesKit"], path: "Sources/eyes-mac"),
     ] + (coreForPhones ? [.binaryTarget(name: "EyesAppLib", path: "build/EyesAppLib.xcframework")] : [])
 )

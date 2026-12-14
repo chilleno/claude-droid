@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -51,14 +51,14 @@ enum Pictures {
                              DeviceFolder(path: "/Users/me/Documents/GitHub/claude-droid", name: "claude-droid"), DeviceFolder(path: "/Users/me/notes", name: "notes")]
             model.newFolder = "/Users/me/work/shop-api"
             model.firstMessage = "Look at why the orders endpoint is slow."
-        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home", "session-home-relay", "session-toast":
+        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home", "session-home-relay", "session-toast", "session-home-terminal":
             model.names = ["claudito"]
             model.sessions = [
                 DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "idle", whyNot: "", chosen: true, waiting: false, since: 0, agents: 0, home: false, asks: []),
                 DeviceSession(id: "b", title: "Write the release notes", line: "claude-droid · main", status: "busy", whyNot: "", chosen: false, waiting: name == "session-busy", since: 0, agents: name == "sessions" ? 1 : 0, home: false, asks: []),
                 DeviceSession(id: "c", title: "shop-api", line: "shop-api · main", status: "idle", whyNot: "", chosen: false, waiting: false, since: 0, agents: 0, home: false, asks: [])]
             // The Mac keeps a home session: its card first, apart from the others, working.
-            if name == "sessions-home" || name == "session-home-relay" {
+            if name == "sessions-home" || name == "session-home-relay" || name == "session-home-terminal" {
                 model.names = ["Jarvis", "claudito"]; model.homeName = "Jarvis"; model.sessions[0].chosen = false
                 model.sessions.insert(DeviceSession(id: "h", title: "Jarvis", line: "home · Opus 5.5", status: "busy", whyNot: "", chosen: false, waiting: false, since: 0, agents: 2, home: true, asks: []), at: 0)
             }
@@ -73,6 +73,14 @@ enum Pictures {
                                DeviceLine(user: false, text: "Three sessions: **Fix the login redirect** is done, the release notes are being written, shop-api is idle.")]
                 model.relay(to: model.sessions[1])
                 model.writing = "Run the tests again and tell me what fails."
+            }
+            // The home session's terminal, on a Mac that runs it in one: Claude Code as it shows
+            // itself there (made up), the keys its menus need, and the writing box.
+            if name == "session-home-terminal" {
+                model.relays = true; model.homeTerminal = true; model.sessionsOpen = true; model.picked = "h"
+                model.sessions[0].status = "idle"; model.sessions[0].agents = 0
+                // The size the phone's room makes it (the Mac's view is closed).
+                model.terminal.pretend(pretendHomeScreen(cols: 46), cols: 46, rows: 22)
             }
             // A session finished while another one's conversation is open: the notice passes
             // at the top, away from the writing box.

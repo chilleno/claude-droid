@@ -61,3 +61,42 @@ pub fn home_said(text: String) -> DeviceHanded {
         Err(problem) => DeviceHanded { session: String::new(), problem, waits: false },
     }
 }
+
+// ---- its terminal, in the Sessions window ----
+
+/// What the home session's terminal wrote since the view last read (see `home_terminal_read`).
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct HomeTerminalChunk {
+    pub data: Vec<u8>,
+    /// Where to read from next time, with `generation`.
+    pub next: u64,
+    pub generation: u32,
+    /// The view starts over: its screen is cleared before `data` is shown.
+    pub reset: bool,
+    /// Its Claude runs now.
+    pub running: bool,
+    /// The terminal's size now: the fewest columns and rows of the views open (this one and
+    /// the phones'). The view shows the terminal at this size, whatever room it has.
+    pub cols: u16,
+    pub rows: u16,
+}
+
+/// What the home session's terminal wrote from `next` of the start `generation` on (a
+/// generation of another start: all that is kept, with `reset`), at most `most` bytes.
+#[uniffi::export]
+pub fn home_terminal_read(generation: u32, next: u64, most: u32) -> HomeTerminalChunk {
+    let chunk = relay_core::terminal::read(generation, next, most as usize);
+    HomeTerminalChunk { data: chunk.data, next: chunk.next, generation: chunk.generation, reset: chunk.reset, running: chunk.running, cols: chunk.cols, rows: chunk.rows }
+}
+
+/// Keys typed in the Mac's view, as the terminal sends them. False: it does not run.
+#[uniffi::export]
+pub fn home_terminal_write(data: Vec<u8>) -> bool { relay_core::terminal::write(&data) }
+
+/// The Mac's view is open, with room for this size (again whenever it changes).
+#[uniffi::export]
+pub fn home_terminal_view(cols: u16, rows: u16) { relay_core::terminal::view(relay_core::terminal::MAC, cols, rows) }
+
+/// The Mac's view closed: the terminal takes the phones' size, when one looks.
+#[uniffi::export]
+pub fn home_terminal_unview() { relay_core::terminal::unview(relay_core::terminal::MAC) }

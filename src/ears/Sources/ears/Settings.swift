@@ -348,7 +348,7 @@ struct SettingsView: View {
                 }
                 if (model.on["home_session"] ?? false), !model.homeStatus.isEmpty { note(model.homeStatus) }
             } header: { Text("Home session") } footer: {
-                note("One Claude session that stays open in iTerm2 and talks to the others for you: it reads them, sends them messages and reports back, here and on paired computers. What you say after its name goes to it, on the Mac and on your phones; so does a phone's Talk button unless you pick another session there. The name is the first wake word. Edits and commands it wants to run itself are asked of you first. Changing the folder starts it anew there.")
+                note("One Claude session that Droid Ears keeps running in a terminal of its own (at the top of the Sessions window, and on your phones) and that talks to the others for you: it reads them, sends them messages and reports back, here and on paired computers. What you say after its name goes to it, on the Mac and on your phones; so does a phone's Talk button unless you pick another session there. The name is the first wake word. Edits and commands it wants to run itself are asked of you first. Changing the folder starts it anew there.")
             }
             Section {
                 more("claude") {

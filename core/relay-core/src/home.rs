@@ -1,5 +1,6 @@
 //! The home session: one Claude Code session that is always open on this Mac, so that the
-//! user talks to one place. It runs in an iTerm2 tab that Droid Ears keeps open, in a folder
+//! user talks to one place. Droid Ears runs it itself, in a terminal of its own
+//! (`crate::terminal`) shown at the top of its Sessions window and on the phones, in a folder
 //! of its own (its memory and history are kept there), and it does its work through the
 //! other sessions: it reads them and sends them messages (`claude-relay sessions`,
 //! `claude-relay say`), on this Mac and on the paired computers, and reports back.
@@ -12,14 +13,18 @@
 //! sessions, and anything risky it does itself (an edit, a command) is asked of the user,
 //! at the notch and on the phones, like any other session's question.
 //!
-//! Started only once the user switched it on in Settings. When its tab or its Claude ends
-//! it is started again, after a pause that grows each time it ends soon after starting;
-//! after a few such ends in a row it is left alone (a Claude that cannot start would
-//! otherwise open tab after tab).
+//! Started only once the user switched it on in Settings, and ended when it is switched off.
+//! When its Claude ends it is started again, after a pause that grows each time it ends soon
+//! after starting; after a few such ends in a row it is left alone (a Claude that cannot
+//! start would otherwise start again and again).
+//!
+//! Before 0.18 it ran in an iTerm2 tab. One still running there after an update is left as
+//! it is, an ordinary session in its folder: the home session is the one in Droid Ears'
+//! terminal, and no tab is opened for it any more.
 
 use crate::sessions::Session;
 use crate::settings::Settings;
-use crate::starting::{typable, Project};
+use crate::starting::typable;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -94,7 +99,7 @@ pub fn guide(label: &str) -> String {
 }
 
 /// The lines around the guide. The version is the guide's: it changes when the text does.
-pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v2: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
+pub const GUIDE_BEGIN: &str = "<!-- claude-droid home guide v3: Droid Ears writes what is between these lines anew when the home session starts. Your own notes go above or below them. -->";
 pub const GUIDE_END: &str = "<!-- end of the claude-droid home guide -->";
 /// Said between a guide from before the lines that the user changed, kept, and the guide of now.
 const CHANGED_BEFORE: &str = "The guide below is the one of now, written by Droid Ears: where it differs from the text above, it holds.";
@@ -106,7 +111,8 @@ fn guide_text(label: &str) -> String {
 
 You are "{label}", the user's home session: the one Claude Code session that is always open on
 their Mac. The user talks to you, by voice or in writing, on the Mac or on a phone; the other
-Claude Code sessions do the work. Droid Ears (the user's app) keeps you running in an iTerm2 tab.
+Claude Code sessions do the work. Droid Ears (the user's app) keeps you running in a terminal of its
+own, which the user sees at the top of its Sessions window and on their phones.
 
 Your job is to orchestrate:
 - hand requests to the right session, and send messages to sessions;
@@ -282,11 +288,27 @@ pub fn same_folder(a: &Path, b: &Path) -> bool {
     matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
 }
 
-/// The home session among those running: one of this Mac's that runs in its folder (the
-/// one heard from last, should there be more).
+/// The home session among those running: one of this Mac's that runs in its folder, in
+/// Droid Ears' terminal when one runs there (a home session of before, still in an iTerm2
+/// tab in the same folder, is then an ordinary session); else the one heard from last.
+/// While its Claude has just been started in that terminal and has not said who it is yet,
+/// none (an old one in the folder is not to get what is meant for the new one).
 pub fn find<'a>(sessions: &'a [Session], folder: &Path) -> Option<&'a Session> {
-    sessions.iter().filter(|s| s.info.computer.is_empty() && !s.info.cwd.is_empty() && same_folder(Path::new(&s.info.cwd), folder))
-        .max_by(|a, b| a.updated.total_cmp(&b.updated))
+    let starting = crate::terminal::runs_in(folder) && crate::terminal::since_start().is_some_and(|d| d.as_secs_f64() < GRACE);
+    find_with(sessions, folder, starting)
+}
+
+/// `find`, with whether Droid Ears' terminal has just started its Claude in this program
+/// (`terminal_starts`).
+pub fn find_with<'a>(sessions: &'a [Session], folder: &Path, terminal_starts: bool) -> Option<&'a Session> {
+    let here: Vec<&Session> = sessions.iter().filter(|s| s.info.computer.is_empty() && !s.info.cwd.is_empty() && same_folder(Path::new(&s.info.cwd), folder)).collect();
+    let own = |s: &&Session| s.place == crate::terminal::PLACE;
+    let newest = |list: Vec<&'a Session>| list.into_iter().max_by(|a, b| a.updated.total_cmp(&b.updated));
+    if here.iter().any(own) { return newest(here.into_iter().filter(own).collect()) }
+    // Its terminal has just started it, and its Claude has not said who it is yet: not
+    // another one meanwhile.
+    if terminal_starts { return None }
+    newest(here)
 }
 
 /// Its id among those running, when it is on and runs.
@@ -432,6 +454,48 @@ pub fn read_report(message: &str) -> Option<Report> {
     (!id.is_empty()).then(|| Report { name: name.to_string(), id: id.to_string(), text: text.to_string() })
 }
 
+// ---- what the user said, as a conversation shows it ----
+
+/// The notes the Mac and the phones put after the user's own words (see `said_at_the_mac`
+/// and phone-link's `said_message` / `written_message`).
+const NOTES: [&str; 3] = ["[Written on the phone \"", "[Said aloud to the phone \"", "[Said aloud at the Mac, not typed.]"];
+
+/// The user's words without the note after them that says where they came from. Typed into
+/// a terminal the note is on the same line; through a channel, after an empty line.
+fn without_note(text: &str) -> String {
+    let text = text.trim();
+    let cut = NOTES.iter().filter_map(|note| text.rfind(note)).filter(|at| *at > 0).min();
+    match cut { Some(at) if text.ends_with(']') => text[..at].trim().to_string(), _ => text.to_string() }
+}
+
+/// A message to a session as a conversation shows it (the Mac's Sessions window, a phone's
+/// chat): only the user's own words, without the wrapping the Mac and the home session put
+/// around them. A message to pass on: "→ NAME: words"; a report: "Report from NAME"; a
+/// request of the home session's: "Request from LABEL: words". Anything else as it is.
+pub fn shown_words(text: &str) -> String {
+    let t = text.trim();
+    let upto = |rest: &str, end: &str| rest.split(end).next().unwrap_or(rest).trim().to_string();
+    if let Some(rest) = t.strip_prefix("[Pass this to session \"") {
+        if let Some((name, rest)) = rest.split_once("\" (") {
+            if let Some((_, words)) = rest.split_once("word for word:]") {
+                return format!("→ {name}: {}", without_note(&upto(words, RELAY_END)));
+            }
+        }
+    }
+    if let Some(report) = read_report(t) { return format!("Report from {}", report.name) }
+    if let Some(rest) = t.strip_prefix("[Request from the home session \"") {
+        if let (Some((label, _)), Some((_, words))) = (rest.split_once("\" ("), rest.split_once("from the user:]")) {
+            return format!("Request from {label}: {}", upto(words, REQUEST_END));
+        }
+    }
+    if let Some(rest) = t.strip_prefix("[The home session \"") {
+        if let (Some((label, _)), Some((_, words))) = (rest.split_once("\" ("), rest.split_once("for a report, for the user:]")) {
+            return format!("{label} asks for a report: {}", upto(words, REQUEST_END));
+        }
+    }
+    without_note(t)
+}
+
 /// The phones that asked the home session for something that went to a session as a
 /// request: its report is owed to them, as the home session tells of it. Kept a day.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -506,7 +570,7 @@ pub fn report(data: &Path, sessions: &[Session], from: Option<&Session>, text: &
 
 /// A session that ran this long ended for a reason of its own, not because it could not start.
 pub const STEADY: f64 = 120.0;
-/// A tab just opened is given this long for Claude to start in it before it counts as gone.
+/// A start is given this long for Claude to start before it counts as gone.
 pub const GRACE: f64 = 30.0;
 /// After this many ends soon after starting, in a row, it is not started again by itself.
 pub const MOST_QUICK_ENDS: u32 = 5;
@@ -518,7 +582,7 @@ pub fn back_off(quick: u32) -> f64 { if quick == 0 { 5.0 } else { (15.0 * 2f64.p
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Wait,
-    /// Open a tab with Claude in the folder.
+    /// Start Claude in its terminal, in the folder.
     Start,
     /// The folder changed: the session in the old one is no longer the home session (it may
     /// be ended); one starts in the new one at the next look.
@@ -594,44 +658,22 @@ fn tell(status: impl Into<String>) {
 /// How the home session stands, in a sentence for Settings.
 pub fn status() -> String { status_cell().lock().unwrap().clone() }
 
-/// The tab it was last started in, kept in the data folder: a Claude still running there
-/// after Droid Ears started again is the home session, also before it is known by its folder.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-struct Tab { tty: String, folder: String }
-
-fn tab_file(data: &Path) -> PathBuf { data.join("home-session.json") }
-fn read_tab(data: &Path) -> Tab { std::fs::read(tab_file(data)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
-fn keep_tab(data: &Path, tab: &Tab) { if let Ok(bytes) = serde_json::to_vec(tab) { let _ = std::fs::write(tab_file(data), bytes); } }
-
-/// A tab opened only on paper (the checks: `PRETEND_OPEN`) stays "running".
-const PRETEND_TTY: &str = "pretend";
-
-/// Whether Claude Code runs on this terminal device.
-fn claude_on(tty: &str) -> bool {
-    if tty == PRETEND_TTY { return true }
-    let Some(name) = tty.strip_prefix("/dev/").filter(|n| n.starts_with("ttys")) else { return false };
-    std::process::Command::new("/bin/ps").args(["-t", name, "-o", "command="]).output()
-        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| crate::relay::is_claude(l.trim())))
-}
-
-/// Open the tab: in iTerm2, or on paper in the checks (the folder, a tab, then nothing, is
-/// written to the file `PRETEND_OPEN` names).
-fn open(folder: &Path) -> Result<String, String> {
-    let project = Project { path: folder.to_string_lossy().into_owned(), name: folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() };
-    if let Ok(file) = std::env::var(crate::starting::PRETEND_OPEN) {
-        let mut kept = std::fs::read_to_string(&file).unwrap_or_default();
-        kept.push_str(&format!("{}\t\n", project.path));
-        std::fs::write(&file, kept).map_err(|e| format!("The pretend opening could not be written ({e})."))?;
-        return Ok(PRETEND_TTY.into());
-    }
-    crate::starting::open_in_iterm(&project)
+/// Start it in Droid Ears' terminal, in its folder: Claude Code as the user's login shell
+/// finds it, or in the checks the program `terminal::PROGRAM_OVERRIDE` names.
+fn start_in_terminal(folder: &Path) -> Result<String, String> {
+    let program = std::env::var(crate::terminal::PROGRAM_OVERRIDE).ok().filter(|p| !p.is_empty())
+        .unwrap_or_else(crate::starting::claude_program);
+    let env = crate::terminal::environment(std::env::vars(), &program, crate::terminal::login_path().as_deref());
+    crate::terminal::start(&program, &[], folder, &env)
 }
 
 /// Keep the home session running while it is switched on: look every few seconds, start it
 /// when it is not there (with the keeper's pauses), and hand it what was said at the Mac and
-/// waited for it. For a thread of its own; returns only when `stop` says so.
+/// waited for it. For a thread of its own; returns only when `stop` says so. Other programs
+/// type into its terminal through this app from now on (`terminal::serve`).
 pub fn keep(data: &Path, user: &Path, stop: &dyn Fn() -> bool) {
     let asks_dir = data.join("asks");
+    crate::terminal::serve(data);
     let mut keeper = Keeper::default();
     let mut idle_before = false;
     // The sessions that could take a message at the look before.
@@ -641,30 +683,27 @@ pub fn keep(data: &Path, user: &Path, stop: &dyn Fn() -> bool) {
         let home = Home::read(&settings, data);
         if !home.on {
             keeper.look(&home, false, now());
+            // Switched off: its Claude ends, as when its window is closed.
+            if crate::terminal::running() { crate::terminal::stop(); crate::terminal::note(data, None); eprintln!("HOME: switched off, its Claude was ended"); }
             tell("Off.");
         } else {
             let sessions = crate::sessions::local(user, &asks_dir, crate::sessions::ps_procs);
             let found = find(&sessions, &home.folder);
-            let tab = read_tab(data);
-            let in_tab = tab.folder == home.folder.to_string_lossy() && !tab.tty.is_empty() && claude_on(&tab.tty);
-            match keeper.look(&home, found.is_some() || in_tab, now()) {
+            match keeper.look(&home, crate::terminal::running(), now()) {
                 Step::Wait => {}
-                Step::GiveUp => tell(format!("Stopped starting it: it ended {MOST_QUICK_ENDS} times soon after starting. Look at its tab in iTerm2, then switch it off and on.")),
-                Step::Moved { from } => {
-                    // The old one is not the home session any more; ended, when it is idle at
-                    // its prompt. Its folder is left as it is.
-                    if let Some(old) = find(&sessions, &from) {
-                        if crate::sessions::why_not(old, &crate::asks::pending(&asks_dir)).is_none() {
-                            let _ = crate::sessions::send(&sessions, &asks_dir, &old.id.clone(), "/exit");
-                        }
-                    }
+                Step::GiveUp => tell(format!("Stopped starting it: it ended {MOST_QUICK_ENDS} times soon after starting. Its last words are in its terminal (Sessions window); switch it off and on to try again.")),
+                Step::Moved { .. } => {
+                    // The one in the old folder ends; one starts in the new folder at the next
+                    // look. The old folder is left as it is.
+                    crate::terminal::stop();
+                    crate::terminal::note(data, None);
                     tell(format!("Moving to {}.", home.folder.display()));
                 }
                 Step::Start => {
-                    match prepare(&home.folder, &home.label()).map_err(|e| format!("Its folder could not be made ({e}).")).and_then(|_| open(&home.folder)) {
+                    match prepare(&home.folder, &home.label()).map_err(|e| format!("Its folder could not be made ({e}).")).and_then(|_| start_in_terminal(&home.folder)) {
                         Ok(tty) => {
-                            keep_tab(data, &Tab { tty: tty.clone(), folder: home.folder.to_string_lossy().into_owned() });
-                            tell(format!("Started in a new iTerm2 tab, in {}.", home.folder.display()));
+                            crate::terminal::note(data, crate::terminal::pid().map(|pid| crate::terminal::Noted { pid, tty: tty.clone() }));
+                            tell(format!("Started in Droid Ears' terminal ({tty}), in {}.", home.folder.display()))
                         }
                         Err(why) => tell(format!("Not started: {why}")),
                     }
@@ -895,8 +934,17 @@ mod tests {
         };
         let all = [session("a", "/Users/me/shop", "", 5.0), session("b", "/Users/me/home/", "", 1.0), session("c", "/Users/me/home", "", 3.0),
                    session("d", "/Users/me/home", "Studio", 9.0)];
-        assert_eq!(find(&all, Path::new("/Users/me/home")).map(|s| s.id.as_str()), Some("c"), "this Mac's, heard from last; another computer's never");
-        assert_eq!(find(&all[..1], Path::new("/Users/me/home")), None);
+        assert_eq!(find_with(&all, Path::new("/Users/me/home"), false).map(|s| s.id.as_str()), Some("c"), "this Mac's, heard from last; another computer's never");
+        assert_eq!(find_with(&all[..1], Path::new("/Users/me/home"), false), None);
+        // After an update, the home session of before may still run in an iTerm2 tab in the
+        // same folder: the one in Droid Ears' terminal is the home session, however old.
+        let mut own = session("e", "/Users/me/home", "", 0.5);
+        own.place = crate::terminal::PLACE.into();
+        let with_own = [all[2].clone(), own, all[1].clone()];
+        assert_eq!(find_with(&with_own, Path::new("/Users/me/home"), false).map(|s| s.id.as_str()), Some("e"));
+        assert_eq!(find_with(&with_own, Path::new("/Users/me/home"), true).map(|s| s.id.as_str()), Some("e"));
+        // Its terminal runs, and its Claude has not said who it is yet: not the old one meanwhile.
+        assert_eq!(find_with(&all, Path::new("/Users/me/home"), true), None);
     }
 
     #[test]

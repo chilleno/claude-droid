@@ -87,6 +87,21 @@ enum Headless {
             model.onPair()
         }
         eyes.start()
+        // The home session's terminal, while it is open here: each line it shows, without its
+        // colours and moves (a pretend screen, line by line), and when it starts over.
+        var screenLine = [UInt8]()
+        model.terminal.onBytes = { reset, bytes in
+            if reset { screenLine = []; print("TERM_RESET \(model.terminal.cols)x\(model.terminal.rows)") }
+            for byte in bytes {
+                if byte == 0x0a {
+                    let text = String(decoding: screenLine, as: UTF8.self)
+                        .replacingOccurrences(of: "\u{1b}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
+                        .replacingOccurrences(of: "\r", with: "").trimmingCharacters(in: .whitespaces)
+                    if !text.isEmpty { print("TERM_LINE \(text)") }
+                    screenLine = []
+                } else { screenLine.append(byte) }
+            }
+        }
         var said: [String: String] = [:]
         func tell(_ key: String, _ line: String) { if said[key] != line { said[key] = line; if !line.isEmpty { print(line) } } }
         Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
@@ -114,6 +129,7 @@ enum Headless {
                  + " apart:\(!model.regularRows(Date()).contains { $0.home } && !model.otherSessions.contains { $0.home })")
             // In the home session's conversation: whom what is written goes to.
             tell("relay", !model.homeOpen ? "" : "RELAY_TO \(model.offersRelay ? model.relayTarget?.id ?? "home" : "none")")
+            tell("terminal", model.homeTerminal ? "TERMINAL_OFFERED running:\(model.terminalRunning)" : "")
             tell("first", model.firstMessage.isEmpty ? "" : "FIRST_MESSAGE \(model.firstMessage)")
             tell("ask", model.current.map { ask in
                 ask.kind == .permission ? "ASK \(ask.id) permission \(ask.tool): \(ask.detail)"
@@ -257,6 +273,14 @@ enum Headless {
                         model.openToast(); print("TOAST_TAPPED \(opens ? "opens" : "dismissed")")
                     case "toast-swipe": model.onDismissToast()
                     case "touch": if model.following { model.onStopFollowing(); print("TOUCHED") }
+                    case "terminal-open":
+                        // As the terminal view does when it appears, or its room changes.
+                        let size = words.dropFirst().compactMap { Int($0) }
+                        model.openTerminal(cols: size.first ?? 48, rows: size.dropFirst().first ?? 30); print("TERMINAL_OPENED")
+                    case "terminal-type":
+                        // Typed on the phone's keyboard, then the Return of the quick keys.
+                        model.onTerminalInput(Array(words.dropFirst().joined(separator: " ").utf8) + [0x0d]); print("TERMINAL_TYPED")
+                    case "terminal-close": model.closeTerminal(); print("TERMINAL_CLOSED")
                     case "quit": eyes.stop(); exit(0)
                     default: break
                     }

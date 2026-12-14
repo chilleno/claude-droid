@@ -378,6 +378,27 @@ RustBuffer uniffi_ears_app_fn_func_home_settings(RustCallStatus *_Nonnull out_st
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_TERMINAL_READ
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_TERMINAL_READ
+RustBuffer uniffi_ears_app_fn_func_home_terminal_read(uint32_t generation, uint64_t next, uint32_t most, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_TERMINAL_UNVIEW
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_TERMINAL_UNVIEW
+void uniffi_ears_app_fn_func_home_terminal_unview(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_TERMINAL_VIEW
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_TERMINAL_VIEW
+void uniffi_ears_app_fn_func_home_terminal_view(uint16_t cols, uint16_t rows, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_TERMINAL_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_HOME_TERMINAL_WRITE
+int8_t uniffi_ears_app_fn_func_home_terminal_write(RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_FINAL_WORDS
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_FN_FUNC_DEVICE_FINAL_WORDS
 RustBuffer uniffi_ears_app_fn_func_device_final_words(RustBuffer transcript, int8_t after_name, RustBuffer names, RustCallStatus *_Nonnull out_status
@@ -743,6 +764,30 @@ uint16_t uniffi_ears_app_checksum_func_home_set_name(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SETTINGS
 #define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_SETTINGS
 uint16_t uniffi_ears_app_checksum_func_home_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_TERMINAL_READ
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_TERMINAL_READ
+uint16_t uniffi_ears_app_checksum_func_home_terminal_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_TERMINAL_UNVIEW
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_TERMINAL_UNVIEW
+uint16_t uniffi_ears_app_checksum_func_home_terminal_unview(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_TERMINAL_VIEW
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_TERMINAL_VIEW
+uint16_t uniffi_ears_app_checksum_func_home_terminal_view(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_TERMINAL_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_EARS_APP_CHECKSUM_FUNC_HOME_TERMINAL_WRITE
+uint16_t uniffi_ears_app_checksum_func_home_terminal_write(void
     
 );
 #endif

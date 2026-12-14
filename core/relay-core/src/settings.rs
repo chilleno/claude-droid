@@ -29,7 +29,7 @@ pub const SWITCHES: &[Switch] = &[
     Switch { key: "voice_banner", default_on: true, about: "Claude's answer to a spoken instruction as a Mac notification" },
     Switch { key: "voice_speak", default_on: false, about: "the Mac reads Claude's answer aloud" },
     // Off until the user says so: with it on, installing or starting the app opens a tab.
-    Switch { key: "home_session", default_on: false, about: "Droid Ears keeps one home Claude session open in iTerm2; what is said after the wake word goes to it" },
+    Switch { key: "home_session", default_on: false, about: "Droid Ears keeps one home Claude session running in its own terminal; what is said after the wake word goes to it" },
     Switch { key: "updates", default_on: true, about: "Droid Ears looks once a day for a newer version" },
 ];
 

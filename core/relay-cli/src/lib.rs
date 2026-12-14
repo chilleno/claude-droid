@@ -267,7 +267,7 @@ fn sessions(id: &str) {
                 format!("  (the home session \"{}\")", relay_core::home::Home::read(&settings(), &home()).label())
             } else { String::new() };
             println!("{}  {}  {}  {}  [{}]{home}\n    {}", s.id, s.status, s.place, title(s), s.info.line(),
-                     sessions::why_not(s, &asks).unwrap_or_else(|| format!("a message can be sent: claude-relay say {} TEXT ({})", s.id, if s.channel { "through the channel" } else { "typed into iTerm2" })));
+                     sessions::why_not(s, &asks).unwrap_or_else(|| format!("a message can be sent: claude-relay say {} TEXT ({})", s.id, if s.channel { "through the channel" } else if s.place == relay_core::terminal::PLACE { "typed into its terminal in Droid Ears" } else { "typed into iTerm2" })));
         }
         for (_, report) in &others {
             for s in &report.sessions {

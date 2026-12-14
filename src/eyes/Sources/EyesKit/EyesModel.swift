@@ -161,6 +161,15 @@ public struct Toast: Equatable {
     public var relayName = ""
     /// The session picked to pass on to, while it runs.
     public var relayTarget: DeviceSession? { relayTo.flatMap { id in otherSessions.first { $0.id == id } } }
+    /// The Mac runs the home session in a terminal of its own, which is shown here (false: an
+    /// older Mac, and only its conversation is).
+    public var homeTerminal = false
+    /// In the home session's conversation: its terminal (true), or what was last said (false).
+    public var showTerminal = true
+    /// Its Claude runs, as its terminal last said.
+    public var terminalRunning = true
+    /// What its terminal sent, for the view that shows it.
+    @ObservationIgnored public let terminal = TerminalSink()
     /// The home session's conversation is the one open.
     public var homeOpen: Bool { sessionsOpen && !newOpen && picked != nil && picked == homeSession?.id }
     /// Another session can be picked there.
@@ -229,6 +238,24 @@ public struct Toast: Equatable {
     @ObservationIgnored public var onSpeakAnswer: () -> Void = {}
     /// The conversation of this session is shown now ("": none).
     @ObservationIgnored public var onOpen: (String) -> Void = { _ in }
+    /// The home session's terminal shown (true, with the room it has in cells) or no longer.
+    @ObservationIgnored public var onTerminal: (Bool, Int, Int) -> Void = { _, _, _ in }
+    /// Keys typed into it here.
+    @ObservationIgnored public var onTerminalInput: ([UInt8]) -> Void = { _ in }
+
+    /// The view of the terminal has this room (again when it changes): shown, at that size.
+    public func openTerminal(cols: Int, rows: Int) {
+        guard cols > 0, rows > 0 else { return }
+        if let open = terminal.open, open.cols == cols, open.rows == rows { return }
+        terminal.open = (cols, rows)
+        onTerminal(true, cols, rows)
+    }
+    /// The view of the terminal went.
+    public func closeTerminal() {
+        guard terminal.open != nil else { return }
+        terminal.open = nil
+        onTerminal(false, 0, 0)
+    }
     @ObservationIgnored public var onLookAtVoice: () -> Void = {}
     @ObservationIgnored public var onTryVoice: () -> Void = {}
     /// Send what is written to the session picked.

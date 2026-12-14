@@ -19,6 +19,8 @@ public final class Eyes: NSObject {
     let browser = NetServiceBrowser()
     var services: [NetService] = []
     var timer: Timer?
+    /// Takes what came from the Mac often, while the home session's terminal is shown.
+    var terminalTimer: Timer?
     var shownUntil: Date?
     /// When the passing notice on the screen goes.
     var toastUntil: Date?
@@ -108,6 +110,13 @@ public final class Eyes: NSObject {
             tick()
         }
         model.onOpen = { [unowned self] session in link.open(session: session) }
+        model.onTerminal = { [unowned self] open, cols, rows in
+            if open { link.terminalOpen(cols: UInt16(clamping: cols), rows: UInt16(clamping: rows)) } else { link.terminalClose() }
+            // While it is shown, what it writes is taken often: typing shows at once.
+            terminalTimer?.invalidate(); terminalTimer = nil
+            if open { terminalTimer = Timer.scheduledTimer(withTimeInterval: 0.04, repeats: true) { [weak self] _ in self?.takeEvents() } }
+        }
+        model.onTerminalInput = { [unowned self] bytes in link.terminalInput(data: Data(bytes)) }
         wireTalk()
         wireSight()
         listening.onStop = { [weak self] in if self?.model.following == true { self?.model.onStopFollowing() } }
@@ -124,7 +133,7 @@ public final class Eyes: NSObject {
         tick()
     }
 
-    public func stop() { timer?.invalidate(); link.stop(); listening.stop(); finder.stop(); viewCamera.stop() }
+    public func stop() { timer?.invalidate(); terminalTimer?.invalidate(); link.stop(); listening.stop(); finder.stop(); viewCamera.stop() }
 
     /// Show what would be said without saying it (the checks run without a sound).
     public func setSilent(_ silent: Bool) { voice.silent = silent }
@@ -235,7 +244,7 @@ public final class Eyes: NSObject {
         if status != lastStatus { lastStatus = status; link.setStatus(status: status); applyListening(); applyWatching() }
         if let until = shownUntil, Date() >= until { model.shown = nil; shownUntil = nil }
         if let until = toastUntil, Date() >= until { nextToast() }
-        for event in link.events() { take(event) }
+        takeEvents()
         // The question being answered by voice went (answered on the Mac, or cancelled): the
         // recording is not for anything any more.
         if model.answering, model.current?.id != answering {
@@ -313,10 +322,17 @@ public final class Eyes: NSObject {
 
     func clearToasts() { model.toast = nil; model.toastsWaiting = []; toastUntil = nil }
 
+    func takeEvents() { for event in link.events() { take(event) } }
+
     func take(_ event: DeviceEvent) {
         switch event {
+        case .terminal(let reset, let data, let running, let cols, let rows):
+            if model.terminalRunning != running { model.terminalRunning = running }
+            model.terminal.take(reset: reset, data: [UInt8](data), cols: Int(cols), rows: Int(rows))
         case .connected(let mac):
             model.mac = mac; model.there = true; model.note = ""
+            // The home session's terminal, still shown here: asked for again.
+            if let open = model.terminal.open { link.terminalOpen(cols: UInt16(clamping: open.cols), rows: UInt16(clamping: open.rows)) }
             // The Mac says what it speaks next (or, an older one, nothing): told afresh.
             model.macBanner = ""
             // The Mac sends every question that waits as the connection begins: what was
@@ -402,10 +418,11 @@ public final class Eyes: NSObject {
             // The screen says so for as long as it lasts.
             model.watched = on && model.cameraOn
             applyWatching()
-        case .sessions(let sessions, let home, let relays):
+        case .sessions(let sessions, let home, let relays, let terminal):
             model.sessions = takesMessages ? sessions : []
             model.homeName = takesMessages ? home : ""
             model.relays = relays
+            if model.homeTerminal != terminal { model.homeTerminal = terminal }
             model.keepRelay()
             if let picked = model.picked, !sessions.contains(where: { $0.id == picked }) { model.picked = nil }
             // The session started here is listed now: its conversation is shown.

@@ -257,6 +257,33 @@ private struct NotchOnScreen: View {
 }
 
 /// Every picture: its name, its size in points, and how to draw it.
+/// The home session's terminal as Claude Code draws itself there, made up for the pictures:
+/// its box, a question, a command it ran and its answer, the prompt. `cols`: its width.
+func pretendHomeScreen(cols: Int) -> [UInt8] {
+    let width = max(cols - 2, 30)
+    let orange = "\u{1b}[38;5;209m", grey = "\u{1b}[38;5;245m", bold = "\u{1b}[1m", green = "\u{1b}[38;5;114m", off = "\u{1b}[0m"
+    func boxed(_ lines: [String], colour: String) -> [String] {
+        func pad(_ s: String) -> String {
+            let seen = s.replacingOccurrences(of: "\u{1b}\\[[0-9;]*m", with: "", options: .regularExpression).count
+            return s + String(repeating: " ", count: max(0, width - 4 - seen))
+        }
+        return ["\(colour)╭" + String(repeating: "─", count: width - 2) + "╮\(off)"]
+            + lines.map { "\(colour)│\(off) " + pad($0) + " \(colour)│\(off)" }
+            + ["\(colour)╰" + String(repeating: "─", count: width - 2) + "╯\(off)"]
+    }
+    var lines = boxed(["\(orange)✻\(off) Welcome to \(bold)Claude Code\(off)!", "", "  /help for help, /status for your setup", "", "  cwd: /Users/you/.claude-droid/home"], colour: orange)
+    lines += ["", "\(grey)>\(off) what is running now?", "",
+              "\(green)⏺\(off) \(bold)Bash\(off)(claude-relay sessions)",
+              "  \(grey)⎿  a1b2  idle  this Mac   Checkout page\(off)",
+              "  \(grey)   c3d4  busy  this Mac   drvservice-51\(off)",
+              "  \(grey)   e5f6  busy  Mac mini   Render farm scripts\(off)", "",
+              "\(orange)⏺\(off) Three sessions run: \(bold)Checkout page\(off) is idle, drvservice-51",
+              "  is working, and Render farm scripts on the Mac mini runs two", "  agents. Want a report from any of them?", ""]
+    lines += boxed(["> "], colour: grey)
+    lines += ["  \(grey)? for shortcuts\(off)"]
+    return Array(lines.joined(separator: "\r\n").utf8)
+}
+
 @MainActor private func allPictures() -> [(name: String, make: () -> NSBitmapImageRep?)] {
     let words: (DroidState) -> String = { state in
         // As DroidService.words, without asking macOS about the Bluetooth permission.
@@ -377,7 +404,7 @@ private struct NotchOnScreen: View {
     }
 
     /// `home`: the home session runs (apart, at the top); `homeOn`: it is switched on.
-    func sessions(home: Bool = false, homeOn: Bool = false, _ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
+    func sessions(home: Bool = false, homeOn: Bool = false, terminal: Bool = false, _ change: (SessionsModel) -> Void = { _ in }) -> NSBitmapImageRep? {
         func item(_ id: String, _ title: String, _ line: String, status: String = "idle", agents: UInt32 = 0, place: String = "iterm",
                   key: String = "", computer: String = "", via: String = "iterm", note: String = "", home: Bool = false, asks: [String] = []) -> SessionItem {
             SessionItem(id: id, computerKey: key, computer: computer, title: title, line: line, status: status, agents: agents, place: place,
@@ -385,9 +412,9 @@ private struct NotchOnScreen: View {
         }
         let model = SessionsModel()
         model.take(home: HomeSettings(on: home || homeOn, name: "Jarvis", label: "Jarvis", folder: "/Users/you/.claude-droid/home",
-                                      status: home ? "Running in /Users/you/.claude-droid/home (idle)." : "Started in a new iTerm2 tab, in /Users/you/.claude-droid/home."))
+                                      status: home ? "Running in /Users/you/.claude-droid/home (idle)." : "Started in Droid Ears' terminal (/dev/ttys012), in /Users/you/.claude-droid/home."))
         // The home session, when there is one, comes first, apart, under its name.
-        model.take(local: (home ? [item("h", "Jarvis", "home · Opus 5.5", home: true)] : []) + [
+        model.take(local: (home ? [item("h", "Jarvis", "home · Opus 5.5", place: terminal ? "droid" : "iterm", via: terminal ? "droid" : "iterm", home: true)] : []) + [
             item("a", "Checkout page", "shop · feature/login · Opus 5.5"),
             item("b", "drvservice-51", "drvservice · main · Fable 5.2 · personal", status: "busy",
                  note: "Claude is working there. A message can be sent when it is idle."),
@@ -413,6 +440,8 @@ private struct NotchOnScreen: View {
         model.prompts = examplePrompts
         change(model)
         if model.selected != "/a" { model.lines = [] }
+        // The home session's terminal, with made-up output (as Claude Code draws itself).
+        if terminal { model.terminal.pretend(pretendHomeScreen(cols: 76), cols: 76, rows: 26) }
         return draw(SessionsView(model: model), width: 900, height: 620, dark: false)
     }
     return [
@@ -505,6 +534,7 @@ private struct NotchOnScreen: View {
         ("sessions-no-prompts", { sessions { $0.prompts = [] } }),
         ("sessions-home", { sessions(home: true) { $0.pick("/h"); $0.lines = [] } }),
         ("sessions-home-off", { sessions(homeOn: true) }),
+        ("sessions-home-terminal", { sessions(home: true, terminal: true) { $0.pick("/h") } }),
         // The home session's conversation with another session picked at its top: what is
         // written goes to the home session, which passes it on.
         ("sessions-home-relay", { sessions(home: true) { $0.pick("/h"); $0.lines = []; $0.relay(to: "/a"); $0.draft = "Run the tests again and tell me what fails." } }),

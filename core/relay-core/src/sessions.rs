@@ -331,11 +331,12 @@ fn all_started(asks_dir: &Path) -> Vec<(u32, Started)> {
     found
 }
 
-/// Where a session runs, from its process: "app", "iterm" or "terminal".
+/// Where a session runs, from its process: "app", "iterm", "droid" (the home session's own
+/// terminal in Droid Ears) or "terminal".
 fn place_of(process: &Proc, entrypoint: Option<&str>) -> &'static str {
     let by_an_app = entrypoint.is_some_and(|e| e != "cli") || crate::relay::driven_by_an_app(process.term_program.as_deref(), &process.args);
-    let iterm = crate::typing::terminal(process.term_program.as_deref(), process.lc_terminal.as_deref()).is_some();
-    if by_an_app { "app" } else if iterm && !process.tty.is_empty() { "iterm" } else { "terminal" }
+    let reached = crate::typing::terminal(process.term_program.as_deref(), process.lc_terminal.as_deref());
+    if by_an_app { "app" } else if process.tty.is_empty() { "terminal" } else { reached.unwrap_or("terminal") }
 }
 
 /// Every Claude Code session running on this computer, the one heard from last first.
@@ -352,6 +353,11 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
         }
     }
     let marks = all_started(asks_dir);
+    // The home session's own terminal in Droid Ears: its process, on its device.
+    let own = asks_dir.parent().and_then(crate::terminal::noted);
+    let place_here = |pid: u32, process: &Proc, entrypoint: Option<&str>| -> &'static str {
+        if own.as_ref().is_some_and(|o| o.pid == pid && o.tty == process.tty) { crate::terminal::PLACE } else { place_of(process, entrypoint) }
+    };
     let mut pids: Vec<u32> = records.iter().filter_map(|(_, r)| r["pid"].as_u64().map(|p| p as u32)).collect();
     pids.extend(marks.iter().map(|(pid, _)| *pid).filter(|pid| !pids.contains(pid)).collect::<Vec<_>>());
     let running = procs(&pids);
@@ -363,7 +369,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
         let Some(process) = running.get(&pid).filter(|p| crate::relay::is_claude(&p.args)) else { continue };
         if !safe(id) || sessions.iter().any(|s: &Session| s.id == id) { continue }
         let cwd = record["cwd"].as_str().unwrap_or("").to_string();
-        let place = place_of(process, record["entrypoint"].as_str());
+        let place = place_here(pid, process, record["entrypoint"].as_str());
         let transcript = transcript_of(&config, &cwd, id);
         let unrecorded = process.child && transcript.is_empty();
         // A record Claude Code has not yet given a status to: the hooks may know it.
@@ -402,7 +408,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
             info: SessionInfo { title: String::new(), cwd: mark.cwd.clone(), branch, model,
                                 profile: profile_name(config.as_deref(), &home_text), computer: String::new() },
             status: mark.status.clone(),
-            place: place_of(process, None).to_string(), tty: process.tty.clone(), transcript,
+            place: place_here(pid, process, None).to_string(), tty: process.tty.clone(), transcript,
             updated: mark.at,
             channel: crate::relay::channel_wanted(&process.args) && crate::relay::channel_of(asks_dir, pid).is_some(),
             agents: 0,
@@ -419,6 +425,13 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
 /// What the user typed, or what Claude said, in one entry of a record; None for everything
 /// else (tool calls and their results, thinking, what Claude Code notes for itself).
 fn said(entry: &Value) -> Option<Line> {
+    // What was typed while Claude was working is kept until its turn ends, and is recorded
+    // then as a queued command, not as the user's entry: it is the user's turn all the same.
+    if entry["type"] == "attachment" && entry["attachment"]["type"] == "queued_command" && entry["isSidechain"] != true {
+        let text = entry["attachment"]["prompt"].as_str()?.trim();
+        if text.is_empty() || text.starts_with('<') || text.starts_with('/') { return None }
+        return Some(Line { user: true, text: crate::home::shown_words(text), at: entry["timestamp"].as_str().unwrap_or("").to_string() });
+    }
     let user = match entry["type"].as_str()? { "user" => true, "assistant" => false, _ => return None };
     // What came through a channel (a message from the Sessions window) is the user's too,
     // although Claude Code files it with its own notes.
@@ -430,7 +443,10 @@ fn said(entry: &Value) -> Option<Line> {
         Value::String(text) => text.clone(),
         Value::Array(blocks) => {
             if blocks.iter().any(|b| b["type"] == "tool_result") { return None }
-            blocks.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n\n")
+            // Claude Code may put its own notes (a reminder, an opened file) in tags before the
+            // user's words: those blocks go, the words stay.
+            blocks.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str())
+                .filter(|t| !(user && blocks.len() > 1 && t.trim_start().starts_with('<'))).collect::<Vec<_>>().join("\n\n")
         }
         _ => return None,
     };
@@ -442,7 +458,9 @@ fn said(entry: &Value) -> Option<Line> {
     }
     // A user entry that starts with a tag is Claude Code's own (a command, a reminder).
     if text.is_empty() || (user && (text.starts_with('<') || text.starts_with("[Request interrupted"))) { return None }
-    Some(Line { user, text: text.to_string(), at: entry["timestamp"].as_str().unwrap_or("").to_string() })
+    // The user's own words, without what the Mac and the home session wrap them in.
+    let text = if user { crate::home::shown_words(text) } else { text.to_string() };
+    Some(Line { user, text, at: entry["timestamp"].as_str().unwrap_or("").to_string() })
 }
 
 /// The last `count` things said, oldest first, from the text of a record's end.
@@ -450,7 +468,7 @@ pub fn recent_in(text: &str, count: usize) -> Vec<Line> {
     let mut lines = vec![];
     for line in text.lines().rev() {
         if lines.len() >= count { break }
-        if !line.contains("\"type\":\"user\"") && !line.contains("\"type\":\"assistant\"") { continue }
+        if !line.contains("\"type\":\"user\"") && !line.contains("\"type\":\"assistant\"") && !line.contains("\"queued_command\"") { continue }
         if let Some(line) = serde_json::from_str::<Value>(line).ok().as_ref().and_then(said) { lines.push(line) }
     }
     lines.reverse();
@@ -491,7 +509,7 @@ pub fn view_only(session: &Session) -> Option<String> {
     // Through the channel nothing is typed: it can take a message whatever the session does.
     if session.channel { return None }
     match session.place.as_str() {
-        "iterm" if !session.tty.is_empty() => None,
+        "iterm" | crate::terminal::PLACE if !session.tty.is_empty() => None,
         "app" => Some("Runs in the Claude app, without this plugin's channel. View only: nothing can be typed there.".into()),
         _ => Some("Runs in a terminal other than iTerm2, without this plugin's channel. View only.".into()),
     }
@@ -561,7 +579,12 @@ pub fn send(sessions: &[Session], asks_dir: &Path, id: &str, text: &str) -> Resu
     if session.channel { return through_channel(asks_dir, session, text) }
     let text = typed_text(text);
     let keys = [crate::typing::Key::Text(text), crate::typing::Key::Enter];
-    if crate::typing::send("iterm", &session.tty, &keys) { Ok(()) }
+    let data = asks_dir.parent().unwrap_or(asks_dir);
+    if session.place == crate::terminal::PLACE {
+        return if crate::typing::send(data, crate::terminal::PLACE, &session.tty, &keys) { Ok(()) }
+            else { Err("Droid Ears did not take it: the home session's terminal is not running there (is Droid Ears running?).".into()) };
+    }
+    if crate::typing::send(data, "iterm", &session.tty, &keys) { Ok(()) }
     else { Err("iTerm2 did not take it: the session's tab was not found, or iTerm2 refused (System Settings › Privacy › Automation).".into()) }
 }
 
@@ -825,6 +848,38 @@ mod tests {
     }
 
     #[test]
+    fn the_users_turns_show_with_their_own_words_only() {
+        let user = |text: &str| serde_json::json!({"type": "user", "message": {"role": "user", "content": text}}).to_string();
+        let home = crate::home::relay_request("run the tests", "a-1", "shop", "");
+        let phone = "check the deploy\n\n[Written on the phone \"Kitchen phone\" (kitchen), by the user, who is there now. Your answer is read aloud to them there.]";
+        let record = [
+            // Written on a phone, typed into a terminal: one line, the note after the words.
+            user(&typed_text(phone)),
+            // Through a channel, as it was written.
+            user(phone),
+            // Said at the Mac after the wake word.
+            user(&crate::home::said_at_the_mac("what is running?")),
+            // Picked for another session in the home session's conversation.
+            user(&typed_text(&format!("{home}\n\n[Written on the phone \"Kitchen phone\", by the user, who is there now.]"))),
+            user(&crate::home::report_message("All 42 pass.", "a-1", "shop", "")),
+            user(&crate::home::work_request("deploy it", "h-1", "Jarvis", false)),
+            user(&typed_text(&crate::home::report_request("", "h-1", "Jarvis", false))),
+            // Claude Code's own note before the words, in a block of its own.
+            serde_json::json!({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "<system-reminder>x</system-reminder>"}, {"type": "text", "text": "and the docs"}]}}).to_string(),
+            // Typed while Claude was working: recorded as a queued command when its turn ended.
+            serde_json::json!({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "also the README", "commandMode": "prompt"}, "timestamp": "2026-12-03T10:00:00.000Z"}).to_string(),
+            r#"{"type":"queue-operation","operation":"enqueue","content":"also the README"}"#.to_string(),
+            serde_json::json!({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "<task-notification>x</task-notification>"}}).to_string(),
+        ].join("\n");
+        let shown: Vec<(bool, String)> = recent_in(&record, 20).into_iter().map(|l| (l.user, l.text)).collect();
+        let want = ["check the deploy", "check the deploy", "what is running?", "→ shop: run the tests", "Report from shop",
+                    "Request from Jarvis: deploy it", "Jarvis asks for a report: Where does your work stand?", "and the docs", "also the README"];
+        assert_eq!(shown, want.iter().map(|w| (true, w.to_string())).collect::<Vec<_>>());
+        // Words of the user's own with brackets in them stay as they are.
+        assert_eq!(crate::home::shown_words("[draft] fix the [login] page"), "[draft] fix the [login] page");
+    }
+
+    #[test]
     fn only_what_was_said_is_shown_newest_last() {
         let lines = recent_in(&record(), 5);
         let shown: Vec<(bool, &str)> = lines.iter().map(|l| (l.user, l.text.as_str())).collect();
@@ -860,6 +915,31 @@ mod tests {
             (15, Proc { tty: "/dev/ttys010".into(), args: "claude".into(), term_program: Some("Apple_Terminal".into()), lc_terminal: None, child: false }),
         ]);
         (home, procs)
+    }
+
+    #[test]
+    fn the_home_sessions_own_terminal_is_typed_into() {
+        let process = Proc { tty: "/dev/ttys020".into(), args: "/x/claude".into(), term_program: Some("DroidEars".into()), lc_terminal: None, child: false };
+        assert_eq!(place_of(&process, Some("cli")), "droid");
+        assert_eq!(place_of(&Proc { tty: String::new(), ..process.clone() }, Some("cli")), "terminal", "no terminal device: nothing to type into");
+        let session = Session { place: "droid".into(), tty: "/dev/ttys020".into(), status: "idle".into(), ..Default::default() };
+        assert_eq!(why_not(&session, &[]), None);
+        // Without the app that runs it, nothing is typed, and it says so.
+        let asks = folder("droid-send").join("asks");
+        let session = Session { id: "h".into(), ..session };
+        assert!(send(&[session], &asks, "h", "hi").unwrap_err().contains("Droid Ears did not take it"));
+        // Found by the process Droid Ears noted, also where `ps` tells no environment; a
+        // Claude on another device with that number is not it.
+        let data = asks.parent().unwrap().to_path_buf();
+        std::fs::create_dir_all(asks.join("started")).unwrap();
+        std::fs::write(asks.join("started/77.json"), r#"{"id":"home-1","cwd":"/Users/me/home","status":"idle","at":1}"#).unwrap();
+        crate::terminal::note(&data, Some(crate::terminal::Noted { pid: 77, tty: "/dev/ttys020".into() }));
+        let plain = |tty: &str| { let tty = tty.to_string(); move |_: &[u32]| HashMap::from([(77, Proc { tty: tty.clone(), args: "/x/claude".into(), ..Default::default() })]) };
+        let found = local(&data, &asks, plain("/dev/ttys020"));
+        assert_eq!(found.iter().map(|s| (s.id.as_str(), s.place.as_str())).collect::<Vec<_>>(), [("home-1", "droid")]);
+        assert_eq!(local(&data, &asks, plain("/dev/ttys021"))[0].place, "terminal");
+        crate::terminal::note(&data, None);
+        assert_eq!(local(&data, &asks, plain("/dev/ttys020"))[0].place, "terminal");
     }
 
     #[test]

@@ -84,7 +84,10 @@ pub enum Message {
     /// talking from this device is off, or from an older Mac (which marks it only in the list).
     /// `relays`: this Mac passes a `Tell` with `relay` on (false: an older one, which would
     /// hand the words to the home session as they are; the phone offers no pick then).
-    Sessions { sessions: Vec<SessionBrief>, #[serde(default)] home: String, #[serde(default)] relays: bool },
+    /// `terminal`: this Mac runs the home session in a terminal of its own, which the phone
+    /// can show (`TermOpen`); false: an older Mac, and the phone shows its conversation only.
+    Sessions { sessions: Vec<SessionBrief>, #[serde(default)] home: String, #[serde(default)] relays: bool,
+               #[serde(default, skip_serializing_if = "std::ops::Not::not")] terminal: bool },
     /// From the device: text written there for one session (`id` is new each time).
     /// `relay`: written in the home session's conversation (`session`) for another session,
     /// by its id: the Mac wraps it so that the home session passes it on
@@ -120,6 +123,20 @@ pub enum Message {
     /// Sent at every connection and whenever it changes; an empty token: it wants none. The
     /// Mac uses it to tell the phone what Claude did while the app is not in front.
     PushToken { token: String, #[serde(default)] sandbox: bool },
+    /// From the device: show it the home session's terminal, at this size (sent again when
+    /// the size changes). The Mac answers with all of the screen it kept (`TermOutput` with
+    /// `reset`), then what comes, while the device has it open.
+    TermOpen { cols: u16, rows: u16 },
+    /// From the device: the terminal is no longer shown there.
+    TermClose,
+    /// From the device: keys typed into the terminal there, as a terminal sends them (hex).
+    TermInput { data: String },
+    /// To the device, while it has the terminal open: what the terminal wrote (hex), in
+    /// order, at most `PIECE` bytes at a time and gathered a twentieth of a second at most.
+    /// `reset`: clear the screen first (the first one, and after the home session started
+    /// anew). `running`: its Claude runs. `cols` and `rows`: the terminal's size now.
+    TermOutput { #[serde(default)] reset: bool, data: String, #[serde(default)] running: bool,
+                 #[serde(default)] cols: u16, #[serde(default)] rows: u16 },
     /// To the device, first on every connection, when the device said it knows this message
     /// (its `DeviceState::protocol` is 1 or more): what the Mac speaks. A device that gets
     /// anything else first talks to a Mac older than this message.
@@ -294,7 +311,9 @@ mod tests {
             Message::Unwatch,
             Message::Dictate { id: "d".into() },
             Message::Dictated { id: "d".into(), text: "run the tests".into(), problem: String::new() },
-            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }], home: "Jarvis".into(), relays: true },
+            Message::Sessions { sessions: vec![SessionBrief { id: "s1".into(), title: "Fix the login".into(), line: "shop · main".into(), status: "idle".into(), why_not: String::new(), chosen: true, waiting: true, since: 1765000000.5, agents: 2, home: true, asks: vec!["q-1".into()] }], home: "Jarvis".into(), relays: true, terminal: true },
+            Message::TermOpen { cols: 48, rows: 30 }, Message::TermClose, Message::TermInput { data: "1b5b41".into() },
+            Message::TermOutput { reset: true, data: "1b5b324a".into(), running: true, cols: 48, rows: 30 },
             Message::Tell { id: "t".into(), session: "s1".into(), text: "run the tests".into(), relay: "s2".into() },
             Message::Told { id: "t".into(), session: "Fix the login".into(), problem: String::new(), waits: true },
             Message::Choose { session: "s1".into() },
@@ -313,7 +332,9 @@ mod tests {
         // A phone that does not say which service it was built for: the production one.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"push_token\",\"token\":\"ab\"}").unwrap(), Message::PushToken { token: "ab".into(), sandbox: false });
         // An older Mac does not name the home session beside the list.
-        assert_eq!(Message::from_bytes(b"{\"kind\":\"sessions\",\"sessions\":[]}").unwrap(), Message::Sessions { sessions: vec![], home: String::new(), relays: false });
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"sessions\",\"sessions\":[]}").unwrap(), Message::Sessions { sessions: vec![], home: String::new(), relays: false, terminal: false });
+        // And a Mac without the home session's terminal says nothing of it: an older phone reads it as before.
+        assert!(!String::from_utf8(Message::Sessions { sessions: vec![], home: String::new(), relays: true, terminal: false }.to_bytes()).unwrap().contains("terminal"));
         // An older phone writes for the session itself only.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"tell\",\"id\":\"t\",\"session\":\"s1\",\"text\":\"hi\"}").unwrap(),
                    Message::Tell { id: "t".into(), session: "s1".into(), text: "hi".into(), relay: String::new() });

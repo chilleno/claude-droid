@@ -184,10 +184,11 @@ pub struct SessionItem {
     pub status: String,
     /// Its subagents that still run: it is busy while any does.
     pub agents: u32,
-    /// "iterm", "terminal", "app".
+    /// "iterm", "droid" (the home session's own terminal in Droid Ears), "terminal", "app".
     pub place: String,
     /// How a message reaches it: "channel" (handed to the plugin's channel, nothing typed),
-    /// "iterm" (typed into its tab), or empty (view only).
+    /// "iterm" (typed into its tab), "droid" (typed into Droid Ears' own terminal), or empty
+    /// (view only).
     pub via: String,
     /// A message can be sent to it right now.
     pub can_send: bool,
@@ -218,7 +219,8 @@ pub fn session_item(session: relay_core::sessions::Session, key: &str, asks: &[r
     // Process numbers of another computer mean nothing here.
     let pid = if key.is_empty() && session.info.computer.is_empty() { session.pid } else { 0 };
     let waiting: Vec<String> = asks.iter().filter(|a| relay_core::asks::belongs_to(a, &session.id, pid)).map(|a| a.id.clone()).collect();
-    let via = if !session.info.computer.is_empty() { if session.channel { "remote" } else { "" } } else if session.channel { "channel" } else if session.place == "iterm" { "iterm" } else { "" };
+    let via = if !session.info.computer.is_empty() { if session.channel { "remote" } else { "" } } else if session.channel { "channel" } else if session.place == "iterm" { "iterm" }
+        else if session.place == relay_core::terminal::PLACE { "droid" } else { "" };
     let mut shown = session.info.clone();
     shown.computer = String::new();
     SessionItem {
