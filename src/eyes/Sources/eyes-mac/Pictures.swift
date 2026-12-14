@@ -6,7 +6,7 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "attention", "attention-answer", "attention-empty", "version-banner"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -51,7 +51,7 @@ enum Pictures {
                              DeviceFolder(path: "/Users/me/Documents/GitHub/claude-droid", name: "claude-droid"), DeviceFolder(path: "/Users/me/notes", name: "notes")]
             model.newFolder = "/Users/me/work/shop-api"
             model.firstMessage = "Look at why the orders endpoint is slow."
-        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home", "session-home-relay":
+        case "sessions", "session-write", "session-busy", "session-talking", "session-spoken", "sessions-home", "session-home-relay", "session-toast":
             model.names = ["claudito"]
             model.sessions = [
                 DeviceSession(id: "a", title: "Fix the login redirect", line: "shop · feature/login · Opus 5.5", status: "idle", whyNot: "", chosen: true, waiting: false, since: 0, agents: 0, home: false, asks: []),
@@ -74,6 +74,12 @@ enum Pictures {
                 model.relay(to: model.sessions[1])
                 model.writing = "Run the tests again and tell me what fails."
             }
+            // A session finished while another one's conversation is open: the notice passes
+            // at the top, away from the writing box.
+            if name == "session-toast" {
+                model.sessionsOpen = true; model.picked = "c"; model.lines = said; model.writing = "Run the tests again and tell me what fails."
+                model.toast = Toast(id: "t", kind: "done", title: "Fix the login redirect finished", text: "shop · feature/login · Opus 5.5", session: "a")
+            }
             if name == "session-write" { model.picked = "a"; model.lines = said; model.writing = "Run the tests again and tell me what fails."; model.toldNote = "Sent to Fix the login redirect" }
             // Said with the Talk button: the words are read, not edited, until they are tapped.
             if name == "session-spoken" { model.picked = "a"; model.lines = said; model.writing = "Run the tests again and tell me what fails."; model.writingSpoken = true }
@@ -91,7 +97,7 @@ enum Pictures {
         case "question-heard":
             model.asks = [ask("a", .question, [which])]
             model.draft.heard = "The server one, and tell me when the tests pass."
-        case "home", "home-sessions", "home-session-first", "home-session-off":
+        case "home", "home-sessions", "home-session-first", "home-session-off", "toast":
             // The home screen: what waits for an answer, and what each session is doing.
             let at = (model.pretendTime ?? Date()).timeIntervalSince1970
             model.sessions = [
@@ -101,6 +107,12 @@ enum Pictures {
                 DeviceSession(id: "d", title: "Render farm scripts", line: "Mac mini · render · main", status: "busy", whyNot: "", chosen: false, waiting: false, since: at - 20, agents: 2, home: false, asks: [])]
             // The Mac keeps a home session: on its own card at the top, and Talk goes to it.
             // Switched on, but not running (the Mac is starting it): its card says so.
+            // Claude finished in a session: a passing notice over the home screen, not a card
+            // that takes it; a tap opens that session.
+            if name == "toast" {
+                model.sessions[1].status = "idle"; model.sessions[1].since = at - 2
+                model.toast = Toast(id: "t", kind: "done", title: "Fix the login redirect finished", text: "shop · feature/login · Opus 5.5", session: "a")
+            }
             if name == "home-session-off" { model.names = ["Jarvis", "claudito"]; model.homeName = "Jarvis" }
             if name == "home-session-first" {
                 model.names = ["Jarvis", "claudito"]; model.homeName = "Jarvis"

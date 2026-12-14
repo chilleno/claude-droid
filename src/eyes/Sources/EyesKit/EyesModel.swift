@@ -25,6 +25,29 @@ public struct ShownText: Equatable {
     public init(id: String, title: String, text: String) { self.id = id; self.title = title; self.text = text }
 }
 
+/// A passing notice ("Fix the login finished"): shown for a moment over the top of the
+/// screen, never in place of what is there, and gone by itself. It asks nothing; a tap opens
+/// the session it is about, a swipe up puts it away.
+public struct Toast: Equatable {
+    public var id: String
+    /// What it tells of: "done", "idle", "error", "question", "permission" or "info".
+    public var kind: String
+    public var title: String
+    /// The line under it: the session's folder and branch, or what was said.
+    public var text: String
+    /// Claude Code's id of the session it is about; empty: none.
+    public var session: String
+    /// The same notice came this many times while it was shown or waited.
+    public var count: Int
+    public init(id: String, kind: String, title: String, text: String, session: String, count: Int = 1) {
+        self.id = id; self.kind = kind; self.title = title; self.text = text; self.session = session; self.count = count
+    }
+    /// The same notice again (another turn of the same session ended, say).
+    func same(_ other: Toast) -> Bool { kind == other.kind && title == other.title && text == other.text && session == other.session }
+    /// What VoiceOver says of it as it comes.
+    public var spoken: String { [title, text].filter { !$0.isEmpty }.joined(separator: ". ") }
+}
+
 /// An answer in the making: which of several questions is on, what was answered so far,
 /// what is ticked and typed for this one.
 @Observable public final class AskDraft {
@@ -77,6 +100,9 @@ public struct ShownText: Equatable {
         if now != draftFor { draftFor = now; draft = AskDraft() }
     }
     public var shown: ShownText?
+    /// The passing notice on the screen, and those that wait for it to go (a few at most).
+    public var toast: Toast?
+    public var toastsWaiting: [Toast] = []
     /// What the Mac understood while the user speaks; the line under it says what became of it.
     public var words = ""
     public var listening = false
@@ -189,6 +215,8 @@ public struct ShownText: Equatable {
     @ObservationIgnored public var onSwitches: () -> Void = {}
     @ObservationIgnored public var onAnswer: (AskItem, AskReply) -> Void = { _, _ in }
     @ObservationIgnored public var onDismissShown: () -> Void = {}
+    /// The passing notice is put away (swiped up, or tapped): the next one, if any, comes.
+    @ObservationIgnored public var onDismissToast: () -> Void = {}
     @ObservationIgnored public var onStopFollowing: () -> Void = {}
     @ObservationIgnored public var onStopWatching: () -> Void = {}
     @ObservationIgnored public var onAttend: (Bool) -> Void = { _ in }
@@ -261,6 +289,24 @@ public extension EyesModel {
     func needsCount(_ now: Date) -> Int { rows(now).filter { $0.state == .needsYou }.count }
     /// The rows of one group.
     func rows(_ now: Date, _ state: AttentionState) -> [AttentionRow] { rows(now).filter { $0.state == state } }
+
+    /// A tap on the passing notice opens the session it is about, while it is listed.
+    var toastOpens: Bool { toast.map { toast in !toast.session.isEmpty && attending && sessions.contains { $0.id == toast.session } } ?? false }
+
+    /// The passing notice was tapped: it goes, and what waits in its session opens on its
+    /// card; with nothing to answer, its conversation opens.
+    func openToast() {
+        guard let toast else { return }
+        let opens = toastOpens
+        onDismissToast()
+        guard opens, let session = sessions.first(where: { $0.id == toast.session }) else { return }
+        attentionOpen = false; attentionAsk = nil
+        if let ask = session.asks.first(where: { id in asks.contains { $0.id == id } }) {
+            opened = ask; asksAside = false; sessionsOpen = false
+        } else {
+            picked = session.id; toldNote = ""; newOpen = false; sessionsOpen = true
+        }
+    }
 
     /// The session the home session's conversation writes to: another one, passed on by the
     /// home session, or (nil) the home session itself.

@@ -11,7 +11,7 @@
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
-EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=132
+EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=142
 T="$(mktemp -d -t eyes-e2e)"
 HOME_SESSION_DIR="$T/home"/assistant   # (spelled apart: the commit guard reads a home folder path in it)
 failed=0
@@ -224,7 +224,7 @@ PY
   echo "talk $RECORDING" >&3
   check "with Talk, translated as the Mac's dictation is" "$(DROID_HOME="$T/mac" "$EARS" devices-hear 60 --model parakeet-v3 2>/dev/null)" "Kitchen phone translating es-en"
   sed -i '' '/^ears_translate=/d' "$T/mac/config"
-  steps=153
+  steps=163
 fi
 
 # "Follow me" needs Droid Ears holding the droid; here there is neither, and it says so
@@ -286,6 +286,26 @@ until_line "^LINES 2" "$T/phone.out" 40 || { echo "FAIL: Claude's words did not 
 echo "home" >&3
 mark idle
 until_line "^STATES sess-1:done" "$T/phone.out" 80 || { echo "FAIL: the phone was not told that the session finished"; failed=1; }
+# Claude finished there, as Droid Ears hears it from the hooks: the phone shows a passing
+# notice over the home screen (the session's name, its folder, the session a tap opens),
+# never a card that takes the screen and waits for an OK, and it goes by itself. The same
+# notice again is counted on it, not stacked; a swipe up puts it away.
+notice() { HOME="$T/home" mac device notice "$@"; }
+check "Claude's finishing is told to the phone" "$(notice done --cwd "$T/home/shop")" "NOTICE: shown on 1 device"
+until_line "^TOAST done \[sess-1\] shop finished: shop$" "$T/phone.out" 30 || { echo "FAIL: the phone did not show Claude's finishing as a passing notice"; failed=1; }
+check "not as text that takes the screen" "$(grep -c '^SHOWN .*finished' "$T/phone.out")" "0"
+until_last "^TOAST\|^NO_TOAST" "^NO_TOAST" "$T/phone.out" 80 || { echo "FAIL: the passing notice did not go by itself"; failed=1; }
+notice done --cwd "$T/home/shop" >/dev/null; notice done --cwd "$T/home/shop" >/dev/null
+until_line "^TOAST done x2 \[sess-1\]" "$T/phone.out" 30 || { echo "FAIL: the same notice twice was not counted on one"; failed=1; }
+echo "toast-tap" >&3
+until_line "^TOAST_TAPPED opens" "$T/phone.out" 20 || { echo "FAIL: a tap on the notice did not open its session"; failed=1; }
+until_last "^SHEET" "^SHEET open" "$T/phone.out" 20 || { echo "FAIL: the session's conversation did not open from the notice"; failed=1; }
+until_last "^TOAST\|^NO_TOAST" "^NO_TOAST" "$T/phone.out" 10 || { echo "FAIL: the notice stayed after it was tapped"; failed=1; }
+echo "home" >&3
+notice idle --cwd "$T/home/shop" >/dev/null
+until_line "^TOAST idle \[sess-1\] shop is waiting for you" "$T/phone.out" 30 || { echo "FAIL: the phone did not show that Claude waits"; failed=1; }
+echo "toast-swipe" >&3
+until_last "^TOAST\|^NO_TOAST" "^NO_TOAST" "$T/phone.out" 10 || { echo "FAIL: a swipe up did not put the notice away"; failed=1; }
 # The Talk button of the home screen: with no session marked it starts a new one (the words
 # become its first message); with one marked, the words go to that one.
 echo "home" >&3
@@ -533,5 +553,5 @@ check "a phone that left is away" "$(mac device list)" "away"
 check "and asking it says so" "$(mac device say - hi)" "is not there right now"
 
 [ -n "$VERBOSE" ] && { echo "--- what the phone saw"; cat "$T/phone.out"; }
-[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, keeps a home session that passes messages on$([ "$steps" = 153 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
+[ "$failed" = 0 ] && echo "PASS: a phone pairs, shows, speaks, looks, answers, starts a session, lists what waits and what sessions do, answers from the Attention screen, gets notifications, shows what Claude did as passing notices, keeps a home session that passes messages on$([ "$steps" = 163 ] && echo ' and is heard, also as an answer, for over a minute, with the Mac'"'"'s live words and translation') ($steps steps over a real connection)"
 exit "$failed"

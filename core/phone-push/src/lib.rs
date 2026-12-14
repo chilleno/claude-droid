@@ -280,13 +280,7 @@ fn ask_for(home: &Path, event: &str, session: &SessionInfo, tries: u32) -> Optio
 /// session running in that folder (with that title, when several do) heard from last.
 fn session_id(home: &Path, session: &SessionInfo, ask: Option<&Ask>) -> String {
     if let Some(id) = ask.map(asks::session_id).filter(|id| !id.is_empty()) { return id }
-    if session.cwd.is_empty() { return String::new() }
-    let user = PathBuf::from(std::env::var("HOME").unwrap_or_default());
-    let all = relay_core::sessions::local(&user, &home.join("asks"), relay_core::sessions::ps_procs);
-    let here: Vec<_> = all.iter().filter(|s| s.info.cwd == session.cwd && s.info.computer.is_empty()).collect();
-    let titled: Vec<_> = here.iter().copied().filter(|s| !session.title.is_empty() && s.info.title == session.title).collect();
-    let pick = if titled.is_empty() { here } else { titled };
-    pick.into_iter().max_by(|a, b| a.updated.total_cmp(&b.updated)).map(|s| s.id.clone()).unwrap_or_default()
+    devices::session_of(home, session)
 }
 
 // ---- sending ----

@@ -23,7 +23,14 @@ pub enum Message {
     /// From the device: what it is and what it may be used for. First, and on every change.
     Device { state: DeviceState },
     /// To the device: text to show, for `seconds` (0: until something else is shown).
-    Show { id: String, title: String, text: String, #[serde(default)] seconds: u32 },
+    /// `notice`: what it tells of ("done", "idle", "error", "question", "permission",
+    /// "info"): a passing notice, shown for a moment over the screen and not in its place;
+    /// empty: text to read, shown in place of the home screen. `session`: Claude Code's id
+    /// of the session it is about, when known (a tap on the notice opens it). A device
+    /// older than these fields shows a notice as text to read.
+    Show { id: String, title: String, text: String, #[serde(default)] seconds: u32,
+           #[serde(default, skip_serializing_if = "String::is_empty")] notice: String,
+           #[serde(default, skip_serializing_if = "String::is_empty")] session: String },
     /// To the device: say this aloud, with its own voice.
     Speak { id: String, text: String },
     /// To a device that plays the Mac's voice (`DeviceState::plays`): `Speak`'s words as
@@ -269,7 +276,8 @@ mod tests {
             Message::Ping, Message::Pong,
             Message::Refused { reason: "switched off".into() },
             Message::Device { state: DeviceState { model: "iPhone".into(), battery: 0.8, charging: true, front: true, camera: true, microphone: false, messages: true, following: false, protocol: PROTOCOL, app: APP.into(), plays: true } },
-            Message::Show { id: "a".into(), title: "Done".into(), text: "The tests pass.".into(), seconds: 20 },
+            Message::Show { id: "a".into(), title: "Done".into(), text: "The tests pass.".into(), seconds: 20, notice: String::new(), session: String::new() },
+            Message::Show { id: "a2".into(), title: "shop finished".into(), text: "shop · main".into(), seconds: 60, notice: "done".into(), session: "s1".into() },
             Message::Speak { id: "b".into(), text: "The tests pass.".into() },
             Message::Voice { id: "b".into(), index: 2, last: true, rate: 24_000, data: "0100ff7f".into() },
             Message::Look { id: "c".into(), camera: "wide".into() },
@@ -309,6 +317,11 @@ mod tests {
         // An older phone writes for the session itself only.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"tell\",\"id\":\"t\",\"session\":\"s1\",\"text\":\"hi\"}").unwrap(),
                    Message::Tell { id: "t".into(), session: "s1".into(), text: "hi".into(), relay: String::new() });
+        // An older Mac sends no notice: its text is shown in place, as before.
+        assert_eq!(Message::from_bytes(b"{\"kind\":\"show\",\"id\":\"s\",\"title\":\"Claude finished\",\"text\":\"shop\",\"seconds\":60}").unwrap(),
+                   Message::Show { id: "s".into(), title: "Claude finished".into(), text: "shop".into(), seconds: 60, notice: String::new(), session: String::new() });
+        // And text to read is sent as before, without the notice's fields.
+        assert!(!String::from_utf8(Message::Show { id: "s".into(), title: "Done".into(), text: String::new(), seconds: 0, notice: String::new(), session: String::new() }.to_bytes()).unwrap().contains("notice"));
         // An older Mac does not say how long the pause is.
         assert_eq!(Message::from_bytes(b"{\"kind\":\"names\",\"names\":[\"claudito\"]}").unwrap(), Message::Names { names: vec!["claudito".into()], pause: 0.0 });
         // What computers say to each other is not a phone's message.

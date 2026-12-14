@@ -32,12 +32,18 @@ public struct EyesView: View {
                     .accessibilityLabel(Text("Stop following")).accessibilityAddTraits(.isButton)
             }
         }
+        // What Claude did passes over the top for a moment, on whichever layer is in front.
+        .modifier(Toasts(model: model, shown: !model.sessionsOpen && !model.settingsOpen && !model.looking))
         // Watched without following: a bar that stays above whatever else is shown.
         .safeAreaInset(edge: .top, spacing: 0) { if model.watched, !model.following, model.mac != nil { WatchedBar(mac: model.mac ?? "your Mac", stop: model.onStopWatching) } }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $model.settingsOpen) { DeviceSettings(model: model) }
         .sheet(isPresented: $model.sessionsOpen) { SessionsSheet(model: model) }
+        // Said by VoiceOver as it comes, without moving its cursor: nothing to answer.
+        .onChange(of: model.toast?.id) { _, id in
+            if id != nil, let toast = model.toast { AccessibilityNotification.Announcement(toast.spoken).post() }
+        }
     }
 
     private var paired: some View {
@@ -400,6 +406,80 @@ struct ShownCard: View {
     }
 }
 
+/// The passing notice over a layer of the screen (`shown`: that layer is the one in front).
+struct Toasts: ViewModifier {
+    let model: EyesModel
+    let shown: Bool
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if shown, let toast = model.toast {
+                    ToastBanner(toast: toast, opens: model.toastOpens, open: { model.openToast() }, dismiss: { model.onDismissToast() }).id(toast.id)
+                }
+            }
+            // Still in a picture.
+            .animation(model.pretendTime == nil ? .easeOut(duration: 0.25) : nil, value: model.toast?.id)
+    }
+}
+
+/// A passing notice: "Fix the login finished", with the session's folder and branch under
+/// it. It comes in at the top, over whatever is there, and goes by itself after a few
+/// seconds; it takes no focus and asks nothing. A tap opens its session (the arrow says so),
+/// or else puts it away; so does a swipe up.
+struct ToastBanner: View {
+    let toast: Toast
+    let opens: Bool
+    let open: () -> Void
+    let dismiss: () -> Void
+    @State private var drag: CGFloat = 0
+
+    private var sign: (String, Color) {
+        switch toast.kind {
+        case "done": ("checkmark.circle.fill", Look.good)
+        case "idle": ("ellipsis.bubble.fill", Look.accent)
+        case "question": ("questionmark.circle.fill", Look.accent)
+        case "permission": ("hand.raised.fill", Look.accent)
+        case "error": ("exclamationmark.triangle.fill", Look.bad)
+        default: ("info.circle.fill", Look.quiet)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: sign.0).font(.title2).foregroundStyle(sign.1).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(toast.title).font(.headline).lineLimit(2)
+                    if toast.count > 1 {
+                        Text("×\(toast.count)").font(.subheadline.weight(.bold)).foregroundStyle(Look.quiet)
+                            .accessibilityLabel(Text("\(toast.count) times"))
+                    }
+                }
+                if !toast.text.isEmpty { Text(toast.text).font(.subheadline).foregroundStyle(Look.quiet).lineLimit(2) }
+            }
+            Spacer(minLength: 4)
+            if opens { Image(systemName: "chevron.right").font(.headline).foregroundStyle(Look.quiet).accessibilityHidden(true) }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .frame(maxWidth: 560)
+        .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.08)))
+        .shadow(color: .black.opacity(0.5), radius: 12, y: 4)
+        .padding(.horizontal, 12).padding(.top, 6)
+        .offset(y: min(0, drag))
+        .contentShape(Rectangle())
+        .onTapGesture { opens ? open() : dismiss() }
+        .gesture(DragGesture(minimumDistance: 8)
+            .onChanged { drag = $0.translation.height }
+            .onEnded { if $0.translation.height < -24 { dismiss() }; drag = 0 })
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(opens ? .isButton : [])
+        .accessibilityHint(Text(opens ? "Opens the session." : ""))
+        .accessibilityAction(named: Text("Dismiss"), dismiss)
+    }
+}
+
 /// The sign that the camera is being used. It cannot be missed, and nothing hides it.
 struct LookingSign: View {
     var body: some View {
@@ -721,6 +801,7 @@ struct DeviceSettings: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 380, minHeight: 520)
+        .modifier(Toasts(model: model, shown: model.settingsOpen))
     }
 }
 
@@ -757,6 +838,8 @@ public struct SessionsSheet: View {
             }
             .padding(20)
         }
+        // At the top, away from the writing box and the keyboard at the bottom.
+        .modifier(Toasts(model: model, shown: model.sessionsOpen))
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .frame(minWidth: 380, minHeight: 520)

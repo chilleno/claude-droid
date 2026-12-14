@@ -426,7 +426,7 @@ int8_t uniffi_phone_kit_fn_func_device_set(RustBuffer fingerprint, RustBuffer pl
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_SHOW
 #define UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_SHOW
-int8_t uniffi_phone_kit_fn_func_device_show(RustBuffer key, RustBuffer title, RustBuffer text, uint32_t seconds, RustCallStatus *_Nonnull out_status
+int8_t uniffi_phone_kit_fn_func_device_show(RustBuffer key, RustBuffer title, RustBuffer text, uint32_t seconds, RustBuffer notice, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_PHONE_KIT_FN_FUNC_DEVICE_SPEAK

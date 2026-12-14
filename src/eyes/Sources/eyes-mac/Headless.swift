@@ -64,6 +64,8 @@ final class PretendViewCamera: ViewCamera {
 ///   attention                       the Attention button of the home screen
 ///   attention-tap ID                tap the row of that session, or "ask:ID" for a question of none listed
 ///   attention-close                 the Done button of the Attention screen
+///   toast-tap                       a tap on the passing notice (opens its session, else puts it away)
+///   toast-swipe                     a swipe up on the passing notice: it goes
 ///   quit
 /// EYES_PAIR="HOST:PORT CODE" pairs first when it is not paired yet.
 enum Headless {
@@ -118,6 +120,10 @@ enum Headless {
                     : "ASK \(ask.id) question \(ask.questions.map { "\($0.question) [\($0.options.map(\.label).joined(separator: " | "))]" }.joined(separator: " ; "))"
             } ?? (said["ask"] == nil ? "" : "NO_ASK"))
             tell("shown", model.shown.map { "SHOWN \($0.title): \($0.text)" } ?? (said["shown"] == nil ? "" : "NOT_SHOWN"))
+            // The passing notice over the screen: what it tells of, how often it came, which
+            // session it opens ("-": none), and its words.
+            tell("toast", model.toast.map { "TOAST \($0.kind)\($0.count > 1 ? " x\($0.count)" : "") [\($0.session.isEmpty ? "-" : $0.session)] \($0.title): \($0.text)" }
+                 ?? (said["toast"] == nil ? "" : "NO_TOAST"))
             tell("speaking", model.speaking ? "SPEAKING" : (said["speaking"] == nil ? "" : "QUIET"))
             tell("looking", model.looking ? "LOOKING" : "")
             tell("words", model.words.isEmpty ? "" : "WORDS \(model.words)")
@@ -245,6 +251,11 @@ enum Headless {
                         let row = model.rows(Date()).first { words[1].hasPrefix("ask:") ? "ask:\($0.ask)" == words[1] && $0.session.isEmpty : $0.session == words[1] }
                         guard let row else { print("NO_ROW \(words[1])"); return }
                         model.openRow(row); print("TAPPED_ROW \(words[1])")
+                    case "toast-tap":
+                        guard model.toast != nil else { print("NO_TOAST_TO_TAP"); return }
+                        let opens = model.toastOpens
+                        model.openToast(); print("TOAST_TAPPED \(opens ? "opens" : "dismissed")")
+                    case "toast-swipe": model.onDismissToast()
                     case "touch": if model.following { model.onStopFollowing(); print("TOUCHED") }
                     case "quit": eyes.stop(); exit(0)
                     default: break

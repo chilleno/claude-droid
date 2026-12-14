@@ -178,7 +178,7 @@ fn sent_and_done(home: &Path, device: &Device, message: Message, id: &str, withi
 pub fn show(home: &Path, which: &str, title: &str, text: &str, seconds: u32) -> Result<String, String> {
     let device = find(home, which, now())?;
     let id = new_id();
-    sent_and_done(home, &device, Message::Show { id: id.clone(), title: title.into(), text: text.into(), seconds }, &id, Duration::from_secs(5))?;
+    sent_and_done(home, &device, Message::Show { id: id.clone(), title: title.into(), text: text.into(), seconds, notice: String::new(), session: String::new() }, &id, Duration::from_secs(5))?;
     Ok(device.name)
 }
 
@@ -270,29 +270,51 @@ pub fn still_hearing(home: &Path, key: &str, id: &str) -> bool {
     safe(id) && dir.join(format!("{id}.pcm")).exists() && !dir.join(format!("{id}.end")).exists()
 }
 
-/// What a device shows for something Claude did, or nothing when it is not worth the
-/// screen. A question or a permission is not announced on a device that shows it anyway.
-pub fn notice(event: &str, shows_asks: bool) -> Option<&'static str> {
-    match event {
-        "done" => Some("Claude finished"),
-        "idle" => Some("Claude is waiting for you"),
-        "error" => Some("Something went wrong"),
-        "question" if !shows_asks => Some("Claude has a question"),
-        "permission" if !shows_asks => Some("Claude asks for permission"),
-        _ => None,
-    }
+/// What a device shows for something Claude did in the session called `name` (its title,
+/// or its folder; empty: not known), or nothing when it is not worth the screen. A question
+/// or a permission is not announced on a device that shows it anyway.
+pub fn notice(event: &str, shows_asks: bool, name: &str) -> Option<String> {
+    let name = name.trim();
+    let who = if name.is_empty() { "Claude" } else { name };
+    Some(match event {
+        "done" => format!("{who} finished"),
+        "idle" => format!("{who} is waiting for you"),
+        "error" if name.is_empty() => "Something went wrong".into(),
+        "error" => format!("Something went wrong in {who}"),
+        "question" if !shows_asks => format!("{who} has a question"),
+        "permission" if !shows_asks => format!("{who} asks for permission"),
+        _ => return None,
+    })
 }
 
-/// Tell every device that is there, and takes notices, what Claude did. Answers how many
-/// were told.
+/// Tell every device that is there, and takes notices, what Claude did: a passing notice
+/// that names the session, with its folder and branch under it, and its id when it is found
+/// here (a tap on the notice opens its conversation). Answers how many were told.
 pub fn notify(home: &Path, event: &str, session: &relay_core::session::SessionInfo, now: f64) -> usize {
+    let name = if session.title.trim().is_empty() { session.folder() } else { session.title.clone() };
+    // Looked for once, and only when some device is told.
+    let mut about: Option<String> = None;
     let mut told = 0;
     for device in list(home, now).into_iter().filter(|d| d.here && d.notices && d.state.messages) {
-        let Some(title) = notice(event, device.asks) else { continue };
-        let text = [session.title.clone(), session.line()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n");
-        if send(home, &device.key, &Message::Show { id: new_id(), title: title.into(), text, seconds: 60 }).is_ok() { told += 1 }
+        let Some(title) = notice(event, device.asks, &name) else { continue };
+        let session_id = about.get_or_insert_with(|| session_of(home, session)).clone();
+        // `seconds`: how long a device older than notices keeps it on its screen.
+        let message = Message::Show { id: new_id(), title, text: session.line(), seconds: 60, notice: event.into(), session: session_id };
+        if send(home, &device.key, &message).is_ok() { told += 1 }
     }
     told
+}
+
+/// Claude Code's id of the session `session` tells of: of this Mac's sessions in its folder
+/// (those of its title, when there are any), the one heard from last. Empty when none is.
+pub fn session_of(home: &Path, session: &relay_core::session::SessionInfo) -> String {
+    if session.cwd.is_empty() { return String::new() }
+    let user = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let all = relay_core::sessions::local(&user, &home.join("asks"), relay_core::sessions::ps_procs);
+    let here: Vec<_> = all.iter().filter(|s| s.info.cwd == session.cwd && s.info.computer.is_empty()).collect();
+    let titled: Vec<_> = here.iter().copied().filter(|s| !session.title.is_empty() && s.info.title == session.title).collect();
+    let pick = if titled.is_empty() { here } else { titled };
+    pick.into_iter().max_by(|a, b| a.updated.total_cmp(&b.updated)).map(|s| s.id.clone()).unwrap_or_default()
 }
 
 // ---- where Apple delivers notifications to a phone ----
@@ -639,7 +661,7 @@ pub fn follow_began(home: &Path, key: &str) {
 pub fn follow_ended(home: &Path, key: &str, why: &str) {
     follow_want(home, key, false);
     let _ = send(home, key, &Message::Follow { on: false });
-    let _ = send(home, key, &Message::Show { id: new_id(), title: "Stopped following".into(), text: format!("It stopped because {why}."), seconds: 20 });
+    let _ = send(home, key, &Message::Show { id: new_id(), title: "Stopped following".into(), text: format!("It stopped because {why}."), seconds: 20, notice: "info".into(), session: String::new() });
     follow_tell(home, key, &format!("ended: {why}"));
 }
 
@@ -912,7 +934,7 @@ impl Part for Talk {
                         Ok(()) => eprintln!("DEVICE: a message that waited went to session {}", kept.session),
                         Err(why) => {
                             eprintln!("DEVICE: a message that waited did not go: {why}");
-                            if with.state.messages { with.channel.send(&Message::Show { id: new_id(), title: "Not sent".into(), text: format!("{why}\n\n{}", kept.text), seconds: 0 })?; }
+                            if with.state.messages { with.channel.send(&Message::Show { id: new_id(), title: "Not sent".into(), text: format!("{why}\n\n{}", kept.text), seconds: 0, notice: String::new(), session: String::new() })?; }
                         }
                     }
                     self.looked = None;
@@ -1244,7 +1266,7 @@ impl Answers {
         // A phone that stopped listening meanwhile is left in peace.
         if !with.state.messages { return Ok(()) }
         let title = if session.info.title.is_empty() { session.info.folder() } else { session.info.title.clone() };
-        with.channel.send(&Message::Show { id: new_id(), title, text: answer.to_string(), seconds: 0 })?;
+        with.channel.send(&Message::Show { id: new_id(), title, text: answer.to_string(), seconds: 0, notice: String::new(), session: String::new() })?;
         let said = spoken_part(answer, 60);
         if !said.is_empty() { with.say(new_id(), said)?; }
         Ok(())
@@ -1679,13 +1701,23 @@ mod tests {
 
     #[test]
     fn a_notice_is_worth_the_screen_or_it_is_not() {
-        assert_eq!(notice("done", true), Some("Claude finished"));
-        assert_eq!(notice("idle", false), Some("Claude is waiting for you"));
+        assert_eq!(notice("done", true, "").as_deref(), Some("Claude finished"));
+        assert_eq!(notice("idle", false, " ").as_deref(), Some("Claude is waiting for you"));
         // The question itself is on the screen of a device that shows questions.
-        assert_eq!(notice("question", true), None);
-        assert_eq!(notice("permission", true), None);
-        assert_eq!(notice("question", false), Some("Claude has a question"));
-        for quiet in ["working", "hello", "prompt", "agent-start", ""] { assert_eq!(notice(quiet, false), None) }
+        assert_eq!(notice("question", true, "shop"), None);
+        assert_eq!(notice("permission", true, "shop"), None);
+        assert_eq!(notice("question", false, "").as_deref(), Some("Claude has a question"));
+        for quiet in ["working", "hello", "prompt", "agent-start", ""] { assert_eq!(notice(quiet, false, "shop"), None) }
+    }
+
+    #[test]
+    fn a_notice_names_the_session_it_is_about() {
+        assert_eq!(notice("done", true, "Fix the login").as_deref(), Some("Fix the login finished"));
+        assert_eq!(notice("idle", true, "shop").as_deref(), Some("shop is waiting for you"));
+        assert_eq!(notice("error", true, "shop").as_deref(), Some("Something went wrong in shop"));
+        assert_eq!(notice("error", true, "").as_deref(), Some("Something went wrong"));
+        assert_eq!(notice("question", false, "shop").as_deref(), Some("shop has a question"));
+        assert_eq!(notice("permission", false, "shop").as_deref(), Some("shop asks for permission"));
     }
 
     #[test]

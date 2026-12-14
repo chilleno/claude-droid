@@ -118,11 +118,20 @@ pub fn device(args: &[String]) {
             }
         }
         // What Droid Ears does for one of the Mac's notices, without the app (the checks):
-        // the phones that are not showing it themselves get a notification through Apple.
-        // `push-test` is Settings' "Send a test notification".
+        // the phones that are there and in front show it as a passing notice, the others
+        // get a notification through Apple. `notice EVENT [--cwd FOLDER] TITLE…`: the
+        // session's folder, to find its id. `push-test` is Settings' "Send a test
+        // notification".
         "notice" => {
             if args.len() < 2 { usage() }
-            let session = relay_core::session::SessionInfo { title: args[2..].join(" "), ..Default::default() };
+            let (mut cwd, mut words) = (String::new(), vec![]);
+            let mut rest = args[2..].iter();
+            while let Some(word) = rest.next() {
+                if word == "--cwd" { cwd = rest.next().cloned().unwrap_or_default() } else { words.push(word.clone()) }
+            }
+            let session = relay_core::session::SessionInfo { title: words.join(" "), cwd, ..Default::default() };
+            let told = devices::notify(&home, argument(1), &session, now);
+            if told > 0 { println!("NOTICE: shown on {told} device{}", if told == 1 { "" } else { "s" }) }
             let lines = phone_push::notice(&home, argument(1), &session, now);
             if lines.is_empty() { println!("PUSH: nothing to send") }
             for line in lines { println!("{line}") }

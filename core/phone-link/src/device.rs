@@ -26,7 +26,8 @@ pub enum Event {
     /// A question or permission to show, and one to take off the screen.
     Ask { ask: Ask },
     Cancel { id: String },
-    Show { id: String, title: String, text: String, seconds: u32 },
+    /// Text to show; `notice` non-empty: a passing notice about `session` (see `Message::Show`).
+    Show { id: String, title: String, text: String, seconds: u32, notice: String, session: String },
     Speak { id: String, text: String },
     /// A piece of the Mac's voice for what is said (`id`): 16-bit mono at `rate`, in order
     /// from `index` 0; `last` ends it.
@@ -423,7 +424,7 @@ fn talk(shared: &Shared, peer: &pair_net::keys::Peer) -> io::Result<()> {
             }
             Message::Ask { ask } => tell(shared, Event::Ask { ask }),
             Message::Cancel { id } => tell(shared, Event::Cancel { id }),
-            Message::Show { id, title, text, seconds } => tell(shared, Event::Show { id, title, text, seconds }),
+            Message::Show { id, title, text, seconds, notice, session } => tell(shared, Event::Show { id, title, text, seconds, notice, session }),
             Message::Speak { id, text } => tell(shared, Event::Speak { id, text }),
             // Before a rate was told there was no such message: 24 kHz is what every voice makes.
             Message::Voice { id, index, last, rate, data } => match pair_net::keys::unhex(&data) {
@@ -581,7 +582,7 @@ mod tests {
                 channel.send(&Message::Hello { protocol: PROTOCOL + 1, app: "9.9.9".into() })?;
                 channel.send_bytes(br#"{"kind":"from_the_future","what":1}"#)?;
                 channel.send_bytes(br#"{"kind":"show","id":"s"}"#)?;
-                channel.send(&Message::Show { id: "t".into(), title: "Done".into(), text: "The tests pass.".into(), seconds: 0 })?;
+                channel.send(&Message::Show { id: "t".into(), title: "Done".into(), text: "The tests pass.".into(), seconds: 0, notice: String::new(), session: String::new() })?;
                 channel.stream().set_read_timeout(Some(Duration::from_millis(100)))?;
                 while !caller.stop.load(Ordering::SeqCst) {
                     match channel.recv_bytes() {

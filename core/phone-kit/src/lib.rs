@@ -116,11 +116,13 @@ pub fn device_words(key: String, id: String, text: String) -> bool {
     phone_link::devices::send(&remote_home(), &key, &phone_link::wire::Message::Words { id, text }).is_ok()
 }
 
-/// Show text on a device, by its key. No waiting: for the app's own notices.
+/// Show text on a device, by its key. No waiting: for the app's own notices. `notice`: what
+/// it tells of ("info", "error", …): a passing notice over the screen; empty: text to read,
+/// shown in place of the home screen.
 #[uniffi::export]
-pub fn device_show(key: String, title: String, text: String, seconds: u32) -> bool {
+pub fn device_show(key: String, title: String, text: String, seconds: u32, notice: String) -> bool {
     let id = phone_link::devices::new_id();
-    phone_link::devices::send(&remote_home(), &key, &phone_link::wire::Message::Show { id, title, text, seconds }).is_ok()
+    phone_link::devices::send(&remote_home(), &key, &phone_link::wire::Message::Show { id, title, text, seconds, notice, session: String::new() }).is_ok()
 }
 
 /// Have a device say something, by its key. No waiting.
@@ -167,7 +169,10 @@ pub enum DeviceEvent {
     Disconnected { why: String },
     Ask { ask: AskItem },
     Cancel { id: String },
-    Show { id: String, title: String, text: String, seconds: u32 },
+    /// Text to show. `notice` non-empty ("done", "idle", "error", "question", "permission",
+    /// "info"): a passing notice, shown over the screen for a moment, about `session` (Claude
+    /// Code's id; empty: none known). Empty: text to read, in place of the home screen.
+    Show { id: String, title: String, text: String, seconds: u32, notice: String, session: String },
     Speak { id: String, text: String },
     /// A piece of the Mac's voice for what is said (`id`): 16-bit mono samples at `rate`,
     /// little-endian, in order from `index` 0; `last` ends it.
@@ -332,7 +337,7 @@ impl DeviceLink {
             Event::Disconnected { why } => DeviceEvent::Disconnected { why },
             Event::Ask { ask } => DeviceEvent::Ask { ask: ask_item(ask) },
             Event::Cancel { id } => DeviceEvent::Cancel { id },
-            Event::Show { id, title, text, seconds } => DeviceEvent::Show { id, title, text, seconds },
+            Event::Show { id, title, text, seconds, notice, session } => DeviceEvent::Show { id, title, text, seconds, notice, session },
             Event::Speak { id, text } => DeviceEvent::Speak { id, text },
             Event::Voice { id, index, last, rate, sound } => DeviceEvent::Voice { id, index, last, rate, sound },
             Event::Look { id, camera } => DeviceEvent::Look { id, camera },

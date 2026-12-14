@@ -86,15 +86,16 @@ final class Devices {
         print("DEVICE: \(said.name) heard \(said.samples.count / 16000) s: \(text.isEmpty ? "(nothing)" : "\(text.count) characters")")
         guard !text.isEmpty else {
             _ = deviceWords(key: said.key, id: said.id, text: "")
-            _ = deviceShow(key: said.key, title: "Not understood", text: "Say the name again, then what you want.", seconds: 6)
+            _ = deviceShow(key: said.key, title: "Not understood", text: "Say the name again, then what you want.", seconds: 6, notice: "error")
             return ""
         }
         _ = deviceWords(key: said.key, id: said.id, text: text)
         guard hand else { return text }
         let handed = deviceSaid(key: said.key, name: said.name, place: said.place, text: text)
         _ = deviceWords(key: said.key, id: said.id, text: "")
-        if handed.problem.isEmpty { _ = deviceShow(key: said.key, title: handed.waits ? "Goes to \(handed.session) once Claude is idle" : "Sent to \(handed.session)", text: text, seconds: 8) }
-        else { _ = deviceShow(key: said.key, title: "Not sent", text: handed.problem + "\n\n" + text, seconds: 15) }
+        // A passing notice over the phone's screen; what was not sent stays there to be read.
+        if handed.problem.isEmpty { _ = deviceShow(key: said.key, title: handed.waits ? "Goes to \(handed.session) once Claude is idle" : "Sent to \(handed.session)", text: text, seconds: 8, notice: "info") }
+        else { _ = deviceShow(key: said.key, title: "Not sent", text: handed.problem + "\n\n" + text, seconds: 15, notice: "") }
         return text
     }
 

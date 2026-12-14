@@ -20,6 +20,8 @@ public final class Eyes: NSObject {
     var services: [NetService] = []
     var timer: Timer?
     var shownUntil: Date?
+    /// When the passing notice on the screen goes.
+    var toastUntil: Date?
     var lastStatus: DeviceStatus?
     /// The Talk button: the id being recorded, the one whose words are awaited, when the
     /// button went down, and whether that press began the recording.
@@ -74,7 +76,7 @@ public final class Eyes: NSObject {
         model.mac = link.mac()
         model.fingerprint = link.fingerprint()
         model.onPair = { [unowned self] in pair() }
-        model.onUnpair = { [unowned self] in _ = link.unpair(); model.mac = nil; model.there = false; model.asks = []; model.shown = nil; model.attentionOpen = false; model.macBanner = "" }
+        model.onUnpair = { [unowned self] in _ = link.unpair(); model.mac = nil; model.there = false; model.asks = []; model.shown = nil; clearToasts(); model.attentionOpen = false; model.macBanner = "" }
         model.onSwitches = { [unowned self] in keepSwitches() }
         model.onAnswer = { [unowned self] ask, reply in
             link.reply(id: ask.id, reply: reply)
@@ -87,6 +89,7 @@ public final class Eyes: NSObject {
         }
         // OK on what is shown also ends its being read aloud.
         model.onDismissShown = { [unowned self] in model.shown = nil; shownUntil = nil; voice.hush() }
+        model.onDismissToast = { [unowned self] in nextToast() }
         model.onStopFollowing = { [unowned self] in setFollowing(false); tick() }
         model.onLookAtVoice = { [unowned self] in
             let about = Voice.about(language: Locale.preferredLanguages.first ?? "en-US")
@@ -99,7 +102,7 @@ public final class Eyes: NSObject {
             if on { onWantsNotifications() }
             if !on {
                 if model.talking { endTalk(wanted: false) }
-                model.asks = []; model.shown = nil; model.sessions = []; model.homeName = ""; model.sessionsOpen = false; model.attentionOpen = false; model.words = ""; voice.hush()
+                model.asks = []; model.shown = nil; clearToasts(); model.sessions = []; model.homeName = ""; model.sessionsOpen = false; model.attentionOpen = false; model.words = ""; voice.hush()
             }
             applyListening()
             tick()
@@ -207,7 +210,7 @@ public final class Eyes: NSObject {
         store.set(model.cameraOn, forKey: "camera")
         store.set(model.microphoneOn, forKey: "microphone")
         store.set(model.messagesOn, forKey: "messages")
-        if !model.messagesOn { model.asks = []; model.shown = nil }
+        if !model.messagesOn { model.asks = []; model.shown = nil; clearToasts() }
         if !model.cameraOn, model.following { setFollowing(false) }
         if !model.cameraOn { model.onStopWatching() }
         applyListening()
@@ -231,6 +234,7 @@ public final class Eyes: NSObject {
                                   camera: model.cameraOn, microphone: model.microphoneOn && model.attending, messages: takesMessages, following: model.following)
         if status != lastStatus { lastStatus = status; link.setStatus(status: status); applyListening(); applyWatching() }
         if let until = shownUntil, Date() >= until { model.shown = nil; shownUntil = nil }
+        if let until = toastUntil, Date() >= until { nextToast() }
         for event in link.events() { take(event) }
         // The question being answered by voice went (answered on the Mac, or cancelled): the
         // recording is not for anything any more.
@@ -274,6 +278,41 @@ public final class Eyes: NSObject {
         take(.dictated(id: id, text: text, problem: ""))
     }
 
+    // MARK: passing notices
+
+    /// How long a passing notice stays: long enough to read across a room, an error longer.
+    static func toastSeconds(_ kind: String) -> TimeInterval { kind == "error" ? 6 : 4 }
+
+    /// A passing notice came. The same one again is counted on the one shown or waiting, not
+    /// added; a different one waits for the one shown, which then goes sooner. Never more
+    /// than three wait: the oldest gives way.
+    func toast(_ toast: Toast) {
+        if var now = model.toast, now.same(toast) {
+            now.count += 1; model.toast = now
+            toastUntil = Date().addingTimeInterval(Self.toastSeconds(now.kind))
+            return
+        }
+        if let at = model.toastsWaiting.firstIndex(where: { $0.same(toast) }) { model.toastsWaiting[at].count += 1; return }
+        guard model.toast != nil else { return showToast(toast) }
+        model.toastsWaiting.append(toast)
+        if model.toastsWaiting.count > 3 { model.toastsWaiting.removeFirst() }
+        let sooner = Date().addingTimeInterval(1.5)
+        if let until = toastUntil, until > sooner { toastUntil = sooner }
+    }
+
+    private func showToast(_ toast: Toast) {
+        model.toast = toast
+        toastUntil = Date().addingTimeInterval(Self.toastSeconds(toast.kind))
+    }
+
+    /// The notice shown goes (its time is up, or it was put away); the next one comes.
+    func nextToast() {
+        model.toast = nil; toastUntil = nil
+        if !model.toastsWaiting.isEmpty { showToast(model.toastsWaiting.removeFirst()) }
+    }
+
+    func clearToasts() { model.toast = nil; model.toastsWaiting = []; toastUntil = nil }
+
     func take(_ event: DeviceEvent) {
         switch event {
         case .connected(let mac):
@@ -316,8 +355,16 @@ public final class Eyes: NSObject {
             if model.opened == id { model.opened = nil }
             if model.attentionAsk == id { model.attentionAsk = nil; model.asksAside = true }
             if model.asks.isEmpty { model.asksAside = false }
-        case .show(let id, let title, let text, let seconds):
+        case .show(let id, let title, let text, let seconds, let notice, let session):
             guard takesMessages else { link.done(id: id, problem: model.attending ? "Messages are switched off on the device." : "That device is not listening right now: someone has to press “Listen here” on it."); return }
+            // What Claude did ("Fix the login finished"): a passing notice over the screen,
+            // which neither takes the screen nor waits for an OK.
+            if !notice.isEmpty {
+                toast(Toast(id: id, kind: notice, title: title, text: text, session: session))
+                onNotice()
+                link.done(id: id, problem: "")
+                return
+            }
             model.shown = ShownText(id: id, title: title, text: text)
             shownUntil = seconds > 0 ? Date().addingTimeInterval(TimeInterval(seconds)) : nil
             onNotice()

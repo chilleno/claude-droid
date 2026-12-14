@@ -1938,7 +1938,12 @@ public enum DeviceEvent: Equatable, Hashable {
     )
     case cancel(id: String
     )
-    case show(id: String, title: String, text: String, seconds: UInt32
+    /**
+     * Text to show. `notice` non-empty ("done", "idle", "error", "question", "permission",
+     * "info"): a passing notice, shown over the screen for a moment, about `session` (Claude
+     * Code's id; empty: none known). Empty: text to read, in place of the home screen.
+     */
+    case show(id: String, title: String, text: String, seconds: UInt32, notice: String, session: String
     )
     case speak(id: String, text: String
     )
@@ -2031,7 +2036,7 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
         case 4: return .cancel(id: try FfiConverterString.read(from: &buf)
         )
         
-        case 5: return .show(id: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), seconds: try FfiConverterUInt32.read(from: &buf)
+        case 5: return .show(id: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), seconds: try FfiConverterUInt32.read(from: &buf), notice: try FfiConverterString.read(from: &buf), session: try FfiConverterString.read(from: &buf)
         )
         
         case 6: return .speak(id: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
@@ -2107,12 +2112,14 @@ public struct FfiConverterTypeDeviceEvent: FfiConverterRustBuffer {
             FfiConverterString.write(id, into: &buf)
             
         
-        case let .show(id,title,text,seconds):
+        case let .show(id,title,text,seconds,notice,session):
             writeInt(&buf, Int32(5))
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(title, into: &buf)
             FfiConverterString.write(text, into: &buf)
             FfiConverterUInt32.write(seconds, into: &buf)
+            FfiConverterString.write(notice, into: &buf)
+            FfiConverterString.write(session, into: &buf)
             
         
         case let .speak(id,text):
@@ -2557,16 +2564,19 @@ public func deviceSet(fingerprint: String, place: String, asks: Bool, notices: B
 })
 }
 /**
- * Show text on a device, by its key. No waiting: for the app's own notices.
+ * Show text on a device, by its key. No waiting: for the app's own notices. `notice`: what
+ * it tells of ("info", "error", …): a passing notice over the screen; empty: text to read,
+ * shown in place of the home screen.
  */
-public func deviceShow(key: String, title: String, text: String, seconds: UInt32) -> Bool  {
+public func deviceShow(key: String, title: String, text: String, seconds: UInt32, notice: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_phone_kit_fn_func_device_show(
         FfiConverterString.lower(key),
         FfiConverterString.lower(title),
         FfiConverterString.lower(text),
-        FfiConverterUInt32.lower(seconds),uniffiCallStatus
+        FfiConverterUInt32.lower(seconds),
+        FfiConverterString.lower(notice),uniffiCallStatus
     )
 })
 }
@@ -2720,7 +2730,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_phone_kit_checksum_func_device_set() != 8713) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_phone_kit_checksum_func_device_show() != 58567) {
+    if (uniffi_phone_kit_checksum_func_device_show() != 48788) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_phone_kit_checksum_func_device_speak() != 12836) {
