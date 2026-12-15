@@ -3202,6 +3202,19 @@ public func reportWords(report: SessionReport, now: Double) -> String  {
 })
 }
 /**
+ * Take the names a Claude Code session (or the terminal it runs in) left in this program's
+ * environment out of it, so that nothing it starts — iTerm2 above all, and with it every
+ * tab opened by hand — takes itself for a part of that session. Answers the names taken
+ * out. The very first thing the app does, before it has other threads.
+ */
+public func scrubSessionEnvironment() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_kit_fn_func_scrub_session_environment(uniffiCallStatus
+    )
+})
+}
+/**
  * The last `count` things said in a session, oldest first.
  */
 public func sessionLines(session: SessionItem, count: UInt32) -> [SessionLine]  {
@@ -3382,6 +3395,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_report_words() != 38241) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_kit_checksum_func_scrub_session_environment() != 24613) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_kit_checksum_func_session_lines() != 44376) {

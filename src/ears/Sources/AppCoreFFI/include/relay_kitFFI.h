@@ -429,6 +429,12 @@ RustBuffer uniffi_relay_kit_fn_func_reaction_events(RustCallStatus *_Nonnull out
 RustBuffer uniffi_relay_kit_fn_func_report_words(RustBuffer report, double now, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_SCRUB_SESSION_ENVIRONMENT
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_SCRUB_SESSION_ENVIRONMENT
+RustBuffer uniffi_relay_kit_fn_func_scrub_session_environment(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_SESSION_LINES
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_FN_FUNC_SESSION_LINES
 RustBuffer uniffi_relay_kit_fn_func_session_lines(RustBuffer session, uint32_t count, RustCallStatus *_Nonnull out_status
@@ -898,6 +904,12 @@ uint16_t uniffi_relay_kit_checksum_func_reaction_events(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_REPORT_WORDS
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_REPORT_WORDS
 uint16_t uniffi_relay_kit_checksum_func_report_words(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_SCRUB_SESSION_ENVIRONMENT
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_KIT_CHECKSUM_FUNC_SCRUB_SESSION_ENVIRONMENT
+uint16_t uniffi_relay_kit_checksum_func_scrub_session_environment(void
     
 );
 #endif

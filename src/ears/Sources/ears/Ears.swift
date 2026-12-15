@@ -222,6 +222,8 @@ final class Ears {
         if listening, setup?.isVisible != true || speechModel.installed { Task { try? await transcriber.load() } }
         print("permissions — accessibility: \(AXIsProcessTrusted() ? "yes" : "NO") · input monitoring: \(CGPreflightListenEventAccess() ? "yes" : "no")")
         print("core: \(coreVersion())")
+        print(scrubbedSession.isEmpty ? "environment: no Claude session variables"
+              : "environment: removed \(scrubbedSession.count) inherited Claude variables (\(scrubbedSession.joined(separator: " ")))")
         print("EARS READY — key: \(keyWatched ? self.keyName : "none") (\(mode))"
               + (listening ? " · name: \(names.joined(separator: " / "))" : ""))
     }

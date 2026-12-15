@@ -69,7 +69,9 @@ ears_open() {
   app_installed || { echo "NOT_INSTALLED: install Droid Ears from its disk image, or build it (bin/build app install)."; return 1; }
   if ears_running; then cmd_ears stop >/dev/null; fi
   : >"$EARS_LOG"
-  open "$APP" || { echo "FAILED: could not open $APP"; return 1; }
+  # Not with this shell's environment: started from inside a Claude Code session, the app
+  # would hand that session's names to iTerm2 and every tab in it (lib.sh, open_clean).
+  open_clean "$APP" || { echo "FAILED: could not open $APP"; return 1; }
   if wait_ears_ready; then echo "LISTENING: Droid Ears is open."; ears_summary
   else echo "OPENED: Droid Ears is not listening yet — it is probably waiting for you to allow the microphone or Accessibility. Look for its dialogs."; tail -3 "$EARS_LOG" 2>/dev/null; fi
 }
@@ -90,7 +92,8 @@ cmd_ears() {
       fi
       mkdir -p "$HOME_DIR"
       : >"$EARS_LOG"
-      nohup "$EARS" run "${EARS_ARGS[@]}" --handler "$SELF" >>"$EARS_LOG" 2>&1 </dev/null &
+      # Without a Claude Code session's names: what the ears start must not take them over.
+      nohup env $(session_variables | sed 's/^/-u /') "$EARS" run "${EARS_ARGS[@]}" --handler "$SELF" >>"$EARS_LOG" 2>&1 </dev/null &
       local pid=$!
       echo "$pid" >"$EARS_PID"
       disown "$pid" 2>/dev/null
@@ -115,7 +118,14 @@ cmd_ears() {
       fi
       echo "FAILED: the ears stopped. Last lines of $EARS_LOG:"; tail -5 "$EARS_LOG"; return 1 ;;
     stop)
-      if ears_running; then kill "$(cat "$EARS_PID")" 2>/dev/null; rm -f "$EARS_PID"; echo "STOPPED: the ears are off; the microphone is no longer used."
+      if ears_running; then
+        local old i=0
+        old="$(cat "$EARS_PID")"
+        kill "$old" 2>/dev/null; rm -f "$EARS_PID"
+        # Until it is gone (5 s at most): an app still closing is only brought to the front
+        # by `open`, and then closes; and its bundle may be about to be replaced.
+        while kill -0 "$old" 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+        echo "STOPPED: the ears are off; the microphone is no longer used."
       else rm -f "$EARS_PID"; echo "NOT_RUNNING: the ears were not on."; fi ;;
     status)
       if ears_running; then echo "LISTENING: ears on."; ears_summary; else echo "OFF: ears not running. Start with: earsctl start"; return 1; fi ;;

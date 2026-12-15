@@ -505,7 +505,7 @@ cmd_link() {
     bundle)
       [ -n "${2:-}" ] || { echo "usage: bin/build link bundle FOLDER"; return 64; }
       rm -rf "$2/Droid Link.app"; mkdir -p "$2" && bundle_link "$2/Droid Link.app" && echo "BUNDLED: $2/Droid Link.app" ;;
-    open) open "$LINK_APP" ;;
+    open) open_clean "$LINK_APP" ;;
     uninstall) pkill -f "Droid Link.app/Contents/MacOS/Droid Link" 2>/dev/null; rm -rf "$LINK_APP"; echo "REMOVED: $LINK_APP" ;;
     status) [ -d "$LINK_APP" ] && echo "installed: $LINK_APP" || echo "not installed (bin/build link install)" ;;
     *) echo "usage: bin/build link install|open|uninstall|status|dmg"; return 64 ;;

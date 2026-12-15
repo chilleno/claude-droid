@@ -93,7 +93,8 @@ pub fn send(data: &std::path::Path, terminal: &str, tty: &str, keys: &[Key]) -> 
     if terminal != "iterm" { return false }
     for (n, key) in keys.iter().enumerate() {
         if n > 0 { std::thread::sleep(std::time::Duration::from_millis(250)) }
-        let out = std::process::Command::new("/usr/bin/osascript").args(["-e", &iterm_script(tty, key)]).output();
+        // An iTerm2 that is not running is started by this: without a Claude session's names.
+        let out = crate::starting::without_session(&mut std::process::Command::new("/usr/bin/osascript")).args(["-e", &iterm_script(tty, key)]).output();
         if !out.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "ok") { return false }
     }
     true

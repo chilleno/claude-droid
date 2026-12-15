@@ -55,6 +55,12 @@ import FluidAudio
 import AppCore
 import Foundation
 
+/// First of all, before anything is started: the names a Claude Code session left in this
+/// program's environment are taken out (the app is often restarted from inside one). What
+/// it starts — iTerm2 above all, and every tab opened by hand there — must not take itself
+/// for a part of that session. Said in the log once the log is open (`Ears`).
+let scrubbedSession = scrubSessionEnvironment()
+
 var arguments = Array(CommandLine.arguments.dropFirst())
 /// Started as an app (Dock, Finder, `open`): no verb on the command line.
 let appMode = Bundle.main.bundlePath.hasSuffix(".app")

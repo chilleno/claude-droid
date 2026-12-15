@@ -106,6 +106,40 @@ else
   fail "P2 P1 P3 the app is not installed at $APP"
 fi
 
+# --- C1, C2: Droid Ears without a Claude Code session's names -----------------------------
+# Started from inside a session (as during development), the app got that session's names
+# and handed them to iTerm2, and iTerm2 to every tab: Claude Code there kept no transcript.
+# C1: earsctl open starts an app without them, from a shell that has them (a stand-in app).
+out="$(nice -n 10 "$ROOT/tests/launch-env.sh" 2>&1)"
+if [ $? = 0 ]; then pass "C1 ${out#PASS: }"; else fail "C1 ${out#FAIL: }"; fi
+# C2: the Droid Ears running now was started without them. `ps eww` shows the environment a
+# process was started with (what it removed from its own later is not seen there); the app's
+# log says what it removed itself.
+pid=""
+for p in $(pgrep -x "Droid Ears" 2>/dev/null); do
+  case "$(ps -o command= -p "$p" 2>/dev/null)" in "$APP/Contents/MacOS/Droid Ears"*) pid="$p" ;; esac
+done
+if [ -z "$pid" ]; then skip "C2 Droid Ears is not running"
+else
+  started="$(ps eww -o command= -p "$pid" 2>/dev/null)"
+  said="$(grep -m1 '^environment: ' "$HOME_DIR/ears.log" 2>/dev/null)"
+  if ! echo "$started" | grep -q ' HOME='; then
+    # This Mac does not show a process's environment: the app's own word for it.
+    case "$said" in
+      "environment: no Claude session variables") pass "C2 Droid Ears (pid $pid) was started without a Claude session's names (its log)" ;;
+      "environment: removed"*) fail "C2 Droid Ears (pid $pid) was started from inside a Claude session; it ${said#environment: } — restart it: earsctl open" ;;
+      *) skip "C2 cannot see Droid Ears' environment, and its log does not say (an older build?)" ;;
+    esac
+  else
+    found="$(echo "$started" | grep -oE ' (CLAUDECODE|CLAUDE_CODE_CHILD_SESSION)=' | tr -d ' =' | sort -u | tr '\n' ' ')"
+    if [ -z "$found" ]; then pass "C2 Droid Ears (pid $pid) was started without a Claude session's names"
+    else
+      fail "C2 Droid Ears (pid $pid) was started from inside a Claude session (it has ${found% }) — restart it: earsctl open"
+      [ -n "$said" ] && echo "      its log: $said"
+    fi
+  fi
+fi
+
 # --- S1: the test recordings give the expected text --------------------------------------
 # The real recordings and their text are private and not in the repository; without them
 # only the synthetic recording is checked.

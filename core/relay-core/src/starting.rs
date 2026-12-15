@@ -175,6 +175,55 @@ pub const INHERITED: [&str; 14] = [
     "CLAUDE_AGENT_SDK_VERSION", "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH",
 ];
 
+/// The beginnings of the names a Claude Code session, or the terminal it runs in, puts in
+/// the environment of the programs it runs: CLAUDECODE, CLAUDE_CODE_*, CLAUDE_AGENT_SDK_*,
+/// CLAUDE_PID, CLAUDE_CONFIG_DIR and the rest of Claude's own; iTerm2's and other terminals'.
+/// A program started from inside a session (Droid Ears restarted during development, an
+/// iTerm2 that Droid Ears then starts) gets all of them, and hands them on to everything it
+/// starts: every tab opened by hand in that iTerm2 then took itself for a part of that
+/// session. `bin/lib.sh` keeps the same list (SESSION_PREFIXES, SESSION_NAMES) for the
+/// scripts; a test holds the two together.
+pub const SESSION_PREFIXES: [&str; 4] = ["CLAUDE", "ITERM_", "TERM_PROGRAM", "LC_TERMINAL"];
+
+/// The other names a Claude Code session sets for the programs it runs (seen on this Mac in
+/// the environment of a Droid Ears restarted from a session), and a terminal's.
+pub const SESSION_NAMES: [&str; 19] = [
+    "AI_AGENT", "ANTHROPIC_BASE_URL", "API_TIMEOUT_MS", "BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS", "BUN_ENABLE_CRASH_REPORTING",
+    "COREPACK_ENABLE_AUTO_PIN", "DISABLE_AUTOUPDATER", "DISABLE_MICROCOMPACT", "GIT_EDITOR", "MCP_CONNECTION_NONBLOCKING",
+    "MCP_SERVER_CONNECTION_BATCH_SIZE", "MallocNanoZone", "NODE_USE_SYSTEM_CA", "NoDefaultCurrentDirectoryInExePath",
+    "PYTHONDONTWRITEBYTECODE", "USE_LOCAL_OAUTH", "USE_STAGING_OAUTH", "TERM_SESSION_ID", "COLORTERM",
+];
+
+/// Whether `name` is one a Claude Code session or its terminal set (`SESSION_PREFIXES`,
+/// `SESSION_NAMES`): not for a program that is not part of that session.
+pub fn from_a_session(name: &str) -> bool {
+    SESSION_PREFIXES.iter().any(|p| name.starts_with(p)) || SESSION_NAMES.contains(&name)
+}
+
+/// Those of this program's environment that came from a Claude Code session, sorted.
+pub fn session_variables() -> Vec<String> {
+    let mut names: Vec<String> = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).filter(|k| from_a_session(k)).collect();
+    names.sort();
+    names
+}
+
+/// Leave the names of a Claude Code session out of what `command` starts: an app it starts
+/// (osascript talking to an iTerm2 that is not running starts it) takes them over.
+pub fn without_session(command: &mut std::process::Command) -> &mut std::process::Command {
+    for name in session_variables() { command.env_remove(name); }
+    command
+}
+
+/// Take the names of a Claude Code session out of this program's own environment, so that
+/// nothing it starts (iTerm2 above all) gets them. Answers the names taken out. Only at the
+/// very start of a program, before it has other threads: changing the environment is not
+/// safe while another thread reads it.
+pub fn scrub_own_environment() -> Vec<String> {
+    let names = session_variables();
+    for name in &names { std::env::remove_var(name); }
+    names
+}
+
 /// The line with the Claude program named in full when it is known: a new tab's shell may
 /// not have it on its PATH yet (nvm and the like set that up as the shell starts).
 /// `inherited`: those of `INHERITED` the tab's shell has, left out for Claude (`env -u`,
@@ -336,7 +385,7 @@ pub fn tab_text_script(tty: &str) -> String {
 pub fn tab_text(tty: &str) -> Option<String> {
     if !proper_tty(tty) { return None }
     let mut osascript = std::process::Command::new("/usr/bin/osascript");
-    osascript.args(["-e", &tab_text_script(tty)]);
+    without_session(&mut osascript).args(["-e", &tab_text_script(tty)]);
     let out = output_within(osascript, Duration::from_secs(5))?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -403,7 +452,7 @@ pub fn ask_iterm(osascript: &str, script: &str, limit: Duration) -> Result<Strin
     // An iTerm2 that osascript starts would take these from it, and give them to every tab.
     let mut command = std::process::Command::new(osascript);
     for name in INHERITED { command.env_remove(name); }
-    command.args(["-e", script]);
+    without_session(&mut command).args(["-e", script]);
     let Some(out) = output_within(command, limit) else {
         eprintln!("new session: iTerm2 did not answer within {} s", limit.as_secs());
         return Err("iTerm2 did not answer; allow Droid Ears in System Settings › Privacy & Security › Automation.".into());
@@ -742,6 +791,39 @@ pub fn ask_to_start_within(data: &Path, ask: &StartAsk, limit: Duration) -> Resu
 mod tests {
     use super::*;
     use std::time::{Duration, SystemTime};
+
+    /// A Claude Code session's names, and a terminal's, are told from the user's own; the
+    /// scripts in bin/ keep the same list (lib.sh), and every name that was typed `env -u`
+    /// into a tab is one of them.
+    #[test]
+    fn a_sessions_names_are_known_and_the_scripts_keep_the_same_list() {
+        for name in ["CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_USER_EMAIL", "CLAUDE_PID",
+                     "CLAUDE_EFFORT", "CLAUDE_AGENT_SDK_VERSION", "CLAUDE_CONFIG_DIR", "GIT_EDITOR", "AI_AGENT", "ANTHROPIC_BASE_URL",
+                     "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "ITERM_SESSION_ID", "LC_TERMINAL", "TERM_SESSION_ID"] {
+            assert!(from_a_session(name), "{name}");
+        }
+        for name in ["HOME", "PATH", "USER", "LANG", "TMPDIR", "SSH_AUTH_SOCK", "SHELL", "TERM", "DROID_HOME", "DROID_PORT", "XPC_SERVICE_NAME"] {
+            assert!(!from_a_session(name), "{name}");
+        }
+        for name in INHERITED { assert!(from_a_session(name), "{name}") }
+        let lib = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/lib.sh")).unwrap();
+        let line = |key: &str| lib.lines().find_map(|l| l.strip_prefix(&format!("{key}=\"")).and_then(|r| r.strip_suffix('"')).map(String::from));
+        assert_eq!(line("SESSION_PREFIXES").as_deref(), Some(SESSION_PREFIXES.join(" ").as_str()), "bin/lib.sh SESSION_PREFIXES");
+        assert_eq!(line("SESSION_NAMES").as_deref(), Some(SESSION_NAMES.join(" ").as_str()), "bin/lib.sh SESSION_NAMES");
+    }
+
+    /// osascript is started without a session's names: an iTerm2 it starts takes them over.
+    #[test]
+    fn osascript_gets_no_session_names() {
+        let mut command = std::process::Command::new("/usr/bin/true");
+        command.env("CLAUDE_CODE_CHILD_SESSION_TEST_ONLY", "1");
+        without_session(&mut command);
+        // Only names this process has are taken out; what the command was given stays.
+        assert!(command.get_envs().any(|(k, _)| k == "CLAUDE_CODE_CHILD_SESSION_TEST_ONLY"));
+        for name in session_variables() {
+            assert!(command.get_envs().any(|(k, v)| k == name.as_str() && v.is_none()), "{name} is left out");
+        }
+    }
 
     fn home(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("relay-starting-{}-{name}", std::process::id()));

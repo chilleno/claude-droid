@@ -414,9 +414,11 @@ extern "C" fn end_now() {
 
 /// What Droid Ears' own environment may hold that is not for the home session: another
 /// terminal's names (Droid Ears started from one), and Claude Code's names of a session
-/// (`starting::INHERITED`).
+/// (`starting::INHERITED`, `starting::from_a_session`).
 fn not_passed(name: &str) -> bool {
     crate::starting::INHERITED.contains(&name)
+        // A profile the user chose stays: the home session is started with it.
+        || (crate::starting::from_a_session(name) && name != "CLAUDE_CONFIG_DIR")
         || ["TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "LC_TERMINAL", "LC_TERMINAL_VERSION", "COLORTERM",
             "COLORFGBG", "TMUX", "TMUX_PANE", "STY", "WINDOWID", "COLUMNS", "LINES", "PWD", "OLDPWD", "SHLVL", "_"].contains(&name)
         || name.starts_with("ITERM_") || name.starts_with("KITTY_") || name.starts_with("VSCODE_") || name.starts_with("GHOSTTY_")

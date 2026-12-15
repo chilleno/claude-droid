@@ -10,6 +10,11 @@
 # usage: tests/eyes-e2e.sh CLAUDE_PHONES EYES_MAC [-v] [EARS RECORDING WORDS]
 #        prints PASS or FAIL lines; exit 1 on a failure
 set -u
+# As from outside any Claude Code session, whoever runs it. Run from inside one (bin/check in
+# a session), the pretend sessions started here would take its names over, and one with
+# CLAUDE_CODE_CHILD_SESSION counts as a session that keeps no record: nothing is passed to
+# the pretend home session. The names are those of bin/lib.sh (SESSION_PREFIXES).
+for name in $(compgen -e); do case "$name" in CLAUDE*|ITERM_*|TERM_PROGRAM*|LC_TERMINAL*) unset "$name" ;; esac; done
 R="$1"; E="$2"; VERBOSE=""; [ "${3:-}" = "-v" ] && { VERBOSE=1; shift; }
 EARS="${3:-}"; RECORDING="${4:-}"; WORDS="${5:-}"; steps=180
 T="$(mktemp -d -t eyes-e2e)"

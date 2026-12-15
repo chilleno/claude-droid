@@ -31,6 +31,47 @@ APP="${DROID_APP:-$HOME/Applications/Droid Ears.app}"
 APP_ID="local.claude-droid.ears"
 EVENTS="done yes no permission question idle hello goodbye connect prompt error agent-start agent-done compact working listening heard unheard"
 
+# What a Claude Code session, or the terminal it runs in, puts in the environment of the
+# programs it runs: names that begin with SESSION_PREFIXES, and SESSION_NAMES. An app started
+# with them (`open` hands the caller's environment to the app) hands them on to everything it
+# starts: an iTerm2 that Droid Ears started then gave them to every tab, and Claude Code
+# there took itself for a part of that session. The same list as relay-core's
+# starting::SESSION_PREFIXES and SESSION_NAMES (a test there holds them together).
+SESSION_PREFIXES="CLAUDE ITERM_ TERM_PROGRAM LC_TERMINAL"
+SESSION_NAMES="AI_AGENT ANTHROPIC_BASE_URL API_TIMEOUT_MS BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS BUN_ENABLE_CRASH_REPORTING COREPACK_ENABLE_AUTO_PIN DISABLE_AUTOUPDATER DISABLE_MICROCOMPACT GIT_EDITOR MCP_CONNECTION_NONBLOCKING MCP_SERVER_CONNECTION_BATCH_SIZE MallocNanoZone NODE_USE_SYSTEM_CA NoDefaultCurrentDirectoryInExePath PYTHONDONTWRITEBYTECODE USE_LOCAL_OAUTH USE_STAGING_OAUTH TERM_SESSION_ID COLORTERM"
+
+# Whether NAME is one of those.
+from_a_session() {
+  local p
+  for p in $SESSION_PREFIXES; do case "$1" in "$p"*) return 0 ;; esac; done
+  case " $SESSION_NAMES " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+
+# Those of them this program has, one a line.
+session_variables() {
+  local name
+  for name in $(compgen -e); do from_a_session "$name" && echo "$name"; done
+  return 0
+}
+
+# Run a program without them: without_session PROGRAM ARGS...
+without_session() {
+  local unset=() name
+  for name in $(session_variables); do unset+=(-u "$name"); done
+  env ${unset[@]+"${unset[@]}"} "$@"
+}
+
+# Open an app as the Dock would: with the login session's environment (launchd's) and
+# nothing of the caller's, but for this project's own settings (DROID_*). Anything else
+# `open` would hand over — a Claude Code session's names, a terminal's — the app would pass
+# on to all it starts. open_clean OPEN-ARGUMENTS...
+open_clean() {
+  local keep=() name
+  for name in $(compgen -e); do case "$name" in DROID_*) keep+=("$name=${!name}") ;; esac; done
+  env -i ${keep[@]+"${keep[@]}"} /usr/bin/open "$@"
+}
+
 cfg() {  # cfg KEY DEFAULT
   local value=""
   [ -f "$CONFIG" ] && value="$(grep -m1 "^$1=" "$CONFIG" | cut -d= -f2)"

@@ -275,6 +275,13 @@ pub fn session_item(session: relay_core::sessions::Session, key: &str, asks: &[r
     }
 }
 
+/// Take the names a Claude Code session (or the terminal it runs in) left in this program's
+/// environment out of it, so that nothing it starts — iTerm2 above all, and with it every
+/// tab opened by hand — takes itself for a part of that session. Answers the names taken
+/// out. The very first thing the app does, before it has other threads.
+#[uniffi::export]
+pub fn scrub_session_environment() -> Vec<String> { relay_core::starting::scrub_own_environment() }
+
 pub fn user_home() -> std::path::PathBuf { std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()) }
 
 /// The Claude Code sessions running on this Mac, the one heard from last first. Not for the

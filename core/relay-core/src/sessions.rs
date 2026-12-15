@@ -118,6 +118,9 @@ fn variable(environment: &str, name: &str) -> Option<String> {
 pub fn ps_procs(pids: &[u32]) -> HashMap<u32, Proc> {
     static KNOWN: std::sync::OnceLock<std::sync::Mutex<ProcCache>> = std::sync::OnceLock::new();
     let mut known = KNOWN.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    // A process that ended since is not taken as running for the rest of `PS_FRESH`: a
+    // session's mark that outlived it would otherwise stand for a session a few seconds more.
+    known.forget_ended(|pid| unsafe { libc::kill(pid as i32, 0) == 0 || *libc::__error() == libc::EPERM });
     known.get(pids, std::time::Instant::now(), PS_FRESH, ps_lookup)
 }
 
@@ -135,6 +138,11 @@ pub const PS_SETTLED: f64 = 2.0;
 pub struct ProcCache { known: HashMap<u32, (std::time::Instant, Option<Proc>)> }
 
 impl ProcCache {
+    /// Forget the processes known to run that no longer do (`runs` says whether one does).
+    pub fn forget_ended(&mut self, runs: impl Fn(u32) -> bool) {
+        self.known.retain(|pid, (_, process)| process.is_none() || runs(*pid));
+    }
+
     /// The processes among `pids` that run, by `fetch` for those not known freshly: each with
     /// how long it has run, in seconds (`None` from it: `ps` could not be run, and nothing is
     /// learnt).
@@ -1477,6 +1485,12 @@ mod tests {
         assert_eq!(cache.get(&[5], start + Duration::from_secs(6), fresh, ps).len(), 1);
         cache.get(&[5], start + Duration::from_secs(6), fresh, ps);
         assert_eq!(asked.borrow().iter().filter(|a| a.contains(&5)).count(), 2);
+        // One that ended since is not taken as running for the rest of the time.
+        assert!(cache.get(&[2], start + Duration::from_secs(7), fresh, ps).contains_key(&2));
+        cache.forget_ended(|pid| pid != 2);
+        let now_gone = |_: &[u32]| -> Option<HashMap<u32, (Proc, f64)>> { Some(HashMap::new()) };
+        assert!(cache.get(&[2], start + Duration::from_secs(7), fresh, now_gone).is_empty(), "asked again, and gone");
+        assert!(cache.get(&[1], start + Duration::from_secs(7), fresh, now_gone).contains_key(&1), "the others are still known");
         assert_eq!((elapsed_seconds("00:07"), elapsed_seconds("01:02:03"), elapsed_seconds("2-00:00:01")), (Some(7.0), Some(3723.0), Some(172_801.0)));
         // `ps` could not be run: nothing is known, and nothing is kept.
         let mut failing = ProcCache::default();
