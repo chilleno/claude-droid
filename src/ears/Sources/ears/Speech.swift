@@ -63,31 +63,50 @@ actor Transcriber {
 
     private var asr: AsrManager?
     private var lastUse = Date()
+    /// The loading under way, for the model of that id: whoever asks meanwhile waits for the
+    /// same one (each would otherwise load a copy of its own, hundreds of MB each).
+    private var loading: (id: String, task: Task<AsrManager, Error>)?
 
     /// Load the model, downloading it first when it is missing. `progress` gets the download's
     /// state (called on any queue).
     func load(progress: ProgressHandler? = nil) async throws {
         if asr != nil { return }
-        let started = Date()
-        if !model.installed { print("speech model \(model.name) not on this Mac yet — downloading it") }
-        let models = try await AsrModels.downloadAndLoad(to: model.folder, version: model.version, progressHandler: progress)
-        let manager = AsrManager(config: .default)
-        try await manager.loadModels(models)
-        asr = manager
-        print(String(format: "speech model ready: %@ (%.1fs)", model.name, Date().timeIntervalSince(started)))
+        let chosen = model
+        if loading?.id != chosen.id {
+            loading = (chosen.id, Task {
+                let started = Date()
+                if !chosen.installed { print("speech model \(chosen.name) not on this Mac yet — downloading it") }
+                let models = try await AsrModels.downloadAndLoad(to: chosen.folder, version: chosen.version, progressHandler: progress)
+                let manager = AsrManager(config: .default)
+                try await manager.loadModels(models)
+                print(String(format: "speech model ready: %@ (%.1fs)", chosen.name, Date().timeIntervalSince(started)))
+                return manager
+            })
+        }
+        guard let task = loading?.task else { return }
+        do {
+            let manager = try await task.value
+            if loading?.id == chosen.id { loading = nil }
+            // Another model was chosen meanwhile: that one is loaded on its next use.
+            if model.id == chosen.id, asr == nil { asr = manager; lastUse = Date() }
+        } catch {
+            if loading?.id == chosen.id { loading = nil }
+            throw error
+        }
     }
 
     /// Text for 16 kHz mono samples; "" when nothing was understood.
     func transcribe(_ samples: [Float]) async -> String {
         do {
             try await load()
+            guard let asr else { return "" }
             lastUse = Date()
             // The model wants at least about a second of sound.
             var padded = samples
             if padded.count < 17600 { padded += [Float](repeating: 0, count: 17600 - padded.count) }
             // A fresh decoder state each time: every pass reads its sound from the start.
-            var state = TdtDecoderState.make(decoderLayers: await asr!.decoderLayerCount)
-            return try await asr!.transcribe(padded, decoderState: &state).text
+            var state = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
+            return try await asr.transcribe(padded, decoderState: &state).text
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
             print("ERROR: transcription failed: \(error.localizedDescription)")
@@ -97,8 +116,9 @@ actor Transcriber {
 
     func transcribe(file: URL) async throws -> String {
         try await load()
-        var state = TdtDecoderState.make(decoderLayers: await asr!.decoderLayerCount)
-        return try await asr!.transcribe(file, decoderState: &state).text
+        guard let asr else { return "" }
+        var state = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
+        return try await asr.transcribe(file, decoderState: &state).text
     }
 
     /// Free the model's memory when it has not been used for `seconds`.

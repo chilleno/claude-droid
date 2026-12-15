@@ -244,7 +244,21 @@ pub struct Hearing { pub key: String, pub id: String, pub dictation: bool }
 
 /// What is being said to the devices right now, for the live words. Nothing is taken:
 /// `take_said` takes it once it ended.
+///
+/// A recording whose sound stopped coming without an end (the phone's app was closed, or
+/// it never came back) is not being said any more: after `ABANDONED` its files go, and it is
+/// left out. A phone that comes back sends it again from its beginning.
 pub fn hearing(home: &Path) -> Vec<Hearing> {
+    hearing_at(home, std::time::SystemTime::now())
+}
+
+/// A recording whose sound has not grown for this long, and that did not end, was given up.
+/// A phone sends sound all the time while it records, silence too; only one that filled
+/// its file (`MOST_SOUND`, minutes of sound) stops growing while it is said, and is given
+/// ten times as long.
+pub const ABANDONED: Duration = Duration::from_secs(60);
+
+fn hearing_at(home: &Path, now: std::time::SystemTime) -> Vec<Hearing> {
     let mut all = vec![];
     for device in Peers::load(home).list.iter().filter(|p| p.device) {
         let dir = folder(home, &device.key).join("heard");
@@ -252,6 +266,15 @@ pub fn hearing(home: &Path) -> Vec<Hearing> {
         let mut open: Vec<String> = entries.flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".pcm").map(str::to_string)).collect();
         open.sort();
         for id in open.into_iter().filter(|id| !dir.join(format!("{id}.end")).exists()) {
+            let sound = dir.join(format!("{id}.pcm"));
+            let (quiet, size) = std::fs::metadata(&sound).ok()
+                .map(|m| (m.modified().ok().and_then(|at| now.duration_since(at).ok()).unwrap_or_default(), m.len())).unwrap_or_default();
+            if quiet >= if size * 10 >= MOST_SOUND * 9 { ABANDONED * 10 } else { ABANDONED } {
+                let _ = std::fs::remove_file(&sound);
+                let _ = std::fs::remove_file(dir.join(format!("{id}.dictate")));
+                eprintln!("DEVICE: a recording from {:.8} that never ended was given up", device.key);
+                continue
+            }
             all.push(Hearing { key: device.key.clone(), dictation: dir.join(format!("{id}.dictate")).exists(), id });
         }
     }
@@ -262,6 +285,12 @@ pub fn hearing(home: &Path) -> Vec<Hearing> {
 pub fn sound_so_far(home: &Path, key: &str, id: &str) -> Vec<u8> {
     if !safe(id) { return vec![] }
     std::fs::read(folder(home, key).join("heard").join(format!("{id}.pcm"))).unwrap_or_default()
+}
+
+/// How much sound there is so far of something still being said, in bytes (0: none).
+pub fn sound_size(home: &Path, key: &str, id: &str) -> u64 {
+    if !safe(id) { return 0 }
+    std::fs::metadata(folder(home, key).join("heard").join(format!("{id}.pcm"))).map_or(0, |m| m.len())
 }
 
 /// Still being said: it has not ended, and was not taken.
@@ -841,10 +870,13 @@ impl Part for LiveView {
 /// Questions and permissions: shown on the device too; gone from this Mac, gone from there.
 /// Only what is shown there can be answered there, and once.
 #[derive(Default)]
-struct Questions { shown: HashSet<String>, answered: HashSet<String> }
+struct Questions { shown: HashSet<String>, answered: HashSet<String>, looked: Option<Instant> }
 
 impl Part for Questions {
     fn turn(&mut self, with: &mut With) -> io::Result<()> {
+        // Four times a second: a question waits a moment before it goes anyway (below).
+        if self.looked.is_some_and(|at| at.elapsed() < Duration::from_millis(250)) { return Ok(()) }
+        self.looked = Some(Instant::now());
         let pending = if with.peer.asks && with.state.messages { asks::pending(&with.home.join("asks")) } else { vec![] };
         let at = now();
         for ask in &pending {
@@ -1720,6 +1752,37 @@ fn hold(channel: &mut Channel<TcpStream>, home: &Path, key: &str, state: &mut De
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A recording that stopped coming without an end (the phone's app closed meanwhile) is
+    /// not heard for ever: the live words would read it again and again.
+    #[test]
+    fn a_recording_that_never_ended_is_given_up_once_no_sound_came_for_a_while() {
+        let home = std::env::temp_dir().join(format!("phone-link-abandoned-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let mut peers = Peers::load(&home);
+        peers.add(Peer { device: true, ..Peer::computer("Kitchen phone", &[0xab, 0x12]) });
+        peers.save().unwrap();
+        let heard = folder(&home, "ab12").join("heard");
+        std::fs::create_dir_all(&heard).unwrap();
+        std::fs::write(heard.join("d-1.pcm"), vec![0u8; 3200]).unwrap();
+        std::fs::write(heard.join("d-1.dictate"), b"").unwrap();
+        std::fs::write(heard.join("h-2.pcm"), vec![0u8; 3200]).unwrap();
+        let now = std::time::SystemTime::now();
+        let ids = |list: Vec<Hearing>| list.into_iter().map(|h| h.id).collect::<Vec<_>>();
+        assert_eq!(ids(hearing_at(&home, now + Duration::from_secs(20))), ["d-1", "h-2"], "still coming a moment ago");
+        assert!(still_hearing(&home, "ab12", "d-1"));
+        // A minute without sound and without an end: given up, its files gone.
+        assert!(hearing_at(&home, now + ABANDONED + Duration::from_secs(1)).is_empty());
+        assert!(!heard.join("d-1.pcm").exists() && !heard.join("d-1.dictate").exists() && !heard.join("h-2.pcm").exists());
+        assert!(!still_hearing(&home, "ab12", "d-1"));
+        // One that ended is the app's to take, however old.
+        std::fs::write(heard.join("h-3.pcm"), vec![1u8; 3200]).unwrap();
+        std::fs::write(heard.join("h-3.end"), b"").unwrap();
+        assert!(hearing_at(&home, now + ABANDONED * 2).is_empty());
+        assert_eq!(take_said(&home).len(), 1);
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     /// The real case: Claude Code at its first prompt in the new tab, with no record of its
     /// own in `sessions/`, only the hooks' mark of its start.

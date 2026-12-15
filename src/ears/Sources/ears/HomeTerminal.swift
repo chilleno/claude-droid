@@ -63,15 +63,36 @@ final class HomeTerminalFeed: NSObject, TerminalViewDelegate {
 
     func start() {
         guard timer == nil, !pretending else { return }
-        let every = Timer(timeInterval: 0.03, repeats: true) { [weak self] _ in self?.tick() }
-        RunLoop.main.add(every, forMode: .common)
-        timer = every
+        reading(fast: true)
+        // Its window came on screen again: read at once, not at the next slow look.
+        occlusion = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self, self.timer != nil, (note.object as? NSWindow) === self.view.window, self.onScreen else { return }
+            self.reading(fast: true)
+        }
     }
 
     func stop() {
         timer?.invalidate()
         timer = nil
+        if let occlusion { NotificationCenter.default.removeObserver(occlusion) }
+        occlusion = nil
         hide()
+    }
+
+    private var occlusion: NSObjectProtocol?
+    private var fast = false
+    private var onScreen: Bool { view.window?.isVisible == true && view.window?.occlusionState.contains(.visible) == true }
+
+    /// Read often while it is on screen; while it is not (its window closed, hidden or
+    /// covered: the view stays, kept for the next time), only look twice a second whether it
+    /// came back.
+    private func reading(fast: Bool) {
+        if timer != nil, self.fast == fast { return }
+        timer?.invalidate()
+        self.fast = fast
+        let every = Timer(timeInterval: fast ? 0.03 : 0.5, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(every, forMode: .common)
+        timer = every
     }
 
     private func hide() {
@@ -82,7 +103,8 @@ final class HomeTerminalFeed: NSObject, TerminalViewDelegate {
 
     private func tick() {
         // Only while it is on screen: a closed window is no view, and its size no longer counts.
-        guard view.window?.isVisible == true, view.window?.occlusionState.contains(.visible) == true else { hide(); return }
+        guard onScreen else { hide(); reading(fast: false); return }
+        reading(fast: true)
         if !showing, let room = holder.room {
             showing = true
             homeTerminalView(cols: UInt16(clamping: room.cols), rows: UInt16(clamping: room.rows))

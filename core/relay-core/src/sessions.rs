@@ -110,33 +110,100 @@ fn variable(environment: &str, name: &str) -> Option<String> {
 
 /// The processes with these pids, from `ps` (two calls for all of them). One that is gone
 /// is not in the answer.
+///
+/// What `ps` said is kept for a few seconds (`PS_FRESH`) and shared by everyone in this
+/// program that asks: the app lists the sessions for its windows, its home session and each
+/// phone every few seconds, and each list would otherwise run `ps` twice. A process asked of
+/// for the first time is always looked up at once.
 pub fn ps_procs(pids: &[u32]) -> HashMap<u32, Proc> {
+    static KNOWN: std::sync::OnceLock<std::sync::Mutex<ProcCache>> = std::sync::OnceLock::new();
+    let mut known = KNOWN.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    known.get(pids, std::time::Instant::now(), PS_FRESH, ps_lookup)
+}
+
+/// How long what `ps` said of a process is taken as still true.
+pub const PS_FRESH: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// A process younger than this (seconds) may not run its own program yet (it was just forked,
+/// and still shows its parent's arguments): what `ps` says of it is not kept.
+pub const PS_SETTLED: f64 = 2.0;
+
+/// What `ps` said of processes, and when: each pid is looked up again once it is older than
+/// `fresh`. A process `ps` did not list is kept as gone for as long; one that started only a
+/// moment ago (`PS_SETTLED`) is not kept at all.
+#[derive(Default)]
+pub struct ProcCache { known: HashMap<u32, (std::time::Instant, Option<Proc>)> }
+
+impl ProcCache {
+    /// The processes among `pids` that run, by `fetch` for those not known freshly: each with
+    /// how long it has run, in seconds (`None` from it: `ps` could not be run, and nothing is
+    /// learnt).
+    pub fn get(&mut self, pids: &[u32], now: std::time::Instant, fresh: std::time::Duration,
+               fetch: impl FnOnce(&[u32]) -> Option<HashMap<u32, (Proc, f64)>>) -> HashMap<u32, Proc> {
+        self.known.retain(|_, (at, _)| now.saturating_duration_since(*at) < fresh);
+        let mut stale: Vec<u32> = pids.iter().copied().filter(|pid| !self.known.contains_key(pid)).collect();
+        stale.sort_unstable();
+        stale.dedup();
+        let mut young = HashMap::new();
+        if !stale.is_empty() {
+            let found = match fetch(&stale) { Some(found) => found, None => return HashMap::new() };
+            for pid in &stale {
+                match found.get(pid) {
+                    Some((process, ran)) if *ran < PS_SETTLED => { young.insert(*pid, process.clone()); }
+                    other => { self.known.insert(*pid, (now, other.map(|(process, _)| process.clone()))); }
+                }
+            }
+        }
+        pids.iter().filter_map(|pid| young.get(pid).cloned().or_else(|| self.known.get(pid).and_then(|(_, p)| p.clone())).map(|p| (*pid, p))).collect()
+    }
+}
+
+/// `ps_procs`, asked of `ps` now; `None` when `ps` could not be run.
+pub fn ps_procs_now(pids: &[u32]) -> Option<HashMap<u32, Proc>> {
+    ps_lookup(pids).map(|found| found.into_iter().map(|(pid, (process, _))| (pid, process)).collect())
+}
+
+/// `ps`'s elapsed time ("[[DD-]HH:]MM:SS") in seconds.
+fn elapsed_seconds(text: &str) -> Option<f64> {
+    let (days, clock) = match text.split_once('-') { Some((d, rest)) => (d.parse::<f64>().ok()?, rest), None => (0.0, text) };
+    let mut seconds = 0.0;
+    for part in clock.split(':') { seconds = seconds * 60.0 + part.parse::<f64>().ok()?; }
+    Some(days * 86_400.0 + seconds)
+}
+
+/// Each running process among `pids`, with how long it has run (seconds).
+fn ps_lookup(pids: &[u32]) -> Option<HashMap<u32, (Proc, f64)>> {
     let mut found = HashMap::new();
-    if pids.is_empty() { return found }
+    if pids.is_empty() { return Some(found) }
     let list = pids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-    let ps = |args: &[&str]| std::process::Command::new("/bin/ps").args(args).args(["-p", &list]).output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let mut ran = true;
+    let mut ps = |args: &[&str]| match std::process::Command::new("/bin/ps").args(args).args(["-p", &list]).output() {
+        Ok(o) => String::from_utf8_lossy(&o.stdout).into_owned(),
+        Err(_) => { ran = false; String::new() }
+    };
     let split = |line: &str| -> Option<(u32, String)> {
         let line = line.trim_start();
         let (pid, rest) = line.split_once(' ')?;
         Some((pid.parse().ok()?, rest.trim_start().to_string()))
     };
-    for line in ps(&["-o", "pid=,tty=,args="]).lines() {
+    for line in ps(&["-o", "pid=,etime=,tty=,args="]).lines() {
         let Some((pid, rest)) = split(line) else { continue };
-        let (tty, args) = rest.split_once(' ').unwrap_or((&rest, ""));
+        let (ran, rest) = rest.split_once(' ').unwrap_or((&rest, ""));
+        let rest = rest.trim_start();
+        let (tty, args) = rest.split_once(' ').unwrap_or((rest, ""));
         let tty = if tty.starts_with("ttys") && tty[4..].chars().all(|c| c.is_ascii_digit()) { format!("/dev/{tty}") } else { String::new() };
-        found.insert(pid, Proc { tty, args: args.trim().to_string(), ..Default::default() });
+        found.insert(pid, (Proc { tty, args: args.trim().to_string(), ..Default::default() }, elapsed_seconds(ran).unwrap_or(0.0)));
     }
     // With its environment: what the terminal put there says which terminal it is.
     for line in ps(&["eww", "-o", "pid=,command="]).lines() {
         let Some((pid, rest)) = split(line) else { continue };
-        if let Some(process) = found.get_mut(&pid) {
+        if let Some((process, _)) = found.get_mut(&pid) {
             process.term_program = variable(&rest, "TERM_PROGRAM");
             process.lc_terminal = variable(&rest, "LC_TERMINAL");
             process.child = child_session(variable(&rest, "CLAUDE_CODE_CHILD_SESSION").as_deref());
         }
     }
-    found
+    ran.then_some(found)
 }
 
 /// Claude Code's config folders in this home: `.claude`, and every `.claude-NAME` (a
@@ -174,6 +241,25 @@ pub(crate) fn transcript_of(config: &Path, cwd: &str, id: &str) -> String {
 }
 
 /// The newest model and branch the end of a record names.
+/// `model_and_branch` of the end of a record, read again only when the record changed (its
+/// size or time): the sessions are listed every few seconds, by several parts of the app,
+/// and a quiet session's record stays as it was.
+fn model_and_branch_of(transcript: &str) -> (String, String) {
+    type Known = HashMap<String, (u64, Option<std::time::SystemTime>, (String, String))>;
+    static KNOWN: std::sync::OnceLock<std::sync::Mutex<Known>> = std::sync::OnceLock::new();
+    let stamp = std::fs::metadata(transcript).map(|m| (m.len(), m.modified().ok())).unwrap_or_default();
+    let known = KNOWN.get_or_init(Default::default);
+    if let Some((len, at, made)) = known.lock().unwrap_or_else(|e| e.into_inner()).get(transcript) {
+        if (*len, *at) == stamp { return made.clone() }
+    }
+    let made = model_and_branch(&tail(transcript, 64 * 1024));
+    let mut known = known.lock().unwrap_or_else(|e| e.into_inner());
+    // Records of sessions long gone are not kept for ever.
+    if known.len() > 500 { known.clear() }
+    known.insert(transcript.to_string(), (stamp.0, stamp.1, made.clone()));
+    made
+}
+
 fn model_and_branch(text: &str) -> (String, String) {
     let (mut model, mut branch) = (String::new(), String::new());
     for line in text.lines().rev() {
@@ -385,7 +471,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
         let status = record["status"].as_str().filter(|s| !s.is_empty()).map(String::from)
             .or_else(|| marks.iter().find(|(p, m)| *p == pid && m.id == id).map(|(_, m)| m.status.clone()))
             .unwrap_or_default();
-        let (model, branch) = if transcript.is_empty() { Default::default() } else { model_and_branch(&tail(&transcript, 64 * 1024)) };
+        let (model, branch) = if transcript.is_empty() { Default::default() } else { model_and_branch_of(&transcript) };
         sessions.push(Session {
             id: id.to_string(), pid,
             info: SessionInfo { title: record["name"].as_str().unwrap_or("").to_string(), cwd, branch, model,
@@ -412,7 +498,7 @@ pub fn local(home: &Path, asks_dir: &Path, procs: impl Fn(&[u32]) -> HashMap<u32
         let unrecorded = process.child && transcript.is_empty();
         // The record lies in CONFIG/projects/FOLDER/ID.jsonl: the profile is CONFIG's.
         let config = Path::new(&mark.transcript).ancestors().nth(3).map(|c| c.to_string_lossy().into_owned()).filter(|c| !c.is_empty());
-        let (model, branch) = if transcript.is_empty() { Default::default() } else { model_and_branch(&tail(&transcript, 64 * 1024)) };
+        let (model, branch) = if transcript.is_empty() { Default::default() } else { model_and_branch_of(&transcript) };
         sessions.push(Session {
             id: mark.id.clone(), pid,
             info: SessionInfo { title: String::new(), cwd: mark.cwd.clone(), branch, model,
@@ -1021,6 +1107,17 @@ mod tests {
         assert_eq!(recent_in(&record(), 2).iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), vec!["Yes, it answers 200.", "Good. Ship it."]);
         assert_eq!(recent_in(&record(), 4)[0].text, "Let me look.");
         assert_eq!(model_and_branch(&record()), ("Opus 5.5".into(), "feature/login".into()));
+        // From the file, read again only once it changed.
+        let path = std::env::temp_dir().join(format!("relay-core-model-branch-{}.jsonl", std::process::id()));
+        std::fs::write(&path, record()).unwrap();
+        let file = path.to_string_lossy().into_owned();
+        assert_eq!(model_and_branch_of(&file), ("Opus 5.5".into(), "feature/login".into()));
+        assert_eq!(model_and_branch_of(&file), ("Opus 5.5".into(), "feature/login".into()));
+        let mut grown = record();
+        grown.push_str("\n{\"type\":\"user\",\"gitBranch\":\"release\"}\n");
+        std::fs::write(&path, grown).unwrap();
+        assert_eq!(model_and_branch_of(&file).1, "release", "a record that grew is read again");
+        let _ = std::fs::remove_file(&path);
         assert!(recent("", 5).is_empty() && recent("/nowhere/at/all.jsonl", 5).is_empty());
     }
 
@@ -1350,6 +1447,42 @@ mod tests {
         assert!(ps_procs(&[]).is_empty());
         let me = ps_procs(&[std::process::id()]);
         assert!(me.get(&std::process::id()).is_some_and(|p| !p.args.is_empty()), "ps is asked about a running process");
+    }
+
+    #[test]
+    fn what_ps_said_is_shared_for_a_few_seconds_and_a_new_process_is_looked_up_at_once() {
+        use std::cell::RefCell;
+        use std::time::{Duration, Instant};
+        let asked: RefCell<Vec<Vec<u32>>> = RefCell::new(vec![]);
+        // 5 started a moment ago; 3 is not running.
+        let ps = |pids: &[u32]| -> Option<HashMap<u32, (Proc, f64)>> {
+            asked.borrow_mut().push(pids.to_vec());
+            Some(pids.iter().filter(|p| **p != 3).map(|p| (*p, (Proc { args: format!("claude {p}"), ..Default::default() }, if *p == 5 { 0.1 } else { 60.0 }))).collect())
+        };
+        let mut cache = ProcCache::default();
+        let start = Instant::now();
+        let fresh = Duration::from_secs(5);
+        let first = cache.get(&[1, 2, 3], start, fresh, ps);
+        assert_eq!(first.len(), 2, "3 is not running");
+        // Asked again soon, by anyone: no new `ps`, the same answer, gone ones included.
+        assert_eq!(cache.get(&[2, 1, 3], start + Duration::from_secs(2), fresh, ps), first);
+        assert_eq!(asked.borrow().len(), 1);
+        // A process not seen before is looked up at once, alone.
+        assert_eq!(cache.get(&[1, 4], start + Duration::from_secs(3), fresh, ps).len(), 2);
+        assert_eq!(asked.borrow().last().unwrap(), &vec![4]);
+        // Once it is old, it is asked again.
+        cache.get(&[1, 2, 3], start + Duration::from_secs(6), fresh, ps);
+        assert_eq!(asked.borrow().last().unwrap(), &vec![1, 2, 3]);
+        // One that only just started may still show its parent's arguments: asked again each time.
+        assert_eq!(cache.get(&[5], start + Duration::from_secs(6), fresh, ps).len(), 1);
+        cache.get(&[5], start + Duration::from_secs(6), fresh, ps);
+        assert_eq!(asked.borrow().iter().filter(|a| a.contains(&5)).count(), 2);
+        assert_eq!((elapsed_seconds("00:07"), elapsed_seconds("01:02:03"), elapsed_seconds("2-00:00:01")), (Some(7.0), Some(3723.0), Some(172_801.0)));
+        // `ps` could not be run: nothing is known, and nothing is kept.
+        let mut failing = ProcCache::default();
+        assert!(failing.get(&[1], start, fresh, |_| None).is_empty());
+        assert_eq!(failing.get(&[1], start, fresh, ps).len(), 1, "asked again at once");
+        assert_eq!(ps_procs_now(&[]), Some(HashMap::new()));
     }
 
     #[test]

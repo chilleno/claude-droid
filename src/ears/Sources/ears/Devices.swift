@@ -16,6 +16,10 @@ final class Devices {
     private var looked = Date.distantPast
     private var previewed = Date.distantPast
     private var busy = false
+    /// A look for live words is under way, off the main thread (it reads what the phones sent
+    /// and hands it over from the core): the next waits for it.
+    private var previewing = false
+    private let previews = DispatchQueue(label: "device-previews", qos: .userInitiated)
     private var following = ""
     /// "Follow me": the droid this app holds, going by the phone that rides on it.
     private lazy var followMe = FollowMe(host: ears.droid.host)
@@ -30,9 +34,14 @@ final class Devices {
     func poll() {
         guard ears.remote.isOn else { return }
         // The live words are looked at more often: the core says when a pass is due.
-        if Date().timeIntervalSince(previewed) >= 0.2 {
+        if !previewing, Date().timeIntervalSince(previewed) >= 0.2 {
             previewed = Date()
-            Devices.preview(names: ears.names, transcriber: ears.transcriber)
+            previewing = true
+            let (names, transcriber) = (ears.names, ears.transcriber)
+            previews.async { [weak self] in
+                Devices.preview(names: names, transcriber: transcriber)
+                DispatchQueue.main.async { self?.previewing = false }
+            }
         }
         guard Date().timeIntervalSince(looked) >= 0.5 else { return }
         looked = Date()

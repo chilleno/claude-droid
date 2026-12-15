@@ -30,6 +30,9 @@ pub struct LivePreview {
     /// freezes, and its two halves as they come.
     flight: Option<(u64, f64, String, usize, Option<String>, Option<String>)>,
     next_at: f64,
+    /// How much sound the last pass read: no new pass while no more came (a phone whose
+    /// sound stalls would otherwise be read again every moment, to the same words).
+    read: usize,
 }
 
 impl LivePreview {
@@ -40,11 +43,18 @@ impl LivePreview {
         now >= self.next_at && self.flight.as_ref().is_none_or(|f| now - f.1 > GIVE_UP)
     }
 
+    /// As `wants`, knowing how many samples there are now: none while no more came since
+    /// the last pass (the sound need not be read to know that).
+    pub fn wants_samples(&self, now: f64, samples: usize) -> bool {
+        self.wants(now) && samples >= PREVIEW_FROM && samples != self.read
+    }
+
     /// The sound so far, at `now` (seconds): what to transcribe for a new pass, or nothing yet.
     pub fn due(&mut self, sound: &[f32], now: f64) -> Vec<PreviewJob> {
         if self.flight.as_ref().is_some_and(|f| now - f.1 > GIVE_UP) { self.flight = None }
-        if self.flight.is_some() || now < self.next_at || sound.len() < PREVIEW_FROM { return vec![] }
+        if self.flight.is_some() || now < self.next_at || sound.len() < PREVIEW_FROM || sound.len() == self.read { return vec![] }
         self.next_at = now + PREVIEW_EVERY;
+        self.read = sound.len();
         if self.frozen_samples > sound.len() { self.frozen_samples = 0; self.frozen_text.clear() }
         let tail = &sound[self.frozen_samples..];
         self.passes += 1;
@@ -100,6 +110,20 @@ mod tests {
         assert_eq!(live.heard(next[0].pass, false, "run the tests"), Some("run the tests".into()));
         // A late answer of an old pass changes nothing.
         assert_eq!(live.heard(jobs[0].pass, false, "run"), None);
+    }
+
+    #[test]
+    fn sound_that_stopped_growing_is_not_read_again() {
+        let mut live = LivePreview::new();
+        let jobs = live.due(&sound(2.0), 0.0);
+        assert_eq!(live.heard(jobs[0].pass, false, "run the tests"), Some("run the tests".into()));
+        // No more sound came: the words would be the same, so no pass is made, however long.
+        for moment in [1.0, 2.0, 10.0, 100.0] {
+            assert!(!live.wants_samples(moment, sound(2.0).len()) && live.due(&sound(2.0), moment).is_empty())
+        }
+        assert!(live.wants_samples(100.0, sound(2.5).len()));
+        // More came: read at once.
+        assert_eq!(live.due(&sound(2.5), 100.0).len(), 1);
     }
 
     #[test]

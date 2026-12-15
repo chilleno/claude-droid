@@ -42,8 +42,8 @@ pub fn device_previews_due(now: f64) -> Vec<DevicePreview> {
     let mut wanted = vec![];
     for h in hearing {
         let (preview, _) = live.entry((h.key.clone(), h.id.clone())).or_insert_with(|| (LivePreview::new(), h.dictation));
-        // The file is read only when a pass is due.
-        if !preview.wants(now) { continue }
+        // The file is read only when a pass is due, and only when more sound came.
+        if !preview.wants_samples(now, (phone_link::devices::sound_size(&home, &h.key, &h.id) / 2) as usize) { continue }
         let sound = samples(&phone_link::devices::sound_so_far(&home, &h.key, &h.id));
         for job in preview.due(&sound, now) {
             wanted.push(DevicePreview { key: h.key.clone(), id: h.id.clone(), pass: job.pass, settled: job.settled, samples: job.samples });
@@ -145,7 +145,11 @@ mod tests {
         let out = std::fs::read_dir(phone_link::devices::folder(&data, key).join("out")).unwrap().flatten().next().unwrap().path();
         assert_eq!(phone_link::wire::Message::from_bytes(&std::fs::read(&out).unwrap()).unwrap(),
                    phone_link::wire::Message::Words { id: "h-1".into(), text: "run the".into() });
-        // Ended meanwhile: a late pass is not shown, and the recording is forgotten here.
+        // No more sound came: nothing is read again.
+        assert!(device_previews_due(101.0).is_empty(), "the same sound, the same words");
+        // More came; then it ended meanwhile: a late pass is not shown, and the recording is
+        // forgotten here.
+        std::fs::write(heard.join("h-1.pcm"), vec![0u8; 16_000 * 3]).unwrap();
         let next = device_previews_due(101.0);
         assert_eq!(next.len(), 1);
         std::fs::write(heard.join("h-1.end"), b"").unwrap();
