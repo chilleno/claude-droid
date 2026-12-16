@@ -156,9 +156,10 @@ struct AskView: View {
         if let item = model.item, !counter(item).isEmpty {
             Text(counter(item).uppercased()).font(Theme.tiny).foregroundStyle(Theme.boxAccent).padding(.bottom, -6)
         }
-        Text(question.question)
-            .font(Theme.words).foregroundStyle(Theme.notchText)
-            .fixedSize(horizontal: false, vertical: true)
+        // A long question shows its first lines, so that the options stay on the screen; all of
+        // it, scrolling past a height, with "Show more".
+        LongText(text: question.question, font: Theme.words, lines: 6, most: 240)
+            .id("\(model.item?.id ?? "") \(model.index)")
         if !model.heard.isEmpty || model.speaking {
             // The spoken answer: shown first, sent only when the user says so.
             VStack(alignment: .leading, spacing: 8) {
@@ -168,12 +169,14 @@ struct AskView: View {
                         LevelBarsView(meter: model.meter)
                         Text(model.live.isEmpty ? "Listening… speak, then press Stop." : model.live)
                             .font(Theme.note).foregroundStyle(Theme.notchText.opacity(model.live.isEmpty ? 0.6 : 1))
+                            .lineLimit(6).truncationMode(.head)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 } else {
                     Text("“\(model.heard)”")
                         .font(Theme.note).foregroundStyle(Theme.notchText)
+                        .lineLimit(8)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !model.speaking {
@@ -184,24 +187,30 @@ struct AskView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 9).stroke(Theme.notchText.opacity(0.25)))
         }
+        // Many options, or long ones, scroll past a height: the panel never runs off the screen,
+        // and the button that sends the ticked ones stays below them.
         VStack(spacing: 6) {
-            ForEach(Array(question.options.enumerated()), id: \.offset) { _, option in
-                Button { model.onPick(option.label) } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        if question.multi {
-                            Image(systemName: model.picked.contains(option.label) ? "checkmark.square.fill" : "square")
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(option.label).font(Theme.rowTitle)
-                            if !option.description.isEmpty {
-                                Text(option.description).font(Theme.tiny).opacity(0.7)
-                                    .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+            Capped(most: 340) {
+                VStack(spacing: 6) {
+                    ForEach(Array(question.options.enumerated()), id: \.offset) { _, option in
+                        Button { model.onPick(option.label) } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                if question.multi {
+                                    Image(systemName: model.picked.contains(option.label) ? "checkmark.square.fill" : "square")
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(option.label).font(Theme.rowTitle)
+                                    if !option.description.isEmpty {
+                                        Text(option.description).font(Theme.tiny).opacity(0.7)
+                                            .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                                    }
+                                }
                             }
                         }
+                        .buttonStyle(AskButton())
+                        .accessibilityLabel(Text(option.label))
                     }
                 }
-                .buttonStyle(AskButton())
-                .accessibilityLabel(Text(option.label))
             }
             if question.multi {
                 Button("Done — send the ticked ones") { model.onDonePicking() }
@@ -214,19 +223,71 @@ struct AskView: View {
 
     @ViewBuilder private func permission(_ item: AskItem) -> some View {
         if !item.detail.isEmpty {
-            Text(item.detail)
-                .font(Theme.code).foregroundStyle(Theme.notchText)
-                .lineLimit(8)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 9).fill(Theme.notchText.opacity(0.08)))
+            // All of what it would run: a long command scrolls in its box, Allow and Deny below.
+            Capped(most: 220) {
+                Text(item.detail)
+                    .font(Theme.code).foregroundStyle(Theme.notchText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 9).fill(Theme.notchText.opacity(0.08)))
         }
         HStack(spacing: 8) {
             Button("Allow") { model.onAllow() }.buttonStyle(AskButton(strong: true))
             Button("Deny") { model.onDeny() }.buttonStyle(AskButton())
         }
         .font(Theme.rowTitle)
+    }
+}
+
+/// Its content as it is, up to `most` points tall; taller, in a box of that height that scrolls.
+struct Capped<Content: View>: View {
+    let most: CGFloat
+    @ViewBuilder let content: Content
+    @State private var height: CGFloat = 0
+    var body: some View {
+        if height > most {
+            ScrollView { measured }.frame(height: most)
+        } else { measured }
+    }
+    private var measured: some View {
+        content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+    }
+}
+
+/// A long text: its first `lines` and "Show more"; opened, all of it (scrolling past `most`
+/// points) and "Show less".
+struct LongText: View {
+    let text: String
+    let font: Font
+    let lines: Int
+    let most: CGFloat
+    @State private var open = false
+    @State private var whole: CGFloat = 0
+    @State private var shown: CGFloat = 0
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if open {
+                Capped(most: most) { words(nil) }
+            } else {
+                words(lines)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shown = $0 }
+                    .background(alignment: .topLeading) {
+                        words(nil).hidden().accessibilityHidden(true)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { whole = $0 }
+                    }
+            }
+            if open || whole > shown + 1 {
+                Button(open ? "Show less" : "Show more") { open.toggle() }
+                    .buttonStyle(.plain).font(Theme.tiny.weight(.semibold)).foregroundStyle(Theme.boxAccent)
+            }
+        }
+    }
+    private func words(_ limit: Int?) -> some View {
+        Text(text).font(font).foregroundStyle(Theme.notchText).lineLimit(limit)
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

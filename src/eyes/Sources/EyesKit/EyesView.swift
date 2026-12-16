@@ -50,7 +50,7 @@ public struct EyesView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Circle().fill(model.there ? Look.good : Look.bad).frame(width: 10, height: 10)
-                Text(model.there ? (model.mac ?? "") : "Looking for \(model.mac ?? "the Mac")…").font(.headline)
+                Text(model.there ? (model.mac ?? "") : "Looking for \(model.mac ?? "the Mac")…").font(.headline).lineLimit(1)
                 if model.following { Text("Following").font(.headline).padding(.horizontal, 10).padding(.vertical, 3).background(Look.accent, in: Capsule()) }
                 Spacer()
                 if model.attending, !model.following { AttentionButton(model: model) }
@@ -259,7 +259,7 @@ struct AttentionButton: View {
                             .padding(.horizontal, 7).padding(.vertical, 1).background(Color.white, in: Capsule())
                     }
                 }
-                .font(.subheadline.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6)
+                .font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize().padding(.horizontal, 12).padding(.vertical, 6)
                 .background(count > 0 ? Look.accent : Look.card, in: Capsule())
             }
             .buttonStyle(.plain).padding(.trailing, 8)
@@ -715,6 +715,48 @@ struct Big: ButtonStyle {
     }
 }
 
+/// A long text shows its first lines and "Show more"; opened, all of it and "Show less".
+/// How many lines are first shown: as many as `room` (points) holds, from `least` to `most`.
+struct ClampedText: View {
+    let text: String
+    let font: Font
+    var most = 6
+    var least = 2
+    var room: CGFloat = .infinity
+    @State private var open = false
+    /// How tall the text is whole, as shown, and one line of it.
+    @State private var whole: CGFloat = 0
+    @State private var shown: CGFloat = 0
+    @State private var line: CGFloat = 0
+    private var lines: Int {
+        guard line > 0, room.isFinite else { return most }
+        return max(least, min(most, Int(room / line)))
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(text).font(font).lineLimit(open ? nil : lines).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shown = $0 }
+                .background(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        Text(text).font(font).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { whole = $0 }
+                        Text("Ag").font(font).fixedSize()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { line = $0 }
+                    }
+                    .hidden().accessibilityHidden(true)
+                }
+            if open || whole > shown + 1 {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } label: {
+                    Label(open ? "Show less" : "Show more", systemImage: open ? "chevron.up" : "chevron.down")
+                }
+                .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Look.accent)
+                .accessibilityHint(Text(open ? "Shows the first lines only" : "Shows all of the text"))
+            }
+        }
+    }
+}
+
 /// A question or a permission of Claude's, answered here as at the Mac.
 struct AskCard: View {
     let model: EyesModel
@@ -726,6 +768,13 @@ struct AskCard: View {
     /// The "Something else…" box has the keyboard: only after a tap on it, or on words that
     /// were spoken, never while voice is in use.
     @FocusState private var ownFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// How tall what a permission would run is, laid out whole.
+    @State private var detailHeight: CGFloat = 0
+    /// How tall the question's scrolling part is on the screen, and its options laid out.
+    @State private var viewport: CGFloat = 0
+    @State private var optionsHeight: CGFloat = 0
+    private static let ownBox = "own"
     private var at: Int { draft.at }
     private var picked: Set<String> { draft.picked }
     private var own: String { draft.own }
@@ -748,8 +797,10 @@ struct AskCard: View {
             }
             if ask.kind == .permission { permission } else if at < ask.questions.count { question(ask.questions[at]) }
             // Not here: the session's own window on the Mac asks it, as without this phone.
-            Button("Answer in the window on the Mac") { answer(ask, .terminal) }
-                .buttonStyle(.plain).foregroundStyle(Look.quiet).font(.callout).frame(maxWidth: .infinity)
+            if !ownFocused {
+                Button("Answer in the window on the Mac") { answer(ask, .terminal) }
+                    .buttonStyle(.plain).foregroundStyle(Look.quiet).font(.callout).frame(maxWidth: .infinity)
+            }
         }
         .padding(22).frame(maxWidth: 640).background(Look.card, in: RoundedRectangle(cornerRadius: 22))
         .onChange(of: model.talking) { _, now in if now { ownFocused = false } }
@@ -757,9 +808,17 @@ struct AskCard: View {
 
     private var permission: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Allow \(ask.tool)?").font(.title.weight(.bold))
-            ScrollView { Text(ask.detail).font(.system(.body, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading) }
-                .frame(maxHeight: 220)
+            Text("Allow \(ask.tool)?").font(.title.weight(.bold)).lineLimit(2).minimumScaleFactor(0.6)
+            // What it would run: a short one in its box, a long one takes the room there is
+            // and scrolls, with Deny and Allow always below it.
+            ScrollView {
+                Text(ask.detail).font(.system(.body, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { detailHeight = $0 }
+            }
+            .frame(maxHeight: detailHeight > 220 ? .infinity : 220)
+            #if os(iOS)
+            .scrollIndicatorsFlash(onAppear: true)
+            #endif
             HStack(spacing: 12) {
                 Button("Deny") { answer(ask, .deny) }.buttonStyle(Big(colour: Look.bad.opacity(0.55)))
                 Button("Allow") { answer(ask, .allow) }.buttonStyle(Big(colour: Look.good.opacity(0.7)))
@@ -767,42 +826,70 @@ struct AskCard: View {
         }
     }
 
+    /// The question, its options and the "Something else…" box scroll together; a long
+    /// question shows its first lines, with "Show more", so that the options are seen without
+    /// scrolling. Speaking an answer stays below, out of the scroll.
     @ViewBuilder private func question(_ q: AskQuestion) -> some View {
         if ask.questions.count > 1 { Text("\(at + 1) of \(ask.questions.count)").font(.callout).foregroundStyle(Look.quiet) }
-        Text(q.question).font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-        ScrollView {
-            VStack(spacing: 10) {
-                ForEach(q.options, id: \.label) { option in
-                    Button {
-                        if q.multi { if picked.contains(option.label) { draft.picked.remove(option.label) } else { draft.picked.insert(option.label) } }
-                        else { give(q, option.label) }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                if q.multi { Image(systemName: picked.contains(option.label) ? "checkmark.square.fill" : "square") }
-                                Text(option.label)
-                            }
-                            if !option.description.isEmpty {
-                                Text(option.description).font(.callout.weight(.regular)).foregroundStyle(Look.quiet).multilineTextAlignment(.leading)
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    // As many lines as leave the options in sight below it, with "Show more"
+                    // (about 34 points); when there are too many for that, the first ones.
+                    ClampedText(text: q.question, font: .title2.weight(.semibold), most: typeSize >= .xxLarge ? 4 : 6,
+                                room: viewport > 0 ? viewport - min(optionsHeight, viewport * 0.75) - 14 - 34 : .infinity)
+                        .id("question \(at)")
+                    VStack(spacing: 10) {
+                        VStack(spacing: 10) {
+                            ForEach(q.options, id: \.label) { option in
+                                Button {
+                                    if q.multi { if picked.contains(option.label) { draft.picked.remove(option.label) } else { draft.picked.insert(option.label) } }
+                                    else { give(q, option.label) }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(alignment: .firstTextBaseline) {
+                                            if q.multi { Image(systemName: picked.contains(option.label) ? "checkmark.square.fill" : "square") }
+                                            Text(option.label).multilineTextAlignment(.leading)
+                                        }
+                                        if !option.description.isEmpty {
+                                            Text(option.description).font(.callout.weight(.regular)).foregroundStyle(Look.quiet).multilineTextAlignment(.leading)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
+                                }
+                                .buttonStyle(Big(colour: Color(white: 0.2)))
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
-                    }
-                    .buttonStyle(Big(colour: Color(white: 0.2)))
-                }
-                HStack(spacing: 10) {
-                    TextField("Something else…", text: $draft.own).textFieldStyle(.plain).font(.title3).padding(12)
-                        .background(Color(white: 0.2), in: RoundedRectangle(cornerRadius: 12))
-                        .focused($ownFocused)
-                        .onSubmit { send(q) }
-                    if q.multi || !own.trimmingCharacters(in: .whitespaces).isEmpty {
-                        Button("Send") { send(q) }.buttonStyle(Big(colour: Look.accent)).frame(width: 110)
-                            .disabled(picked.isEmpty && own.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { optionsHeight = $0 }
+                        HStack(spacing: 10) {
+                            TextField("Something else…", text: $draft.own).textFieldStyle(.plain).font(.title3).padding(12)
+                                .background(Color(white: 0.2), in: RoundedRectangle(cornerRadius: 12))
+                                .focused($ownFocused)
+                                .onSubmit { send(q) }
+                            if q.multi || !own.trimmingCharacters(in: .whitespaces).isEmpty {
+                                Button("Send") { send(q) }.buttonStyle(Big(colour: Look.accent)).frame(width: 110)
+                                    .disabled(picked.isEmpty && own.trimmingCharacters(in: .whitespaces).isEmpty)
+                            }
+                        }
+                        .id(AskCard.ownBox)
                     }
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
+            #if os(iOS)
+            .scrollIndicatorsFlash(onAppear: true)
+            #endif
+            // The keyboard must not cover the box: it is scrolled into view as the keyboard
+            // comes, and again once the room it leaves is known.
+            .onChange(of: ownFocused) { _, now in
+                guard now else { return }
+                withAnimation { reader.scrollTo(AskCard.ownBox, anchor: .bottom) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { withAnimation { reader.scrollTo(AskCard.ownBox, anchor: .bottom) } }
+            }
+            .onChange(of: at) { _, _ in reader.scrollTo("question \(at)", anchor: .top) }
         }
-        spoken
+        // While the keyboard is up, the room is the box's.
+        if !ownFocused { spoken }
     }
 
     /// "Speak an answer": the phone records until the button is pressed again, the Mac
@@ -814,14 +901,15 @@ struct AskCard: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: model.talking ? "waveform" : "ellipsis").font(.title2).foregroundStyle(Look.accent)
                     .symbolEffect(.variableColor.iterative, isActive: model.talking && model.pretendTime == nil)
+                // The last words said, when they are many: the buttons below stay on the screen.
                 Text(model.talkWords.isEmpty ? (model.talking ? "Speak, then press Stop." : "Understanding…") : model.talkWords)
-                    .font(.title3).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                    .font(.title3).lineLimit(4).truncationMode(.head).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             }
         } else if !draft.heard.isEmpty {
             // Not editable as it is: a tap puts the words in the box above, with the keyboard.
             Button { draft.own = draft.heard; draft.heard = ""; ownFocused = true } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("“\(draft.heard)”").font(.title3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                    Text("“\(draft.heard)”").font(.title3).lineLimit(4).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     Label("Tap to edit", systemImage: "pencil").font(.footnote).foregroundStyle(Look.quiet)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())

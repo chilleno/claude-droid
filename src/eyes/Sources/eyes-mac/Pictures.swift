@@ -6,7 +6,8 @@ import SwiftUI
 /// The phone's screens with made-up contents, drawn into files: how they are looked at
 /// without a phone, and what the checks compare.
 enum Pictures {
-    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "session-new-starting", "session-new-failed", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast", "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed", "home-reminder", "alarm", "home-tasks", "session-home-tasks-button", "attention-reports", "attention-report-open"]
+    static let names = ["pair", "idle", "away", "permission", "question", "question-many", "shown", "heard", "looking", "following", "following-watched", "watched", "watched-question", "not-listening", "sessions", "session-write", "session-busy", "talking", "understanding", "session-talking", "session-spoken", "session-new", "session-new-starting", "session-new-failed", "question-speaking", "question-heard", "home", "home-sessions", "home-session-first", "home-session-off", "sessions-home", "session-home-relay", "session-home-terminal", "attention", "attention-answer", "attention-empty", "version-banner", "toast", "session-toast", "session-home-lenses", "session-home-lens-preview", "session-home-lens-failed", "home-reminder", "alarm", "home-tasks", "session-home-tasks-button", "attention-reports", "attention-report-open",
+                        "question-long", "question-long-large", "question-long-small", "question-several", "permission-long"]
 
     static func model(_ name: String) -> EyesModel? {
         let model = EyesModel()
@@ -37,6 +38,35 @@ enum Pictures {
             model.asks = [ask("a", .question, [AskQuestion(question: "Which checks should run before every commit?", header: "Checks",
                                                            options: [AskChoice(label: "Type check", description: ""), AskChoice(label: "Unit tests", description: "About a minute."),
                                                                      AskChoice(label: "Lint", description: "")], multi: true), which])]
+        // A long question: its first lines and "Show more", the four options below them seen
+        // without scrolling; with large text, and on the smallest phone (iPhone SE).
+        case "question-long", "question-long-large", "question-long-small":
+            model.asks = [ask("a", .question, [AskQuestion(
+                question: "The login redirect sends people back to the start page in three places: after a password sign-in, after the magic link from the e-mail is opened, and after a session times out and the user signs in again. "
+                    + "The first two go through onLogin in the shop, the third through the session guard in the API, which reads the return address from a cookie that the shop no longer sets since the move to the new domain. "
+                    + "I can fix all three now, but the cookie change touches the API's deploy, which the other team owns, and their release is on Thursday. "
+                    + "Which way should I go, knowing that whichever I pick I will add a test for each of the three paths and write down what changed in the release notes?",
+                header: "Redirect",
+                options: [AskChoice(label: "Fix all three now", description: "Shop and API together; the API change waits for Thursday's release."),
+                          AskChoice(label: "Shop only", description: "The two shop paths now; the session time-out stays broken until the API team takes it."),
+                          AskChoice(label: "Shop now, API as a pull request", description: "Open a pull request on the API for the other team to merge on Thursday."),
+                          AskChoice(label: "Wait", description: "Write it all down and change nothing until we talk.")], multi: false)])]
+        // Three questions in one ask, the second of them several-choice with long options, one ticked.
+        case "question-several":
+            let checks = AskQuestion(question: "Which checks should run before every commit on this repository, now that the Rust core, the Mac app and the phone app are built from the same folder?", header: "Checks",
+                                     options: [AskChoice(label: "Type check of the Swift and the TypeScript parts", description: "Seconds."),
+                                               AskChoice(label: "Unit tests of the Rust core", description: "About a minute on this Mac; longer the first time, while it compiles."),
+                                               AskChoice(label: "Lint and format, only of the files that changed", description: ""),
+                                               AskChoice(label: "The phone's pictures", description: "Draws every screen and compares it with the kept one."),
+                                               AskChoice(label: "End-to-end: the pretend phone and the Mac", description: "Two to three minutes.")], multi: true)
+            model.asks = [ask("a", .question, [which, checks, AskQuestion(question: "When?", header: "When", options: [AskChoice(label: "Now", description: "")], multi: false)])]
+            model.draft.at = 1; model.draft.answers = [which.question: "Server redirect"]; model.draft.picked = ["Unit tests of the Rust core"]
+        // A permission for a long command (the Mac sends its first 600 characters): it
+        // scrolls, and Deny and Allow stay below it.
+        case "permission-long":
+            let command = (["set -euo pipefail", "cd /Users/me/work/shop", "npm ci && npm run build"]
+                + (1...12).map { "rsync -az --delete dist/part-\($0)/ staging.shop.test:/var/www/shop/next/part-\($0)/" }).joined(separator: "\n")
+            model.asks = [ask("a", .permission, tool: "Bash", detail: String(command.prefix(600)) + "…")]
         case "shown": model.shown = ShownText(id: "s", title: "Done", text: "The login redirect is fixed. **All 42 tests pass.**\n\nI changed `onLogin` to wait for the session before it moves on. Nothing is committed yet.")
         case "heard": model.listening = true; model.words = "run the tests again and tell me what"
         case "looking": model.looking = true
@@ -227,8 +257,17 @@ enum Pictures {
         // A sheet is not drawn into a picture: the sessions are drawn as the sheet's own view.
         let content: AnyView = name.hasPrefix("session") ? AnyView(SessionsSheet(model: model))
             : name == "home-tasks" ? AnyView(TasksSheet(model: model)) : AnyView(EyesView(model: model))
-        let view = NSHostingView(rootView: content.frame(width: 390, height: 760))
-        view.frame = NSRect(x: 0, y: 0, width: 390, height: 760)
+        // The smallest phone (iPhone SE: 375 by 667, less the status bar), and large text.
+        let (width, height): (CGFloat, CGFloat) = name.hasSuffix("-small") ? (375, 647) : (390, 760)
+        // The Mac draws no larger text for a larger Dynamic Type size: it is told the size (the
+        // card's choices follow it), and the screen is drawn smaller and enlarged as the largest
+        // text without the accessibility sizes (xxxLarge: 23 points for 17) would make it.
+        let large: CGFloat = 23.0 / 17.0
+        let sized = name.hasSuffix("-large")
+            ? AnyView(content.dynamicTypeSize(.xxxLarge).frame(width: width / large, height: height / large).scaleEffect(large))
+            : content
+        let view = NSHostingView(rootView: sized.frame(width: width, height: height))
+        view.frame = NSRect(x: 0, y: 0, width: width, height: height)
         view.appearance = NSAppearance(named: .darkAqua)
         let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.contentView = view

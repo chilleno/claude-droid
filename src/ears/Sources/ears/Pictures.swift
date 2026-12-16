@@ -493,6 +493,19 @@ func pretendHomeScreen(cols: Int) -> [UInt8] {
             for level in [0.02, 0.05, 0.03, 0.06, 0.01] { $0.meter.push(level) }
         }, height: 430) }),
         ("ask-permission", { ask(exampleAsk(permission: true), height: 250) }),
+        // A long question: its first lines and "Show more", the options below on the screen;
+        // and a long command, which scrolls in its box above Allow and Deny.
+        ("ask-long-question", { ask(exampleAsk {
+            $0.item?.questions[0].question = "The checkout page is half moved to the new design: the cart and the address form are done, the payment step still uses the old one, "
+                + "and the order summary is shared with the account pages, which another team is rewriting this month. The old framework has to stay until their work is merged. "
+                + "Which framework should the new checkout page use, knowing that whichever is picked the payment step is rewritten next and the summary waits for the other team?"
+        }, height: 520) }),
+        ("ask-long-permission", { ask(exampleAsk(permission: true) {
+            // The first 600 characters, as the hook sends them.
+            let command = (["set -euo pipefail", "npm ci && npm run build"]
+                + (1...14).map { "rsync -a dist/part-\($0)/ staging.shop.test:/srv/shop/" }).joined(separator: "\n")
+            $0.item?.detail = String(command.prefix(600)) + "…"
+        }, height: 400) }),
         // Near the hand-over to Claude's own window, and the note once it went there.
         ("ask-handover", { ask(exampleAsk { $0.left = 9 }, height: 360) }),
         ("ask-gone", { ask(exampleAsk { $0.item = nil; $0.goneNote = "That question went to Claude's own window — answer it there." }, height: 110) }),

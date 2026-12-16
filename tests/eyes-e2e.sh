@@ -164,6 +164,18 @@ for i in $(seq 1 50); do [ -f "$T/mac/asks/q-2.reply.json" ] && break; sleep 0.1
 check "the chosen option comes back" "$(cat "$T/mac/asks/q-2.reply.json" 2>&1)" '"Which?":"React"'
 rm -f "$T/mac/asks"/q-2.*
 
+# A long question still offers every option: the card shows its first lines, the options
+# below them (its pictures: eyes-question-long*), and each of them can be picked.
+LONG="The login redirect sends people back to the start page in three places: after a password sign-in, after the magic link from the e-mail is opened, and after a session times out and the user signs in again. The first two go through onLogin in the shop, the third through the session guard in the API, which reads the return address from a cookie that the shop no longer sets since the move to the new domain. I can fix all three now, but the cookie change touches the API deploy, which the other team owns, and their release is on Thursday. Which way should I go?"
+NOW="$(python3 -c 'import time; print(time.time() - 1)')"
+echo "{\"id\":\"q-14\",\"kind\":\"question\",\"pid\":$$,\"at\":$NOW,\"place\":\"shop\",\"questions\":[{\"question\":\"$LONG\",\"options\":[{\"label\":\"Fix all three now\",\"description\":\"Shop and API together.\"},{\"label\":\"Shop only\",\"description\":\"The session time-out stays broken.\"},{\"label\":\"Shop now, API as a pull request\",\"description\":\"\"},{\"label\":\"Wait\",\"description\":\"Change nothing until we talk.\"}]}]}" > "$T/mac/asks/q-14.ask.json"
+until_line "^ASK q-14 question The login redirect" "$T/phone.out" || { echo "FAIL: the long question did not reach the phone"; failed=1; }
+check "a long question lists all four options" "$(grep '^ASK q-14' "$T/phone.out" | tail -1)" "Which way should I go? [Fix all three now | Shop only | Shop now, API as a pull request | Wait]"
+echo "answer Wait" >&3
+for i in $(seq 1 50); do [ -f "$T/mac/asks/q-14.reply.json" ] && break; sleep 0.1; done
+check "and its last option can be picked" "$(cat "$T/mac/asks/q-14.reply.json" 2>&1)" '":"Wait"'
+rm -f "$T/mac/asks"/q-14.*
+
 # "Speak an answer" on a question follows Talk's rules: with the phone's microphone off (as
 # in the checks) it says so on the card, and the question stays to be answered.
 NOW="$(python3 -c 'import time; print(time.time() - 1)')"
